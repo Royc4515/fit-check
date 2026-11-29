@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-29 (Vercel deploys main only)
+
+- Why: on 2026-11-25 branch previews (78 in 10 hours, 65 from `claude/*` branches) used up Vercel's free 100 deployments a day, and the production deploy of PR #80 was refused.
+- `apps/mobile/vercel.json`: `git.deploymentEnabled` turns automatic deployments off for every branch except `main`. Cancelled deployments counted toward the limit too, which is why this stops the deployment from being created instead of skipping its build.
+- A branch that needs a preview gets one by hand (Vercel dashboard, or the Vercel connector).
+- Look at: the next push to a `claude/*` branch creates no Vercel deployment; the merge to `main` still deploys production.
+
 ## 2026-11-25 (Credit to Roy: portfolio, LinkedIn and GitHub)
 
 - Why: Roy wants a recruiter who opens the live app or the README to reach his portfolio, LinkedIn and GitHub.

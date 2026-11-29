@@ -5,6 +5,12 @@
   "buildCommand": "npx expo export --platform web && node scripts/site-head.mjs dist",
   "outputDirectory": "dist",
   "cleanUrls": true,
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  },
   "redirects": [
     {
       "source": "/:path*",
