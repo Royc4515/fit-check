@@ -13,9 +13,9 @@
   },
   "redirects": [
     {
-      "source": "/:path*",
+      "source": "/:path(.*)",
       "has": [{ "type": "host", "value": "fit-check-app-xi.vercel.app" }],
-      "destination": "https://fit-check-il.vercel.app/:path*",
+      "destination": "https://fit-check-il.vercel.app/:path",
       "permanent": false
     }
   ],

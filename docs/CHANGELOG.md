@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-29 (Old address: the home page redirects too)
+
+- Why: Roy's first Google sign-in on the web went through the old address and failed; the second worked.
+- Cause: the redirect from `fit-check-app-xi.vercel.app` to `fit-check-il.vercel.app` missed the root path (`/:path*` did not match `/`), so the old home page served the app. Sign-in then started on the old address and came back to the new one, which had no record of it (browser storage is per address).
+- `apps/mobile/vercel.json`: the rule's source is `/:path(.*)`, which also matches the root.
+- Look at: `curl -I https://fit-check-app-xi.vercel.app/` answers 307 to the new address.
+
 ## 2026-11-29 (Vercel deploys main only)
 
 - Why: on 2026-11-25 branch previews (78 in 10 hours, 65 from `claude/*` branches) used up Vercel's free 100 deployments a day, and the production deploy of PR #80 was refused.
