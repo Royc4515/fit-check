@@ -16,11 +16,13 @@ export const MONTHLY_GOOGLE_BUDGET_USD = 8;
  */
 const PAID_GOOGLE_MODELS = [ENHANCE_MODEL, DETECT_MODEL, TRYON_MODEL] as const;
 
-/** Paid Google spend since the 1st of this month (UTC); null when it cannot be read, which callers treat as spent. */
-export async function monthlyGoogleSpend(): Promise<number | null> {
-  const now = new Date();
-  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const sums = await Promise.all(PAID_GOOGLE_MODELS.map((model) => sumAiCost(model, since)));
+/**
+ * Paid Google spend since the 1st of `now`'s month (UTC); null when it cannot be read, which callers treat as spent.
+ * `until` (exclusive) cuts the month short, for a report on a past week; the money guards never pass it.
+ */
+export async function monthlyGoogleSpend(now: Date = new Date(), until?: Date): Promise<number | null> {
+  const since = monthStart(now);
+  const sums = await Promise.all(PAID_GOOGLE_MODELS.map((model) => sumAiCost(model, since, until)));
   let total = 0;
   for (const s of sums) {
     if (s === null) return null;
@@ -48,8 +50,8 @@ export function googleBudgetAllows(spent: number | null, priceUsd: number, capUs
 export const MONTHLY_ANTHROPIC_BUDGET_USD = 80;
 
 /** Anthropic spend since the 1st of this month (UTC); null when it cannot be read, which callers treat as spent. */
-export function monthlyAnthropicSpend(now: Date = new Date()): Promise<number | null> {
-  return sumProviderCost("anthropic", monthStart(now));
+export function monthlyAnthropicSpend(now: Date = new Date(), until?: Date): Promise<number | null> {
+  return sumProviderCost("anthropic", monthStart(now), until);
 }
 
 /**

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01 (ops-stats: the budget meters follow the report's month)
+
+- Why: the first weekly email (November 22-28, sent December 1) showed "Anthropic budget this month: 0%" and the same for Google. `ops-stats` always read the month it ran in, so a report on a past week showed the new month's empty meter.
+- `ops-stats/core.ts`: `budgetWindow(to, now)`. A range ending in the current month keeps the live meter; one ending in a past month reads that month up to the end of its last day, is labelled with the month's name ("תקציב Google בנובמבר") and raises no "features stopping" alert, since nothing stops in a closed month. 2 new Deno tests.
+- `_shared/ai/log.ts`, `budget.ts`: the cost sums take an optional end (`until`). The money guards never pass it, so the caps act exactly as before.
+- Look at: next Sunday's email shows November's or the week's month spend, not 0%; the dashboard's default range (ending today) still shows "החודש".
+
 ## 2026-12-01 (The first address's home page redirects too)
 
 - Why: Roy's direct Google sign-in failed on his phone and his computer. The hub's new counter (R11) named the reason: `no_pending`. `fit-check-app-xi.vercel.app/` answered 200 instead of redirecting, because Vercel's `/:path*` does not match the bare `/`, while every other path did redirect. Opened from the old address (a bookmark or the home-screen icon), the app ran there, started the sign-in there, Google answered to `fit-check-app-xi/auth/google`, that one redirected to `fit-check-il`, and the new address's tab had no pending sign-in: `sessionStorage` belongs to one address.

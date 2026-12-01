@@ -6,7 +6,7 @@ function assertEquals(actual: unknown, expected: unknown) {
 }
 const assert = (v: boolean) => assertEquals(v, true);
 const assertFalse = (v: boolean) => assertEquals(v, false);
-import { RangeSchema, safeEqual, withBudgets } from "./core.ts";
+import { budgetWindow, RangeSchema, safeEqual, withBudgets } from "./core.ts";
 
 Deno.test("RangeSchema accepts real ordered days only", () => {
   assert(RangeSchema.safeParse({ from: "2026-11-01", to: "2026-11-07" }).success);
@@ -34,4 +34,29 @@ Deno.test("withBudgets adds meters and alerts at the right thresholds", () => {
   const unknown = withBudgets(base, [{ label: "Google", spent: null, cap: 8 }]);
   assertEquals(unknown.kpis.length, 0);
   assertEquals(unknown.alerts?.[0].level, "bad");
+});
+
+Deno.test("budgetWindow: a past month reads to the report's last day, the current month reads live", () => {
+  const now = new Date("2026-12-01T05:00:00Z");
+  const past = budgetWindow("2026-11-28", now);
+  assertFalse(past.current);
+  assertEquals(past.month.toISOString(), "2026-11-01T00:00:00.000Z");
+  assertEquals(past.until?.toISOString(), "2026-11-29T00:00:00.000Z");
+  assertEquals(past.monthName, "נובמבר");
+  const live = budgetWindow("2026-12-01", now);
+  assert(live.current);
+  assertEquals(live.month.toISOString(), now.toISOString());
+  assertEquals(live.until, undefined);
+  // the last day of a month rolls `until` into the next month, not into day 32
+  assertEquals(budgetWindow("2026-11-30", now).until?.toISOString(), "2026-12-01T00:00:00.000Z");
+});
+
+Deno.test("withBudgets: a past month gets its meter and name, but no 'features stopping' alerts", () => {
+  const base = { version: 1 as const, kpis: [] };
+  const past = withBudgets(base, [{ label: "Google", spent: 8, cap: 8 }, { label: "Anthropic", spent: null, cap: 80 }], {
+    current: false,
+    monthName: "נובמבר",
+  });
+  assertEquals(past.kpis.map((k) => k.label), ["תקציב Google בנובמבר"]);
+  assertEquals(past.alerts, []);
 });
