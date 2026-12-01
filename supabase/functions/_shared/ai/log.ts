@@ -39,15 +39,17 @@ export async function countAiCalls(userId: string, task: AiLogEntry["task"], sin
 }
 
 /**
- * Estimated USD spent on one model since `since` (from ai_calls.cost_usd), for monthly spend caps. Service role,
+ * Estimated USD spent on one model from `since` (to `until`, exclusive, when given) (from ai_calls.cost_usd), for monthly spend caps. Service role,
  * like countAiCalls. Fails closed: null when the sum cannot be read, and the caller then treats the cap as reached.
  */
-export async function sumAiCost(model: string, since: Date): Promise<number | null> {
+export async function sumAiCost(model: string, since: Date, until?: Date): Promise<number | null> {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) return null;
   const admin = createClient(url, key, { auth: { persistSession: false } });
-  const { data, error } = await admin.from("ai_calls").select("cost_usd").eq("model", model).gte("created_at", since.toISOString());
+  let q = admin.from("ai_calls").select("cost_usd").eq("model", model).gte("created_at", since.toISOString());
+  if (until) q = q.lt("created_at", until.toISOString());
+  const { data, error } = await q;
   if (error) return null;
   return (data ?? []).reduce((sum, row) => sum + Number(row.cost_usd ?? 0), 0);
 }
@@ -72,17 +74,19 @@ export async function countModelCalls(model: string, since: Date): Promise<numbe
 }
 
 /**
- * Estimated USD spent with one provider since `since`, all users and all of its models (a model can be chosen per
+ * Estimated USD spent with one provider from `since` (to `until`, exclusive, when given), all users and all of its models (a model can be chosen per
  * call, as intake-tag's `model` does, so a per-model sum would miss some). For caps on a provider's monthly credit.
  * Service role, like countAiCalls. Fails closed: null when the sum cannot be read, and the caller treats the cap as
  * reached.
  */
-export async function sumProviderCost(provider: AiLogEntry["provider"], since: Date): Promise<number | null> {
+export async function sumProviderCost(provider: AiLogEntry["provider"], since: Date, until?: Date): Promise<number | null> {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) return null;
   const admin = createClient(url, key, { auth: { persistSession: false } });
-  const { data, error } = await admin.from("ai_calls").select("cost_usd").eq("provider", provider).gte("created_at", since.toISOString());
+  let q = admin.from("ai_calls").select("cost_usd").eq("provider", provider).gte("created_at", since.toISOString());
+  if (until) q = q.lt("created_at", until.toISOString());
+  const { data, error } = await q;
   if (error) {
     console.error("sumProviderCost failed", error.message);
     return null;

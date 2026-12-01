@@ -5,7 +5,7 @@ import {
   monthlyAnthropicSpend,
   monthlyGoogleSpend,
 } from "../_shared/ai/budget.ts";
-import { RangeSchema, safeEqual, type StatsPayload, withBudgets } from "./core.ts";
+import { budgetWindow, RangeSchema, safeEqual, type StatsPayload, withBudgets } from "./core.ts";
 
 /**
  * ops-stats: the numbers Roy's central dashboard (ops-hub) shows for Fit Check, in its ops-stats v1 contract.
@@ -35,11 +35,11 @@ Deno.serve(async (req) => {
   const range = RangeSchema.safeParse({ from: params.get("from"), to: params.get("to") });
   if (!range.success) return json(400, { ok: false, reason: "range" });
 
-  const now = new Date();
+  const win = budgetWindow(range.data.to, new Date());
   const [stats, google, anthropic] = await Promise.all([
     adminClient().rpc("ops_stats", { p_from: range.data.from, p_to: range.data.to }),
-    monthlyGoogleSpend(),
-    monthlyAnthropicSpend(now),
+    monthlyGoogleSpend(win.month, win.until),
+    monthlyAnthropicSpend(win.month, win.until),
   ]);
   if (stats.error || !stats.data) {
     console.error(JSON.stringify({ fn: "ops-stats", error: stats.error?.message ?? "empty" }));
@@ -50,6 +50,6 @@ Deno.serve(async (req) => {
     withBudgets(stats.data as StatsPayload, [
       { label: "Anthropic", spent: anthropic, cap: MONTHLY_ANTHROPIC_BUDGET_USD },
       { label: "Google", spent: google, cap: MONTHLY_GOOGLE_BUDGET_USD },
-    ]),
+    ], win),
   );
 });
