@@ -23,20 +23,30 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  */
 export const GOOGLE_SITE_VERIFICATION = "YzDkhTkRgboS7qGzVpaMq6ft7lxDWGqyvOzNzucqbmA";
 
+/**
+ * Roy's central dashboard (the private `ops-hub` repo) counts visits with this script: no cookie, no identifier kept in
+ * the browser, no query string sent, off when the browser sends Do Not Track or Global Privacy Control, off on
+ * localhost. Visits from any address but the production ones are dropped by the hub, so previews never count.
+ * The privacy screen (`privacy.useBody`, `privacy.providersBody`) says so in both languages.
+ */
+export const OPS_TRACKER_SRC = "https://ops-hub-royc.vercel.app/t.js";
+
 /** @param {string} text */
 const escapeHtml = (text) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /**
  * The tags, in English for every visitor: the static HTML is one file per path, and Google's reviewers read it. Pure.
- * @param {{ name: string; description: string; verification: string }} site
+ * `tracker`, when given, adds the visit counter's script (deferred, so it never delays the app).
+ * @param {{ name: string; description: string; verification: string; tracker?: string }} site
  * @returns {string}
  */
-export function siteHeadTags({ name, description, verification }) {
+export function siteHeadTags({ name, description, verification, tracker }) {
   return (
     `<title>${escapeHtml(name)}</title>` +
     `<meta name="description" content="${escapeHtml(description)}"/>` +
-    `<meta name="google-site-verification" content="${escapeHtml(verification)}"/>`
+    `<meta name="google-site-verification" content="${escapeHtml(verification)}"/>` +
+    (tracker ? `<script defer src="${escapeHtml(tracker)}" data-site="fit-check"></script>` : "")
   );
 }
 
@@ -87,7 +97,12 @@ if (isMain) {
   if (!dir) throw new Error("usage: node scripts/site-head.mjs <export dir>");
   const here = dirname(fileURLToPath(import.meta.url));
   const en = JSON.parse(readFileSync(join(here, "..", "locales", "en.json"), "utf8"));
-  const tags = siteHeadTags({ name: en.app.name, description: en.site.description, verification: GOOGLE_SITE_VERIFICATION });
+  const tags = siteHeadTags({
+    name: en.app.name,
+    description: en.site.description,
+    verification: GOOGLE_SITE_VERIFICATION,
+    tracker: OPS_TRACKER_SRC,
+  });
   const count = writeSiteHead(dir, tags);
   console.log(`site-head: ${count} pages`);
 }

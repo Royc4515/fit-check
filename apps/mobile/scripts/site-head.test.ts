@@ -2,11 +2,19 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { injectSiteHead, siteHeadTags, writeSiteHead } from "./site-head.mjs";
+import { injectSiteHead, OPS_TRACKER_SRC, siteHeadTags, writeSiteHead } from "./site-head.mjs";
 
 const TAGS = siteHeadTags({ name: "Fit Check", description: 'A "wardrobe" & outfits', verification: "abc" });
 
 describe("siteHeadTags", () => {
+  it("adds the deferred visit counter only when asked, once, after the verification tag", () => {
+    expect(TAGS).not.toContain("<script");
+    const withTracker = siteHeadTags({ name: "Fit Check", description: "d", verification: "abc", tracker: OPS_TRACKER_SRC });
+    expect(withTracker).toContain(`<script defer src="${OPS_TRACKER_SRC}" data-site="fit-check"></script>`);
+    expect(withTracker.match(/<script/g)).toHaveLength(1);
+    expect(withTracker.indexOf("google-site-verification")).toBeLessThan(withTracker.indexOf("<script"));
+  });
+
   it("title, description and the Search Console tag, escaped", () => {
     expect(TAGS).toBe(
       '<title>Fit Check</title><meta name="description" content="A &quot;wardrobe&quot; &amp; outfits"/>' +

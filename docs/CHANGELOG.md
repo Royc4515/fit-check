@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01 (Anonymous visit counts for the central dashboard)
+
+- Why: Roy's central dashboard (`ops-hub`) shows visits for every live site. Fit Check had no count of who opens the web app.
+- `apps/mobile/scripts/site-head.mjs` adds `<script defer src="https://ops-hub-royc.vercel.app/t.js" data-site="fit-check">` to every exported page. The script keeps no cookie or identifier, never sends query strings, is off under Do Not Track or Global Privacy Control and on localhost; the hub drops visits from any address but the production ones, so previews never count.
+- Privacy screen, both languages: "no tracking or analytics" became "no tracking cookies and no third-party analytics", with what the count records and that the developer sees totals and the account list; Ops Hub added to the providers.
+- Look at: view-source on the live site after the merge shows the script; the hub's Fit Check page shows visits within a minute.
+
 ## 2026-12-01 (ops-stats: Fit Check in Roy's central dashboard)
 
 - Why: Roy wants one dashboard and one weekly email for all his live sites (the private `ops-hub` repo). Fit Check reports its own numbers to it.
