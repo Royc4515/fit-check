@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 (ops-stats: Fit Check in Roy's central dashboard)
+
+- Why: Roy wants one dashboard and one weekly email for all his live sites (the private `ops-hub` repo). Fit Check reports its own numbers to it.
+- `supabase/migrations/0011_ops_stats.sql`: `ops_stats(from, to)`, read-only, `security definer`, executable by `service_role` only. Users (total, new, active, with the previous period), items, outfits, wears, AI calls and cost, referrals, open contact requests, the account list (email, sign-up, last activity, items, wears).
+- `supabase/functions/ops-stats`: GET with `Authorization: Bearer <OPS_STATS_TOKEN>`; adds this month's Anthropic and Google meters from `_shared/ai/budget.ts` (warns at 80% of a cap), so the caps stay in one place. 3 Deno tests. `verify_jwt = false`: the caller is a server with its own token.
+- Not deployed. To go live (Roy): apply the migration, set the `OPS_STATS_TOKEN` secret (32+ random characters, the same value as `OPS_TOKEN_FIT_CHECK` in ops-hub), then `supabase functions deploy ops-stats --use-api --no-verify-jwt --import-map supabase/functions/deno.json`.
+- Look at: a request without the token answers 401; with it, the JSON the hub renders.
+
 ## 2026-11-29 (Vercel deploys main only)
 
 - Why: on 2026-11-25 branch previews (78 in 10 hours, 65 from `claude/*` branches) used up Vercel's free 100 deployments a day, and the production deploy of PR #80 was refused.
