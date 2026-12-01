@@ -173,6 +173,7 @@ New open minor from the recheck: when the two tabs have a different number of st
 | R9 | ops-stats: Fit Check's numbers for Roy's central dashboard (ops-hub) | lead | review | Migration 0011 (`ops_stats`, service_role only) + Edge Function `ops-stats` (bearer token, budget meters from `budget.ts`); 3 Deno tests. Not applied or deployed: needs Roy's go (schema change) |
 | R10 | Anonymous visit counts (ops-hub tracker) on the web app, privacy screen updated | lead | review | `site-head.mjs` adds the deferred script; 1 test; privacy `useBody` and `providersBody` in he and en. Needs Roy's go: it changes the privacy promise |
 | R11 | Direct Google sign-in: report why it failed, fall back to the classic flow by itself | lead | review | Finer reasons (`no_token`, `no_pending`, `google_error`), `reportDirectFailure` to the hub, automatic classic fallback; 3 test cases |
+| R12 | The first address's home page redirects to the current one (the `no_pending` sign-ins) | lead | review | `vercel.json` rule for `/`; 2 tests. Cause found by R11's counter |
 
 ## Money rule (Roy, 2026-11-19)
 

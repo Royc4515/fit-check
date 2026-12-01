@@ -13,6 +13,12 @@
   },
   "redirects": [
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "fit-check-app-xi.vercel.app" }],
+      "destination": "https://fit-check-il.vercel.app/",
+      "permanent": false
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "fit-check-app-xi.vercel.app" }],
       "destination": "https://fit-check-il.vercel.app/:path*",
