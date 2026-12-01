@@ -110,7 +110,13 @@ export async function startDirectSignIn(
 }
 
 /** Why a callback did not end in a session. */
-export type FinishFailure = "cancelled" | "no_pending" | "state_mismatch" | "expired" | "rejected";
+/**
+ * Why a callback did not end in a session. Each reason is its own value so the hub's count tells them apart:
+ * no_token (the page opened without Google's answer in the address), no_pending (an answer, but this tab never
+ * started a sign-in: another tab, another address, or a reload), state_mismatch, expired, google_error (Google
+ * answered with an error), rejected (Supabase refused the token).
+ */
+export type FinishFailure = "cancelled" | "no_token" | "no_pending" | "state_mismatch" | "expired" | "google_error" | "rejected";
 
 /**
  * Finishes the direct sign-in on /auth/google: checks the state against the one this tab started with, then gives
@@ -132,10 +138,29 @@ export async function finishDirectSignIn(
     pending = null;
   }
   const params = parseCallback(hash);
-  if (params.kind === "error") return { ok: false, reason: params.error === "access_denied" ? "cancelled" : "rejected" };
-  if (params.kind === "empty" || pending === null || typeof pending.state !== "string") return { ok: false, reason: "no_pending" };
+  if (params.kind === "error") return { ok: false, reason: params.error === "access_denied" ? "cancelled" : "google_error" };
+  if (params.kind === "empty") return { ok: false, reason: "no_token" };
+  if (pending === null || typeof pending.state !== "string") return { ok: false, reason: "no_pending" };
   if (params.state !== pending.state) return { ok: false, reason: "state_mismatch" };
   if (now() - pending.at > MAX_AGE_MS) return { ok: false, reason: "expired" };
   const { error } = await signInWithIdToken({ provider: "google", token: params.idToken, nonce: pending.nonce });
   return error ? { ok: false, reason: "rejected" } : { ok: true };
+}
+
+/** The event the hub counts (ops-hub, fit-check page) when the direct sign-in fails. */
+export const DIRECT_FAILURE_EVENT = "signin_direct_failed";
+
+type OpsHost = { ops?: { track?: (name: string, props?: Record<string, string>) => void } };
+
+/**
+ * Tells the hub's counter (`t.js`, loaded by every exported page) why a direct sign-in failed: the reason only, no
+ * token, state or account. A no-op when the counter is absent (blocked, Do Not Track, localhost) and never throws,
+ * so it cannot stand in the way of the fallback that follows it.
+ */
+export function reportDirectFailure(reason: Exclude<FinishFailure, "cancelled">, host: OpsHost | undefined = typeof window === "undefined" ? undefined : (window as unknown as OpsHost)): void {
+  try {
+    host?.ops?.track?.(DIRECT_FAILURE_EVENT, { reason });
+  } catch {
+    // statistics must never break sign-in
+  }
 }

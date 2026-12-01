@@ -5,7 +5,7 @@ import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Monogram } from "../../components/brand/Monogram";
 import { Button, ScreenColumn, StatusLine } from "../../components/ui";
-import { finishDirectSignIn, type FinishFailure } from "../../features/auth/googleDirect";
+import { finishDirectSignIn, reportDirectFailure, type FinishFailure } from "../../features/auth/googleDirect";
 import { signInClassic } from "../../features/auth/signIn";
 import { supabase } from "../../lib/supabase";
 
@@ -40,8 +40,10 @@ const finishOnce = () => {
  * /auth/google: where Google sends the user back with an ID token (features/auth/googleDirect.ts). It hands the token
  * to Supabase and goes home; the root layout then resumes a Claude connection that was waiting for this sign-in.
  * Outside both route guards, since the visitor is not signed in yet when it opens.
- * Failure modes: a closed chooser goes back to sign-in quietly; anything else (a foreign or stale state, a token
- * Supabase rejects) says so and offers the classic sign-in, which does not depend on this page.
+ * Failure modes: a closed chooser goes back to sign-in quietly. Anything else (no answer, another tab, a stale or
+ * foreign state, a Google error, a token Supabase rejects) is counted by the hub with its reason, then the page moves
+ * on to the classic sign-in by itself, which does not depend on this tab's pending entry; the error is shown only
+ * when that cannot start either. A visitor who is already signed in (a reload of this page) just goes home.
  */
 export default function GoogleCallback() {
   const { t } = useTranslation();
@@ -61,7 +63,17 @@ export default function GoogleCallback() {
         setTimeout(() => active && router.replace(result.ok ? "/" : "/sign-in"), 0);
         return;
       }
-      setState({ kind: "failed", reason: result.reason });
+      const reason = result.reason;
+      reportDirectFailure(reason);
+      void (async () => {
+        // don't touch / a reload of this page after a sign-in that worked lands here as no_pending: going home is right
+        const { data } = await supabase.auth.getSession();
+        if (!active) return;
+        if (data.session) return void router.replace("/");
+        // The classic flow ends on "/", never on this page, so this cannot loop.
+        const classic = await signInClassic();
+        if (active && !classic.ok) setState({ kind: "failed", reason });
+      })();
     });
     return () => {
       active = false;

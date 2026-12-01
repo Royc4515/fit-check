@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01 (Google sign-in falls back to the classic flow by itself)
+
+- Why: Roy's direct Google sign-in failed on his phone and his computer with "ההתחברות עם Google לא הושלמה", and no attempt reached Supabase, so the cause was on the page and nothing recorded which check failed. A full round trip in a clean browser works, so it needs real data, not a guess.
+- `features/auth/googleDirect.ts`: the failure reasons are finer. `no_token` (the page opened without Google's answer) is split from `no_pending` (an answer, but this tab never started a sign-in), and `google_error` (Google answered with an error) from `rejected` (Supabase refused the token). `reportDirectFailure` sends the reason, and only the reason, to the hub's counter (`signin_direct_failed`); a no-op without the counter, never throws. 3 new test cases.
+- `app/auth/google.tsx`: after a failure the page reports it, then starts the classic sign-in by itself instead of showing the error; the error and the button stay only for when the classic flow cannot start. A reload of the page while signed in goes home. The classic flow ends on `/`, so it cannot loop.
+- Look at: a sign-in now always ends signed in on the first try; the hub's Fit Check page lists `signin_direct_failed` by reason when the direct path fails.
+
 ## 2026-12-01 (Anonymous visit counts for the central dashboard)
 
 - Why: Roy's central dashboard (`ops-hub`) shows visits for every live site. Fit Check had no count of who opens the web app.

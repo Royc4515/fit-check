@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildAuthUrl, directSignInAvailable, finishDirectSignIn, GOOGLE_CLIENT_ID, parseCallback, randomToken, sha256Hex, startDirectSignIn, type KeyValue } from "./googleDirect";
+import { buildAuthUrl, directSignInAvailable, finishDirectSignIn, GOOGLE_CLIENT_ID, parseCallback, randomToken, sha256Hex, startDirectSignIn, type KeyValue, DIRECT_FAILURE_EVENT, reportDirectFailure } from "./googleDirect";
 
 function memory(): KeyValue & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -78,8 +78,24 @@ describe("start and finish", () => {
     s = await start();
     expect(await finishDirectSignIn("#error=access_denied", ok, s.store, () => 1)).toEqual({ ok: false, reason: "cancelled" });
     s = await start();
+    expect(await finishDirectSignIn("#error=invalid_request", ok, s.store, () => 1)).toEqual({ ok: false, reason: "google_error" });
+    s = await start();
+    expect(await finishDirectSignIn("", ok, s.store, () => 1)).toEqual({ ok: false, reason: "no_token" });
+    expect(await finishDirectSignIn("#id_token=t&state=x", ok, memory(), () => 1)).toEqual({ ok: false, reason: "no_pending" });
+    s = await start();
     const rejecting = vi.fn().mockResolvedValue({ error: new Error("bad nonce") });
     expect(await finishDirectSignIn(`#id_token=t&state=${s.state}`, rejecting, s.store, () => 1)).toEqual({ ok: false, reason: "rejected" });
     expect(ok).not.toHaveBeenCalled();
+  });
+});
+
+describe("reportDirectFailure", () => {
+  it("sends the reason only, and stays silent without the counter or when it throws", () => {
+    const track = vi.fn();
+    reportDirectFailure("no_pending", { ops: { track } });
+    expect(track).toHaveBeenCalledWith(DIRECT_FAILURE_EVENT, { reason: "no_pending" });
+    expect(() => reportDirectFailure("expired", {})).not.toThrow();
+    expect(() => reportDirectFailure("expired", undefined)).not.toThrow();
+    expect(() => reportDirectFailure("expired", { ops: { track: () => { throw new Error("x"); } } })).not.toThrow();
   });
 });
