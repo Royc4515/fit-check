@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01 (The first address's home page redirects too)
+
+- Why: Roy's direct Google sign-in failed on his phone and his computer. The hub's new counter (R11) named the reason: `no_pending`. `fit-check-app-xi.vercel.app/` answered 200 instead of redirecting, because Vercel's `/:path*` does not match the bare `/`, while every other path did redirect. Opened from the old address (a bookmark or the home-screen icon), the app ran there, started the sign-in there, Google answered to `fit-check-app-xi/auth/google`, that one redirected to `fit-check-il`, and the new address's tab had no pending sign-in: `sessionStorage` belongs to one address.
+- `apps/mobile/vercel.json`: a rule for `/` on the old host, before the `/:path*` one.
+- `apps/mobile/scripts/vercel-config.test.ts`: both rules must exist (2 tests).
+- Look at: `curl -I https://fit-check-app-xi.vercel.app/` answers 307 to `https://fit-check-il.vercel.app/`; a sign-in from the old bookmark goes the direct way and the hub counts no `no_pending`.
+
 ## 2026-12-01 (Google sign-in falls back to the classic flow by itself)
 
 - Why: Roy's direct Google sign-in failed on his phone and his computer with "ההתחברות עם Google לא הושלמה", and no attempt reached Supabase, so the cause was on the page and nothing recorded which check failed. A full round trip in a clean browser works, so it needs real data, not a guess.
