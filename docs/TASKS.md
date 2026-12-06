@@ -175,6 +175,19 @@ New open minor from the recheck: when the two tabs have a different number of st
 | R11 | Direct Google sign-in: report why it failed, fall back to the classic flow by itself | lead | review | Finer reasons (`no_token`, `no_pending`, `google_error`), `reportDirectFailure` to the hub, automatic classic fallback; 3 test cases |
 | R12 | The first address's home page redirects to the current one (the `no_pending` sign-ins) | lead | review | `vercel.json` rule for `/`; 2 tests. Cause found by R11's counter |
 
+## Design pass (2026-12-06; Roy: "everything to feel and be perfectly beautiful, pretty and smooth")
+
+A review of every screen on the built web app with Roy's real wardrobe behind a fake backend (nothing touched production), then the fixes below. Native Android was not run.
+
+| # | Task | Model | Status | Result |
+| --- | --- | --- | --- | --- |
+| D1 | No empty page on the first visit to a screen (web) | lead | review | `app.json` `asyncRoutes.web: false`; tap to content 386/380/392 ms → 110/122/94 ms (wardrobe, outfits, profile); 1 test |
+| D2 | An outfit arrives as one picture | lead | review | `FlatLay` holds every garment until the set's photos are in, 800 ms cap; numbers fade in with them; `flatLayArrival.ts`, 5 tests |
+| D3 | Item screen: brand pencil on the text's line, less dead space, one rule above the tags | lead | review | `InlineText`, `ItemDetails`, `SpecTable` |
+| D4 | Desktop: tiles answer a resting mouse pointer | lead | review | `usePressFeedback` hover → the existing lift; `Tile`, `OutfitTile`. DESIGN.md section 1 now allows the lift on hover |
+
+Open after the pass, for Roy to decide (not built): the profile opens on the usage meters before any setting; 39 of 112 items have no `thumb_path`, so the grid loads their full cutouts; pale garments on the `tile` tone (L 0.78-0.86) read washed; the intake screen's lower half is empty.
+
 ## Money rule (Roy, 2026-11-19)
 
 "I want everything to be free or covered by the credits that come with my subscriptions every month." Written into CLAUDE.md and PRD section 9. Google's monthly credit is 10 USD (Google AI Pro; confirmed on Google's pages 2026-11-19), so `MONTHLY_GOOGLE_BUDGET_USD` = 8 stays. Open: a spend cap on Google's side (none is set; suggested 35 NIS); there is no monthly cap in code for Anthropic, only daily call caps and the 5 USD limit Roy set in the console; five old functions (`env-check`, `tag-compare`, `image-put`, `cutout-backfill`, `redraw-five`) are still listed in the project, but the lead read their deployed source on 2026-11-19 and every one is already a two-line stub that answers 410, retired between 2026-11-09 and 2026-11-18. Nothing runs in them and nothing is exposed; the earlier note here that three of them were "without the gateway's JWT check" was true of the setting and wrong about the risk. Roy approved deleting them (2026-11-19); there is no tool for that from here, so it is a dashboard clean-up whenever he likes. Google's spend cap: Roy sets 30 NIS.

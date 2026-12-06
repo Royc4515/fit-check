@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-06 (design pass: screens open at once, outfits arrive whole, item spacing, desktop hover)
+
+- Why: Roy asked for a full review of the app and the site, "pretty and smooth". The still screens were already consistent; what was not smooth was time: empty frames after a tap and outfits assembling garment by garment.
+- Web: every screen is in the first bundle (`app.json`, `asyncRoutes.web: false`). The first visit to a tab painted about 380 ms of empty page while its bundle came down; now 94-122 ms. The bundle grew by 270 KB (3.25 → 3.52 MB before compression).
+- `FlatLay`: an outfit's garments enter together once all its photos are in (or failed), with the 01-04 numbers; a swapped garment's predecessor stays until the new photo is in. After 800 ms (`motion.arrivalCapMs`) what has loaded enters anyway.
+- Item screen: the brand's pencil sits on the brand's line; 28 px less dead space above "איפה הפריט"; the tag table no longer draws a second rule 32 px under the availability control's.
+- Desktop: a mouse pointer resting on an item tile or an outfit tile raises the lift shadow (no scale). DESIGN.md section 1 now names hover as a raised state.
+- Look at: `/outfits` on a slow connection (tiles appear whole); the first tap on each tab after a reload; an item's top block; hovering the wardrobe grid at desktop width. Screens: `design/screens/2026-12-06-*`. Not verified: native Android and iOS.
+
 ## 2026-12-01 (ops-stats: the budget meters follow the report's month)
 
 - Why: the first weekly email (November 22-28, sent December 1) showed "Anthropic budget this month: 0%" and the same for Google. `ops-stats` always read the month it ran in, so a report on a past week showed the new month's empty meter.
