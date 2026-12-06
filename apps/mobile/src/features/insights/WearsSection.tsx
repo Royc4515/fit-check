@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Platform, Pressable, Text, View } from "react-native";
 import { Button, Display, EmptyState, FlatLay, Meta, Sheet, Skeleton, StatusLine, type FlatLayPiece } from "../../components/ui";
@@ -17,6 +17,8 @@ import { bookmarkOfKey, bookmarksDisabled, wearBookmark, wearFailureLine, wearSh
 const FIRST_PAGE = 10;
 /** Gap between the strip's day squares (spacing scale). */
 const DAY_GAP = 4;
+/** Air between the two desktop columns: the same 64 that parts Today's flat-lay from its words. */
+const COLUMN_GAP = 64;
 /** Line height of the big mono numbers: the `num-lg` token's, so the skeleton and the figures have the same height. */
 const NUMBER_H = Number.parseInt(tokens.fontSize["num-lg"]?.[1].lineHeight ?? "34", 10);
 
@@ -33,35 +35,60 @@ type Props = {
   onEmptyAction: () => void;
   /** Saving a worn outfit to the collection: the same hook Today's bookmark uses (DESIGN.md "שלב 5.2" item 7). */
   bookmark: BookmarkApi;
+  /**
+   * Desktop (>= 900) only: what sits under the numbers and the strip in the start column (the AI cost), with the
+   * recent outfits as the end column. Absent, the section is one column, as on the phone.
+   */
+  aside?: ReactNode;
 };
 
 /**
  * "Wears, last 30 days" (DESIGN.md "שלב 2", "תובנות"): three numbers, a 30-day strip, the recent outfits. No colour
  * beyond ink and hairline; a worn day is a filled square, an unworn one an outline, so the state is a shape too.
  */
-export function WearsSection({ state, onOpenItem, onEmptyAction, bookmark }: Props) {
+export function WearsSection({ state, onOpenItem, onEmptyAction, bookmark, aside }: Props) {
   const { t } = useTranslation();
+  const withAside = (body: ReactNode) => (aside === undefined ? body : <Columns start={<>{body}<View className="mt-12">{aside}</View></>} end={null} />);
   return (
     <View>
       <Display>{t("insights.wears.title")}</Display>
       <View className="mt-6">
         {state.kind === "loading" ? (
-          <WearsSkeleton />
+          aside === undefined ? (
+            <WearsSkeleton />
+          ) : (
+            <Columns start={<><SummarySkeleton /><View className="mt-12">{aside}</View></>} end={<RowsSkeleton />} />
+          )
         ) : state.kind === "error" ? (
-          <StatusLine variant="error" message={state.message} action={{ label: t("common.retry"), onPress: state.retry }} />
+          // A failed or empty wears list keeps the cost where it would be beside a full one: the start column.
+          withAside(<StatusLine variant="error" message={state.message} action={{ label: t("common.retry"), onPress: state.retry }} />)
         ) : state.summary.outfits.length === 0 ? (
-          <EmptyState title={t("insights.wears.empty.title")} body={t("insights.wears.empty.body")} level={3} action={{ label: t("insights.wears.empty.action"), onPress: onEmptyAction }} />
+          withAside(<EmptyState title={t("insights.wears.empty.title")} body={t("insights.wears.empty.body")} level={3} action={{ label: t("insights.wears.empty.action"), onPress: onEmptyAction }} />)
         ) : (
-          <WearsContent summary={state.summary} onOpenItem={onOpenItem} bookmark={bookmark} />
+          <WearsContent summary={state.summary} onOpenItem={onOpenItem} bookmark={bookmark} aside={aside} />
         )}
       </View>
     </View>
   );
 }
 
+/**
+ * The desktop pair: two equal columns, start then end in reading order (flex-row follows the UI direction, so the
+ * start column is on the right in Hebrew). `end` null keeps its half empty, so the start column has the same width
+ * whatever state the section is in.
+ */
+function Columns({ start, end }: { start: ReactNode; end: ReactNode }) {
+  return (
+    <View className="flex-row items-start" style={{ gap: COLUMN_GAP }}>
+      <View className="flex-1">{start}</View>
+      <View className="flex-1">{end}</View>
+    </View>
+  );
+}
+
 type Outfit = WearSummary["outfits"][number];
 
-function WearsContent({ summary, onOpenItem, bookmark }: { summary: WearSummary; onOpenItem: Props["onOpenItem"]; bookmark: BookmarkApi }) {
+function WearsContent({ summary, onOpenItem, bookmark, aside }: { summary: WearSummary; onOpenItem: Props["onOpenItem"]; bookmark: BookmarkApi; aside: ReactNode }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === "en" ? "en" : "he";
   const [all, setAll] = useState(false);
@@ -137,8 +164,8 @@ function WearsContent({ summary, onOpenItem, bookmark }: { summary: WearSummary;
     setOpen(null);
     onOpenItem(id);
   };
-  return (
-    <View>
+  const numbers = (
+    <>
       {/* Columns stretch to one height and each stacks from the bottom (justify-end), so the three labels share a baseline whatever the name above one wraps to. */}
       <View className="flex-row items-stretch" style={{ gap: 16 }}>
         <Stat value={ltr(summary.daysWorn)} label={t("insights.wears.daysWorn")} />
@@ -161,8 +188,10 @@ function WearsContent({ summary, onOpenItem, bookmark }: { summary: WearSummary;
       </View>
 
       <DayStrip days={summary.days} daysWorn={summary.daysWorn} locale={locale} />
-
-      <View className="mt-12">
+    </>
+  );
+  const recent = (
+    <>
         <Meta>{t("insights.wears.recent")}</Meta>
         <Text
           accessibilityLiveRegion={Platform.OS === "web" ? "polite" : "none"}
@@ -200,7 +229,19 @@ function WearsContent({ summary, onOpenItem, bookmark }: { summary: WearSummary;
             <Button variant="text" label={t("insights.wears.showMore")} onPress={() => setAll(true)} />
           </View>
         ) : null}
-      </View>
+    </>
+  );
+  return (
+    <View>
+      {aside === undefined ? (
+        <>
+          {numbers}
+          <View className="mt-12">{recent}</View>
+        </>
+      ) : (
+        // Desktop: the list starts level with the numbers, beside them, instead of a screen's height below.
+        <Columns start={<>{numbers}<View className="mt-12">{aside}</View></>} end={recent} />
+      )}
 
       <Sheet open={open !== null} onClose={() => setOpen(null)} title={open ? longDate(open.date, locale) : undefined} accessibilityLabel={open ? longDate(open.date, locale) : undefined}>
         {/* Kept after close for the sheet's exit animation: `open` is null, so the last outfit is simply not drawn. */}
@@ -333,6 +374,18 @@ function OutfitRow({
 function WearsSkeleton() {
   return (
     <View>
+      <SummarySkeleton />
+      <View className="mt-12">
+        <RowsSkeleton />
+      </View>
+    </View>
+  );
+}
+
+/** The three numbers and the strip, loading. */
+function SummarySkeleton() {
+  return (
+    <View>
       <View className="flex-row" style={{ gap: 16 }}>
         {[0, 1, 2].map((n) => (
           <View key={n} className="flex-1" style={{ gap: 4 }}>
@@ -344,7 +397,14 @@ function WearsSkeleton() {
       <View className="mt-8">
         <Skeleton height={12} radius="sm" />
       </View>
-      <View className="mt-12" style={{ gap: 16 }}>
+    </View>
+  );
+}
+
+/** The first recent outfits, loading. */
+function RowsSkeleton() {
+  return (
+    <View style={{ gap: 16 }}>
         {[0, 1, 2].map((n) => (
           <View key={n} className="flex-row items-center" style={{ gap: 16 }}>
             <View className="w-24">
@@ -356,7 +416,6 @@ function WearsSkeleton() {
             </View>
           </View>
         ))}
-      </View>
     </View>
   );
 }

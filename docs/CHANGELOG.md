@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-06 (design pass, fifth round: the layout the second check left open, and the frozen tap)
+
+- The swap sheet no longer reshuffles its tiles while it closes: it keeps showing what it showed when you picked.
+- Today with an empty wardrobe on desktop: the empty state's heading is level with the page title.
+- Insights on desktop is two columns: the numbers, the 30-day strip and the AI cost at the start, the recent outfits beside them from the same line. It was one 720 column with the rest of the page empty. The phone is unchanged.
+- Skip and swap: the engine plans the next look about six times faster (a weekday plan 993 → about 150 ms in node; in the app, tap to the worst frame about 220 → 110-140 ms). Same results, to the bit; 5 new tests hold that.
+- Look at: Insights at 1280 in both languages; Today → skip a few times, and swap a garment. `design/screens/2026-12-06-insights-1280-he.png`, `…-insights-1280-en.png`, `…-today-empty-1280-he.png`.
+
 ## 2026-12-06 (design pass, fourth round: what the second independent check found)
 
 - A second pick while the first one's photo was loading emptied the slot for about 1.5 s and then popped the abandoned garment. The garment that stands now stays whole through any number of picks and cross-fades once, to the last one (89 empty frames → 0). This was there before the pass too; my earlier "never an empty slot" was wrong.
