@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-06 (A top layer only when it is cold)
+
+- Why: Roy: "no top layer when it is warm". Before, any day whose minimum was under 19° got a layer in every look.
+- Now three bands by the day's minimum (`LAYER_BAND_C` in `packages/engine/src/config.ts`): under 15°, every look has a layer; 15°-19°, looks with a layer and looks without one are both offered, and a look without one only when its top is warm enough alone for the morning; from 19°, no layer.
+- Engine: `layerBand`, `topWarmAlone` (`filters.ts`), `fitsWeather` by band; `candidates.ts` adds the no-layer choice in the middle band. Tests: `layer-band.test.ts` (6), three older tests moved to the bands. Engine bundle rebuilt.
+- Look at: Today on a mild day (minimum 15°-18°): some looks with a jacket or knit over, some without.
+- Not here: the coat as a fifth piece (outerwear), its own change.
+
 ## 2026-12-06 (Thumbnails for the items that had none; mcp redeployed)
 
 - What: a one-off Edge Function, `thumb-backfill`, gave a 400 px thumbnail to 36 of the 39 items with a cutout and none (all redraws). The wardrobe grid now loads a small image for each instead of the full 0.4-1.8 MB cutout.

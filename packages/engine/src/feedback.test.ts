@@ -82,10 +82,11 @@ describe("adjustRequest", () => {
     expect(adjustRequest(req, NO_ADJUSTMENT)).toBe(req);
   });
 
-  it("asks for warmer clothes by treating the day as colder, and adds a layer", () => {
+  it("asks for warmer clothes by treating the day as colder, and adds a layer once the day reads cold enough", () => {
     const req = request({ weather: { temp_min_c: 20, temp_max_c: 27, rain_probability: 0 } });
-    const warm = adjustRequest(req, { temp_steps: 1, formality_steps: 0 });
-    expect(warm.weather.temp_min_c).toBe(17);
+    const warm = adjustRequest(req, { temp_steps: 2, formality_steps: 0 });
+    // Two steps take a no-layer day (min 20) into the required band (below 15); one step (17) only allows a layer.
+    expect(warm.weather.temp_min_c).toBe(14);
     expect(generateCandidates(wardrobe, req, new Map())[0]!.items.some((i) => i.slot === "layer")).toBe(false);
     expect(generateCandidates(wardrobe, warm, new Map())[0]!.items.some((i) => i.slot === "layer")).toBe(true);
   });

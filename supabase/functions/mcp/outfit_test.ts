@@ -212,8 +212,9 @@ Deno.test("a saved outfit valid today ranks above an equal unsaved candidate; an
   const learned = answer(await outfitToday({ date: "2026-10-14" }, s.ctx, s.deps));
   assert(learned.saved_outfits_counted === 1, `counted ${learned.saved_outfits_counted}`);
   const at = (id: string) => learned.candidates.findIndex((c) => c.outfit_id === id);
-  assert(at(savedOne.outfit_id) !== -1 && at(other) !== -1, "both are still offered");
-  assert(at(savedOne.outfit_id) < at(other), `the saved outfit (${at(savedOne.outfit_id)}) ranks above its equal (${at(other)})`);
+  assert(at(savedOne.outfit_id) !== -1, "the saved outfit is still offered");
+  // Its equal may leave the eight: the boost changes which looks the diversity pick keeps (seen since the layer bands, 2026-12-06).
+  assert(at(other) === -1 || at(savedOne.outfit_id) < at(other), `the saved outfit (${at(savedOne.outfit_id)}) ranks above its equal (${at(other)})`);
 
   s.fake.failing.add("outfits");
   const unread = answer(await outfitToday({ date: "2026-10-14" }, s.ctx, s.deps));

@@ -181,7 +181,7 @@ var LAUNDRY_AFTER_WEARS = {
 };
 var RECENT_WEARS_DAYS = 30;
 var PERSONAL_ADJUSTMENT = { min_samples: 5, majority: 0.5, max_steps: 1 };
-var LAYER_THRESHOLD_C = 19;
+var LAYER_BAND_C = { required_below: 15, none_from: 19 };
 var PER_SLOT_LIMIT = { top: 18, bottom: 10, shoes: 8, layer: 14 };
 var FORMALITY_SLACK = { top: 1, bottom: 1, shoes: 3, layer: 1 };
 var SLOT_FORMALITY_WEIGHT = { top: 0.35, bottom: 0.35, shoes: 0.2, layer: 0.1 };
@@ -329,9 +329,16 @@ function passesContextRules(item, context) {
   if (!passesFormality(item, slot, context)) return false;
   return slot === "layer" || passesSlotRule(item, context[slot]);
 }
+function layerBand(weather) {
+  if (weather.temp_min_c >= LAYER_BAND_C.none_from) return "none";
+  return weather.temp_min_c < LAYER_BAND_C.required_below ? "required" : "optional";
+}
+function topWarmAlone(top, req) {
+  return passesWeather(top, "top", req, false);
+}
 function hardFilter(items, req) {
   const out = { top: [], bottom: [], shoes: [], layer: [] };
-  const needsLayer = req.weather.temp_min_c < LAYER_THRESHOLD_C;
+  const needsLayer = layerBand(req.weather) !== "none";
   for (const item of items) {
     const isVirtualAnchor = item.status === "virtual" && item.id === req.anchor_item_id;
     if (item.status !== "active" && !isVirtualAnchor || item.availability !== "home") continue;
@@ -346,18 +353,15 @@ function hardFilter(items, req) {
   return out;
 }
 function fitsWeather(outfit, pool, req) {
-  const needsLayer = req.weather.temp_min_c < LAYER_THRESHOLD_C;
-  let hasLayer = false;
+  const band = layerBand(req.weather);
+  const hasLayer = outfit.some((i) => slotOf(i) === "layer");
+  if (hasLayer && band === "none") return false;
   for (const item of outfit) {
     const slot = slotOf(item);
     if (!slot) continue;
-    if (slot === "layer") {
-      if (!needsLayer) return false;
-      hasLayer = true;
-    }
-    if (!passesWeather(item, slot, req, needsLayer)) return false;
+    if (!passesWeather(item, slot, req, hasLayer || band === "required")) return false;
   }
-  if (needsLayer && !hasLayer && hardFilter([...pool], req).layer.length > 0) return false;
+  if (band === "required" && !hasLayer && hardFilter([...pool], req).layer.length > 0) return false;
   const shoe = outfit.find((i) => slotOf(i) === "shoes");
   if (shoe && req.weather.rain_probability >= RAIN.gate && shoeWetness(shoe) <= RAIN.gate_max_wet) {
     const pass = hardFilter([...pool, shoe], req).shoes;
@@ -952,13 +956,16 @@ function generateCandidates(items, req, weights, avoid = []) {
   }
   const bottoms = bySlot.bottom.length === 1 ? bySlot.bottom : preRank(bySlot.bottom, req, PER_SLOT_LIMIT.bottom);
   const shoes = bySlot.shoes.length === 0 && req.context.shoes.optional ? [null] : bySlot.shoes.length === 1 ? bySlot.shoes : preRank(bySlot.shoes, req, PER_SLOT_LIMIT.shoes);
-  const layers = bySlot.layer.length === 0 ? [null] : bySlot.layer.length === 1 ? bySlot.layer : preRank(bySlot.layer, req, PER_SLOT_LIMIT.layer);
+  const ranked = bySlot.layer.length <= 1 ? bySlot.layer : preRank(bySlot.layer, req, PER_SLOT_LIMIT.layer);
+  const optional = layerBand(req.weather) === "optional" && !(req.anchor_item_id && ranked.length === 1 && ranked[0].id === req.anchor_item_id);
+  const layers = ranked.length === 0 ? [null] : optional ? [...ranked, null] : ranked;
   const [lo, hi] = req.context.formality_range;
   const scored = [];
   for (const t of tops) {
     for (const b of bottoms) {
       for (const s of shoes) {
         for (const l of layers) {
+          if (l === null && optional && !topWarmAlone(t, req)) continue;
           const combo = [t, b, s, l].filter((i) => i !== null);
           const id = outfitId(combo);
           if (blocked.has(id)) continue;
@@ -1306,8 +1313,8 @@ export {
   FREE_REPEAT_THRESHOLD,
   FUSION_WEIGHTS,
   LAUNDRY_AFTER_WEARS,
+  LAYER_BAND_C,
   LAYER_OVER_TOP,
-  LAYER_THRESHOLD_C,
   NEUTRAL_COLORS,
   NO_ADJUSTMENT,
   NO_REPEAT_LAST_WEARS,
@@ -1357,6 +1364,7 @@ export {
   generateCandidates,
   hardFilter,
   isSameLook,
+  layerBand,
   learnedAdjustment,
   noRepeatOutfits,
   orderByCompatibility,
@@ -1380,6 +1388,7 @@ export {
   tasteScore,
   toggleDetail,
   toggleFix,
+  topWarmAlone,
   weatherFit,
   withSavedPairs,
   withTags

@@ -1,6 +1,6 @@
 import type { CandidateOutfit, Item, Slot, StylingRequest } from "@fit-check/schema";
 import { DIVERSITY, NO_REPEAT_LAST_WEARS, OUTFIT_FORMALITY_TOLERANCE, PER_SLOT_LIMIT } from "./config";
-import { hardFilter, slotOf } from "./filters";
+import { hardFilter, layerBand, slotOf, topWarmAlone } from "./filters";
 import { buildStyleModel, outfitFormality, scoreOutfit, type PairWeights } from "./scoring";
 
 export { outfitFormality } from "./scoring";
@@ -262,8 +262,11 @@ export function generateCandidates(items: Item[], req: StylingRequest, weights: 
       : bySlot.shoes.length === 1
         ? bySlot.shoes
         : preRank(bySlot.shoes, req, PER_SLOT_LIMIT.shoes);
-  const layers: Array<Item | null> =
-    bySlot.layer.length === 0 ? [null] : bySlot.layer.length === 1 ? bySlot.layer : preRank(bySlot.layer, req, PER_SLOT_LIMIT.layer);
+  const ranked: Item[] = bySlot.layer.length <= 1 ? bySlot.layer : preRank(bySlot.layer, req, PER_SLOT_LIMIT.layer);
+  // On an optional-layer day the outfits without a layer compete with the layered ones (null = no layer). An anchored
+  // layer stays in every outfit: "build around this sweater" is an explicit ask.
+  const optional = layerBand(req.weather) === "optional" && !(req.anchor_item_id && ranked.length === 1 && ranked[0]!.id === req.anchor_item_id);
+  const layers: Array<Item | null> = ranked.length === 0 ? [null] : optional ? [...ranked, null] : ranked;
 
   const [lo, hi] = req.context.formality_range;
   const scored: Scored[] = [];
@@ -271,6 +274,9 @@ export function generateCandidates(items: Item[], req: StylingRequest, weights: 
     for (const b of bottoms) {
       for (const s of shoes) {
         for (const l of layers) {
+          // don't touch / hardFilter admitted the tops by the layered rule; one worn alone must also be warm enough
+          // for the morning, or "no layer" would put a T-shirt on a 15-degree morning.
+          if (l === null && optional && !topWarmAlone(t, req)) continue;
           const combo = [t, b, s, l].filter((i): i is Item => i !== null);
           const id = outfitId(combo);
           if (blocked.has(id)) continue;

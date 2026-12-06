@@ -53,8 +53,8 @@ describe("fitsWeather", () => {
     const base = (o: Item[]) => o.filter((i) => slotOf(i) !== "layer");
     const outfit = generateCandidates(wardrobe, request(MILD), NONE)
       .map((c) => c.items.map((p) => byId.get(p.id)!))
-      .find((o) => base(o).every((i) => i.tags.temp_min_c <= COLD_RAIN.temp_min_c + 4))!;
-    expect(outfit.some((i) => slotOf(i) === "layer")).toBe(true);
+      .find((o) => o.some((i) => slotOf(i) === "layer") && base(o).every((i) => i.tags.temp_min_c <= COLD_RAIN.temp_min_c + 4))!;
+    expect(outfit).toBeDefined();
     expect(fitsWeather(outfit, wardrobe, request(COLD_RAIN))).toBe(true);
   });
 
@@ -81,9 +81,9 @@ describe("fitsWeather", () => {
     expect(fitsWeather(outfit, wardrobe, request({ temp_min_c: 15, temp_max_c: 23, rain_probability: 0.3 }))).toBe(true);
   });
 
-  it("a cool day demands a layer only when the pool has one the hard filter accepts", () => {
+  it("a cold day (layer required) demands one only when the pool has one the hard filter accepts", () => {
     const noLayers = wardrobe.filter((i) => slotOf(i) !== "layer");
-    const req = request({ temp_min_c: 17, temp_max_c: 24, rain_probability: 0 });
+    const req = request({ temp_min_c: 13, temp_max_c: 20, rain_probability: 0 });
     const outfit = generateCandidates(noLayers, req, NONE)[0]!.items.map((p) => byId.get(p.id)!);
     expect(fitsWeather(outfit, noLayers, req)).toBe(true);
     expect(fitsWeather(outfit, wardrobe, req)).toBe(false);
