@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { colors, layout, motion } from "../../theme/tokens";
-import { focusRingProps, selectionHaptic, timing, webStateProps } from "./interaction";
+import { hoverProps, selectionHaptic, timing, webStateProps } from "./interaction";
 import { useRovingGroup } from "./roving";
 
 export type Segment<K extends string> = { key: K; label: string };
@@ -41,7 +41,7 @@ function SegmentButton<K extends string>({
   const underline = useAnimatedStyle(() => ({ opacity: on.get() }));
   return (
     <Pressable
-      {...focusRingProps}
+      {...hoverProps(selected ? null : "ink", true)}
       {...roving}
       onPress={onPress}
       disabled={disabled}
@@ -64,7 +64,8 @@ function SegmentButton<K extends string>({
 
 /**
  * Segmented control: equal segments on one hairline; the chosen one is ink text over a 2px ink underline (a mark,
- * not only a colour). The underline fades in 180ms. Radio semantics: exactly one is always chosen.
+ * not only a colour). The underline fades in 180ms. Radio semantics: exactly one is always chosen. The other
+ * segments turn ink under a resting mouse pointer, unless the control is disabled.
  */
 export function Segmented<K extends string>({ segments, value, onChange, accessibilityLabel, disabled = false }: Props<K>) {
   const choose = (key: K) => {

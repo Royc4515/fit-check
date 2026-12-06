@@ -27,13 +27,26 @@ type Props = {
   heading?: string;
 };
 
+/** What the sheet draws: everything in Props that comes from the outfit. */
+type Shown = Pick<Props, "piece" | "alternatives" | "heading"> & { others: Item[] };
+const NO_OTHERS: Item[] = [];
+const shownOf = (p: Props): Shown => ({ piece: p.piece, alternatives: p.alternatives, others: p.others ?? NO_OTHERS, heading: p.heading });
+const sameShown = (a: Shown, p: Props) => a.piece === p.piece && a.alternatives === p.alternatives && a.others === (p.others ?? NO_OTHERS) && a.heading === p.heading;
+
 /**
  * One piece of today's outfit (DESIGN.md section 3 "היום" item 3 and "שלב 5.6"): titled with its name, up to three
  * recommended alternatives as grid tiles, under them every other available garment of the slot as a grid of mini
  * tiles (tap = swap and close, 2 taps from the screen), the "nothing else available" line when both are empty, and a
- * link to the item.
+ * link to the item. While it closes it keeps showing what it showed open.
  */
-export function PieceSheet({ piece, open, alternatives, others = [], onSwap, onOpenItem, onClose, heading }: Props) {
+export function PieceSheet(props: Props) {
+  const { open, onSwap, onOpenItem, onClose } = props;
+  // don't touch / what the sheet shows is held from its last open render while it slides out. A pick changes the
+  // outfit, and the lists, which are computed against the outfit, changed with it in the sheet's first closing frame:
+  // the picked garment dropped out and the replaced one came in (independent check, 2026-12-06).
+  const [held, setHeld] = useState<Shown>(() => shownOf(props));
+  if (open && !sameShown(held, props)) setHeld(shownOf(props));
+  const { piece, alternatives, others, heading } = open ? shownOf(props) : held;
   const { t } = useTranslation();
   const meta = (i: Item) => `${t(`item.subcategory.${i.tags.subcategory}`)} · ${t(`wardrobe.color.${i.tags.color_name}`)}`;
   // A new garment's sheet starts on the first page. Derived in render, not in an effect (the picker's pattern).

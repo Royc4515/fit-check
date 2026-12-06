@@ -88,7 +88,7 @@ export function Tile({
   accessibilityLabel,
   imageRef,
 }: Props) {
-  const { onPressIn, onPressOut, pressStyle, liftStyle } = usePressFeedback();
+  const { onPressIn, onPressOut, onHoverIn, onHoverOut, pressStyle, liftStyle } = usePressFeedback();
   // The item screen hides this picture while its shared-element copy flies to or from here.
   const { attach: attachOrigin, style: originStyle } = useOriginVisibility(imageRef);
   const frame = FRAME[size];
@@ -216,6 +216,8 @@ export function Tile({
       }
       onPressIn={onPressIn}
       onPressOut={onPressOut}
+      onHoverIn={onHoverIn}
+      onHoverOut={onHoverOut}
       accessibilityRole={toggle ? "checkbox" : "button"}
       accessibilityLabel={label}
       accessibilityState={toggle ? { checked: selected } : { selected }}

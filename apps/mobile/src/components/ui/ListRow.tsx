@@ -2,7 +2,7 @@ import { Pressable, Text, View } from "react-native";
 import { colors, layout } from "../../theme/tokens";
 import { layoutRtl } from "../../i18n";
 import { Icon } from "./Icon";
-import { focusRingProps, webStateProps } from "./interaction";
+import { hoverProps, webStateProps } from "./interaction";
 import { textDirection } from "./textDirection";
 
 type Props = {
@@ -23,7 +23,7 @@ type Props = {
 
 /**
  * Settings-style row on a hairline: label at the start, value and chevron at the end. Min 44 high (body line +
- * 12 above and below = 51). Without `onPress` it is a plain label/value line, no chevron.
+ * 12 above and below = 51). Without `onPress` it is a plain label/value line, no chevron, and nothing hovers.
  */
 export function ListRow({ label, value, onPress, disabled = false, meta, selected }: Props) {
   const choice = selected !== undefined;
@@ -56,7 +56,7 @@ export function ListRow({ label, value, onPress, disabled = false, meta, selecte
   if (!onPress) return content;
   return (
     <Pressable
-      {...focusRingProps}
+      {...hoverProps("wash", true)}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -64,7 +64,9 @@ export function ListRow({ label, value, onPress, disabled = false, meta, selecte
       accessibilityState={{ disabled, selected: choice ? selected : undefined }}
       // pressed, not selected: aria-selected is not allowed on role=button (it belongs to option, tab, row).
       {...webStateProps({ pressed: choice ? selected : undefined, disabled })}
-      // Pressed = an ivory-deep wash, not a scale: a full-width row shrinking reads as the page jumping.
+      // Pressed = an ivory-deep wash, not a scale: a full-width row shrinking reads as the page jumping. A resting
+      // mouse pointer gets the same wash from the stylesheet, which only works while the unpressed colour stays
+      // undefined here: an inline value would beat it.
       style={({ pressed }) => ({ opacity: disabled ? 0.4 : 1, backgroundColor: pressed ? colors["ivory-deep"] : undefined })}
     >
       {content}

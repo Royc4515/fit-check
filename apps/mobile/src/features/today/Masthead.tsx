@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Display, Meta } from "../../components/ui";
-import { focusRingProps } from "../../components/ui/interaction";
+import { hoverProps } from "../../components/ui/interaction";
 import { localDate, localTime, type DayContext, type PlannedDay } from "../../data/dayContext";
 import { layout } from "../../theme/tokens";
 
@@ -168,7 +168,8 @@ export function Masthead({
       <Text className="mt-2 font-body text-body-sm text-ink-soft">{hebrew ? `${hebrew} · ${gregorian}` : gregorian}</Text>
       {times}
       <Pressable
-        {...focusRingProps}
+        // Under a mouse the whole line turns ink, like every text link.
+        {...hoverProps("ink", true)}
         onPress={() => router.push("/location")}
         accessibilityRole="button"
         accessibilityLabel={t("today.weatherLabel", { weather: weatherWords, place })}

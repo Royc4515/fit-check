@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { colors, layout, motion } from "../../theme/tokens";
-import { focusRingProps, selectionHaptic, timing, webStateProps } from "./interaction";
+import { hoverProps, selectionHaptic, timing, webStateProps } from "./interaction";
 import { useRovingGroup } from "./roving";
 
 export type TextTab<K extends string> = { key: K; label: string };
@@ -59,7 +59,7 @@ function TabButton<K extends string>({
   const underline = useAnimatedStyle(() => ({ opacity: on.get() }));
   return (
     <Pressable
-      {...focusRingProps}
+      {...hoverProps(selected ? null : "ink", true)}
       {...roving}
       {...panel}
       nativeID={idPrefix ? tabIdOf(idPrefix, tab.key) : undefined}
@@ -85,7 +85,7 @@ function TabButton<K extends string>({
 
 /**
  * A row of words as tabs (DESIGN.md section 3 "ארון" item 2, after SSENSE and Aimé Leon Dore): body-sm, the chosen
- * one ink with a 2px underline, the rest ink-soft, all on one hairline. Unlike Segmented the tabs keep their natural
+ * one ink with a 2px underline, the rest ink-soft (ink under a resting mouse pointer), all on one hairline. Unlike Segmented the tabs keep their natural
  * width and the row scrolls sideways when it does not fit. Exactly one is always chosen.
  *
  * Keyboard on web (WAI-ARIA tablist): one tab stop, arrows / Home / End move between tabs, and moving the focus

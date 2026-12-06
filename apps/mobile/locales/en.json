@@ -95,6 +95,7 @@
       "shoes": "shoes"
     },
     "and": " and ",
+    "comma": ", ",
     "allSkippedBody": "Undo the last skip to bring the previous suggestion back.",
     "missingTitle": "The wardrobe isn't complete yet",
     "emptyBody": "Nothing in the wardrobe fits today's rules and weather.",
@@ -150,7 +151,7 @@
   },
   "wardrobe": {
     "title": "Wardrobe",
-    "empty": "Your wardrobe is empty. Photograph a few garments to start.",
+    "empty": "Photograph a few garments to start.",
     "all": "All",
     "noMatch": "No items match this filter",
     "type": {

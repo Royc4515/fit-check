@@ -1,10 +1,20 @@
 import { ItemSchema, type Item } from "@fit-check/schema";
 import { describe, expect, it } from "vitest";
 import wardrobeJson from "../../../../../packages/engine/__fixtures__/wardrobe.json";
-import { correctedPieces, tapHintFit } from "./pieces";
+import { correctedPieces, tapHintFit, wordList } from "./pieces";
 
 const wardrobe: Item[] = (wardrobeJson as unknown[]).map((row) => ItemSchema.parse(row));
 const byId = (id: string) => wardrobe.find((i) => i.id === id)!;
+
+describe("wordList", () => {
+  it("says one, two and three words as a sentence does, in both languages' joiners", () => {
+    expect(wordList([], ", ", " and ")).toBe("");
+    expect(wordList(["tops"], ", ", " and ")).toBe("tops");
+    expect(wordList(["tops", "shoes"], ", ", " and ")).toBe("tops and shoes");
+    expect(wordList(["tops", "trousers", "shoes"], ", ", " and ")).toBe("tops, trousers and shoes");
+    expect(wordList(["חולצות", "מכנסיים", "נעליים"], ", ", " ו")).toBe("חולצות, מכנסיים ונעליים");
+  });
+});
 
 describe("correctedPieces", () => {
   const worn = ["105", "201", "704"].map(byId);

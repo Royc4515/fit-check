@@ -28,7 +28,8 @@ import {
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
-import { Button, Chip, focusRingProps, Meta, Sheet, StatusLine } from "../../components/ui";
+import { Button, Chip, Meta, Sheet, StatusLine } from "../../components/ui";
+import { hoverProps } from "../../components/ui/interaction";
 import { fetchRedrawHistory, previousSpec, quoteRedraw } from "../../data/redraw";
 import { colors, layout } from "../../theme/tokens";
 import { hasSleeves, SLEEVE_CHOICES } from "../intake/tagRules";
@@ -274,7 +275,9 @@ export function RedrawComposer(props: Props) {
           {words.map((w, n) => (
             <View key={w.key} className="flex-row items-baseline">
               <Pressable
-                {...focusRingProps}
+                // Dim, as a text button: the underline's colour is inline (open = ink 2px), so a stylesheet rule could
+                // not darken it, and a wash would fill the whole 44 box around one short word.
+                {...hoverProps("dim", true)}
                 onPress={() => setWord(word === w.key ? null : w.key)}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: word === w.key }}
