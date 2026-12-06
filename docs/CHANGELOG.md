@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-06 (Merged: any-garment swap, style vectors, fresh looks)
+
+- What: PRs #89, #90 and #91 merged to `main` in that order, on Roy's go ("מזג והמשך"); Vercel deployed the web app. The `mcp` Edge Function, which also changed (style-vector scoring and today's answered looks), is NOT deployed: the session has no Supabase CLI token, and earlier deploys of it were done on Roy's explicit approval. Until it is, Claude's `outfit_today` runs the previous engine.
+- Data: "Asics Cream Grey Suede Mesh Sneakers" material `mixed` -> `suede` (suede and mesh, neither takes rain), so the rain gate now keeps them out of rainy days.
+- Not done: the independent browser check and screenshots of the piece sheet (the read-only preview stopped answering on 2026-11-25, so the screen needs a signed-in look).
+- Look at: Today on the live site: tap a garment for the full list; skip a few times; a rainy forecast with no Asics.
+
 ## 2026-12-06 (More looks the same day; a skipped look does not come back)
 
 - Why: Roy wants more looks for the day when he does not like one, and a look he passed on must not come back the same day. It did: a skip records the look on screen, so after a swap the look before the swap stayed open and returned; and since the engine returned at most 8 candidates and the app filtered them afterwards, 8 skips left the day empty.
