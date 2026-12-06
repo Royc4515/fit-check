@@ -25,6 +25,7 @@ import {
 } from "@fit-check/schema/redraw-spec.ts";
 import { removeBackground } from "../_shared/ai/background.ts";
 import { ENHANCE_MODEL, enhanceGarment } from "../_shared/ai/gemini.ts";
+import { makeThumb, thumbDeps } from "../_shared/ai/thumb.ts";
 import { whiteToTransparent } from "../_shared/whitebg.ts";
 import { MONTHLY_GOOGLE_BUDGET_USD, monthlyGoogleSpend } from "../_shared/ai/budget.ts";
 import { userAllows } from "../_shared/quota.ts";
@@ -333,7 +334,12 @@ export async function itemRedraw(args: unknown, ctx: ToolContext): Promise<ToolR
   const clear = await whiteToTransparent(drawn.png).catch(() => null);
   let stored: { image: string; thumb: string | null } | null = null;
   if (clear) {
-    if (await garmentsOf(ctx).write(`${stem}-cutout.png`, clear, "image/png")) stored = { image: `${stem}-cutout.png`, thumb: null };
+    const store = garmentsOf(ctx);
+    if (await store.write(`${stem}-cutout.png`, clear, "image/png")) {
+      // Background removal, which makes every other thumbnail, is skipped here (intake-separate does the same).
+      const thumb = await makeThumb(clear, `${stem}-thumb.png`, thumbDeps(ctx.userId, (path, bytes) => store.write(path, bytes, "image/png")));
+      stored = { image: `${stem}-cutout.png`, thumb };
+    }
   }
   // A redraw shows one garment on white: plain cutout, no SAM.
   stored ??= await cutAndStore(ctx, drawn.png, stem, false);

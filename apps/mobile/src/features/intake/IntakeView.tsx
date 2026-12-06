@@ -211,10 +211,12 @@ export function IntakeView({ userId }: { userId: string }) {
     }
     if (result.transparent) {
       // Already cleared on the server (_shared/whitebg.ts): the redraw itself is the cutout.
-      updateGarment(jobId, path, { enhancing: false, enhanced: true, url: result.url, enhancedPath: result.path });
+      // don't touch / both reset: a cutout or thumbnail of an earlier redraw of this garment would otherwise be saved
+      // with this one (imageOf prefers enhancedCutoutPath).
+      updateGarment(jobId, path, { enhancing: false, enhanced: true, url: result.url, enhancedPath: result.path, enhancedCutoutPath: undefined, enhancedThumbPath: result.thumb_path ?? undefined });
       return syncSaved(jobId, path);
     }
-    updateGarment(jobId, path, { enhancing: false, enhanced: true, url: result.url, enhancedPath: result.path });
+    updateGarment(jobId, path, { enhancing: false, enhanced: true, url: result.url, enhancedPath: result.path, enhancedCutoutPath: undefined, enhancedThumbPath: undefined });
     await cutRedraw(jobId, path, result.path);
   };
 
