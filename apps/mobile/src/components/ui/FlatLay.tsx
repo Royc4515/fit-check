@@ -197,7 +197,6 @@ export function FlatLay({
   rise = true,
 }: Props) {
   const four = pieces.some((p) => p.slot === "layer") || (emptySlots ?? []).some((e) => e.slot === "layer");
-  const tone = flatLayTone(pieces);
   const filled = new Set(pieces.map((p) => p.slot));
   const ordered = Z_ORDER.flatMap((slot) => pieces.filter((p) => p.slot === slot));
   const [width, setWidth] = useState(DEFAULT_WIDTH);
@@ -211,6 +210,12 @@ export function FlatLay({
   const onSettled = useCallback((id: string) => {
     setSettled((cur) => (cur.has(id) ? cur : new Set(cur).add(id)));
   }, []);
+  // Item ids whose photo is in neither store: their drawing stands in (GarmentImage), and their number sits by it.
+  const [lost, setLost] = useState<ReadonlySet<string>>(NONE_SETTLED);
+  const onLost = useCallback((id: string) => {
+    setLost((cur) => (cur.has(id) ? cur : new Set(cur).add(id)));
+  }, []);
+  const isDrawing = (item: TileItem) => !item.cutout_path || lost.has(item.id);
   const arrival = arrivalOf(ordered, settled);
   // The set the cap ran out for. Keyed on the whole set, not on what is still missing, so the wait is one cap,
   // however many photos trickle in meanwhile. It counts from the first thing of the set that is there to show
@@ -230,15 +235,14 @@ export function FlatLay({
   // on its way. Without this a new outfit's numbers were drawn as each photo's shape came in, ahead of garments still
   // held back (independent check, 2026-12-06: numbers alone on an empty table for 600 ms after a skip), and with only
   // "has the set arrived" the number of a garment being swapped vanished for the whole wait while the old garment
-  // stood there. `wave` counts the arrivals that share no garment with the set before them (a first load, a skip, a
-  // day tab): those fade their numbers in with the garments, while a swap keeps the others' numbers still. Derived
-  // during render so the numbers and the garments change in the same commit.
+  // stood there. A number is mounted when its slot gets a standing garment and fades in beside it (`NumberMark`);
+  // while garments follow one another in a slot (a swap, a day tab) it stays. Derived during render so the numbers
+  // and the garments change in the same commit.
   const [standing, setStanding] = useState<Standing>(NOTHING_STANDING);
   if (
     standing.four !== four ||
     standing.instantKey !== instantKey ||
     standing.fadeKey !== fadeKey ||
-    (ready && standing.key !== arrival.key) ||
     entering.some((p) => standing.bySlot[p.slot]?.id !== p.item.id) ||
     Z_ORDER.some((slot) => standing.bySlot[slot] !== undefined && !filled.has(slot))
   ) {
@@ -248,17 +252,10 @@ export function FlatLay({
     const bySlot: Partial<Record<Slot, TileItem>> = {};
     if (!gone) for (const slot of Z_ORDER) if (filled.has(slot)) bySlot[slot] = standing.bySlot[slot];
     for (const p of entering) bySlot[p.slot] = p.item;
-    const fresh = ready && standing.key !== arrival.key && !ordered.some((p) => standing.ids.has(p.item.id));
-    setStanding({
-      four,
-      instantKey,
-      fadeKey,
-      bySlot,
-      key: ready ? arrival.key : standing.key,
-      ids: ready ? new Set(ordered.map((p) => p.item.id)) : standing.ids,
-      wave: standing.wave + (fresh ? 1 : 0),
-    });
+    setStanding({ four, instantKey, fadeKey, bySlot });
   }
+  // The ground follows what stands too: it used to turn with the pick, 600 ms before the garment it was chosen for.
+  const tone = flatLayTone(ordered.map((p) => ({ item: (standing.four === four ? standing.bySlot[p.slot] : undefined) ?? p.item })));
   const [measured, setMeasured] = useState(false);
   const onLayout = (e: LayoutChangeEvent) => {
     setWidth(e.nativeEvent.layout.width);
@@ -331,61 +328,55 @@ export function FlatLay({
               focusable={pieceFocusable}
               onAspect={onAspect}
               onSettled={onSettled}
+              onLost={onLost}
               ready={enteringIds.has(p.item.id)}
               rise={rise}
               zIndex={emptySlots ? 2 * Z_ORDER.indexOf(p.slot) + 1 : undefined}
               // Until the photo's shape is known its box stands in; a flight then starts slightly off the cloth.
-              drawn={onPieceNode ? drawnOf(place, p.item.cutout_path ? aspects[p.item.id] : DRAWING_ASPECT, !p.item.cutout_path) : null}
+              drawn={onPieceNode ? drawnOf(place, isDrawing(p.item) ? DRAWING_ASPECT : aspects[p.item.id], isDrawing(p.item)) : null}
               onNode={onPieceNode ? (node) => onPieceNode(p.item.id, node) : undefined}
             />
           ) : null;
         })}
-        {/* One layer for the numbers, so they come in with the outfit's first arrival instead of one per photo. */}
-        <Numbers key={standing.wave}>
-          {ordered.map((p) => {
-            // The garment that stands in the slot, which during a swap is still the old one.
-            const shown = standing.four === four ? standing.bySlot[p.slot] : undefined;
-            if (!numbered || !shown) return null;
-            const place = placementOf(four, p.slot);
-            const aspect = shown.cutout_path ? aspects[shown.id] : DRAWING_ASPECT;
-            // Hidden until the photo's shape is known, so a number never jumps from the box corner to the cloth.
-            if (!place || aspect === undefined) return null;
-            const at = numberPosition(place, aspect, frameWidth, !shown.cutout_path);
-            return (
-              <Text
-                key={`n-${p.slot}`}
-                // Numbers are a legend, not targets; the garment and its caption row are the buttons.
-                pointerEvents="none"
-                accessibilityElementsHidden
-                importantForAccessibility="no"
-                className="font-mono text-num-sm text-ink-soft"
-                style={{ position: "absolute", start: `${at.start}%`, top: `${at.top}%` }}
-              >
-                {p.index}
-              </Text>
-            );
-          })}
-        </Numbers>
+        {ordered.map((p) => {
+          // The garment that stands in the slot, which during a swap is still the old one.
+          const shown = standing.four === four ? standing.bySlot[p.slot] : undefined;
+          if (!numbered || !shown) return null;
+          const place = placementOf(four, p.slot);
+          const drawing = isDrawing(shown);
+          const aspect = drawing ? DRAWING_ASPECT : aspects[shown.id];
+          // Hidden until the photo's shape is known, so a number never jumps from the box corner to the cloth.
+          if (!place || aspect === undefined) return null;
+          const at = numberPosition(place, aspect, frameWidth, drawing);
+          return (
+            <NumberMark key={`n-${four ? 4 : 3}-${p.slot}`} start={at.start} top={at.top}>
+              {p.index}
+            </NumberMark>
+          );
+        })}
       </Animated.View>
     </View>
   );
 }
 
 /**
- * The layer the 01-04 numbers are drawn on. Mounted afresh (keyed) for every arrival of a whole new outfit, so it
- * starts invisible in the very commit the numbers appear in and fades in beside the garments, 180ms.
+ * One garment's number. Mounted when its slot gets a standing garment, and fades in on the next frame over 180ms:
+ * the same frame and length as the garment's own entrance (see Piece), so neither is ever ahead of the other. It
+ * stays mounted while garments follow one another in the slot, so a swap or a day tab moves it without a blink.
  */
-function Numbers({ children }: { children: ReactNode }) {
+function NumberMark({ start, top, children }: { start: number; top: number; children: ReactNode }) {
   const o = useSharedValue(0);
   useEffect(() => {
-    // On the next frame, like the garments (see Piece): the two fades start together.
     const frame = requestAnimationFrame(() => o.set(withTiming(1, timing(motion.stateMs))));
     return () => cancelAnimationFrame(frame);
   }, [o]);
   const style = useAnimatedStyle(() => ({ opacity: o.get() }));
   return (
-    <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }, style]}>
-      {children}
+    // Numbers are a legend, not targets; the garment and its caption row are the buttons.
+    <Animated.View pointerEvents="none" style={[{ position: "absolute", start: `${start}%`, top: `${top}%` }, style]}>
+      <Text accessibilityElementsHidden importantForAccessibility="no" className="font-mono text-num-sm text-ink-soft">
+        {children}
+      </Text>
     </Animated.View>
   );
 }
@@ -486,21 +477,33 @@ function GarmentImage({
   place,
   onAspect,
   onSettled,
+  onLost,
 }: {
   item: TileItem;
   place: FlatLayPlacement;
   onAspect?: (id: string, aspect: number) => void;
   /** The photo has loaded or failed: it no longer holds the outfit's arrival back. */
   onSettled?: (id: string) => void;
+  /** The photo is in neither store; the drawing is shown instead. */
+  onLost?: (id: string) => void;
 }) {
   const rtl = useRtl();
   const source = useCutoutSource(item.cutout_path);
-  if (!source.uri) return <ItemArt tags={item.tags} />;
+  // The address that last failed. `source.onError` moves to the second store when there is one; an address that
+  // failed and is still the one offered is the last there was. The slot then showed nothing at all, with no number
+  // (independent check, 2026-12-06): the drawing is what a garment without a photo looks like everywhere else.
+  const [failed, setFailed] = useState<string | null>(null);
+  const gone = source.uri !== null && failed === source.uri;
+  useEffect(() => {
+    if (gone) onLost?.(item.id);
+  }, [gone, item.id, onLost]);
+  if (!source.uri || gone) return <ItemArt tags={item.tags} />;
   return (
     <Image
       // don't touch / the full cutout, not a thumbnail: the hero is up to 560 wide at 2-3x density.
       source={{ uri: source.uri }}
       onError={() => {
+        setFailed(source.uri);
         source.onError();
         // A failure settles too, even when a fallback address is tried next: a broken photo must not hold the
         // other garments back for the whole cap.
@@ -522,21 +525,14 @@ function GarmentImage({
 }
 
 const NONE_SETTLED: ReadonlySet<string> = new Set();
-/** See `standing` in FlatLay. `key` and `ids` name the last set that arrived, for `wave`. */
-type Standing = {
-  four: boolean;
-  instantKey: Key;
-  fadeKey: Key;
-  bySlot: Partial<Record<Slot, TileItem>>;
-  key: string | null;
-  ids: ReadonlySet<string>;
-  wave: number;
-};
-const NOTHING_STANDING: Standing = { four: false, instantKey: undefined, fadeKey: undefined, bySlot: {}, key: null, ids: NONE_SETTLED, wave: 0 };
+/** See `standing` in FlatLay. */
+type Standing = { four: boolean; instantKey: Key; fadeKey: Key; bySlot: Partial<Record<Slot, TileItem>> };
+const NOTHING_STANDING: Standing = { four: false, instantKey: undefined, fadeKey: undefined, bySlot: {} };
 
 type Key = string | number | undefined;
 /** `still`: the last change came with a new fadeKey, so it cross-fades without the rise. */
-type Layers = { cur: TileItem; prev: TileItem | null; instantKey: Key; fadeKey: Key; still: boolean };
+/** `entered`: the current garment's entrance has begun, so it (and no longer `prev`) is what stands in the slot. */
+type Layers = { cur: TileItem; prev: TileItem | null; entered: boolean; instantKey: Key; fadeKey: Key; still: boolean };
 
 function Piece({
   piece,
@@ -547,6 +543,7 @@ function Piece({
   focusable,
   onAspect,
   onSettled,
+  onLost,
   ready,
   drawn,
   onNode,
@@ -561,6 +558,7 @@ function Piece({
   focusable: boolean;
   onAspect: (id: string, aspect: number) => void;
   onSettled: (id: string) => void;
+  onLost: (id: string) => void;
   /** The outfit's photos are in (or the cap ran out) and so is this garment's own: it may enter. Until then the old one stays. */
   ready: boolean;
   /** Where the garment is drawn inside the box; with `onNode`, an invisible node is laid there for the flight. */
@@ -574,13 +572,24 @@ function Piece({
   const { onPressIn, onPressOut, pressStyle } = usePressFeedback();
   // The item screen hides this garment while its shared-element copy flies to or from here.
   const { attach: attachOrigin, style: originStyle } = useOriginVisibility(onNode);
-  const [layers, setLayers] = useState<Layers>({ cur: piece.item, prev: null, instantKey, fadeKey, still: false });
+  const [layers, setLayers] = useState<Layers>({ cur: piece.item, prev: null, entered: false, instantKey, fadeKey, still: false });
   // Derived during render (not in an effect) so the outgoing garment is still mounted in the very commit the new
   // one arrives; an effect would paint one frame with the new garment at full opacity first.
   if (layers.cur.id !== piece.item.id || layers.instantKey !== instantKey || layers.fadeKey !== fadeKey) {
     const still = layers.fadeKey !== fadeKey;
     const instant = !still && layers.instantKey !== instantKey;
-    setLayers({ cur: piece.item, prev: instant || layers.cur.id === piece.item.id ? null : layers.cur, instantKey, fadeKey, still });
+    if (layers.cur.id === piece.item.id) {
+      setLayers({ ...layers, prev: null, instantKey, fadeKey, still });
+    } else {
+      // don't touch / the outgoing layer is the garment that STANDS, not simply the last one asked for. A second swap
+      // while the first one's photo was still loading made the never-shown garment the outgoing layer and dropped the
+      // one on the table: an empty slot for as long as the photo took, then the abandoned garment popping in
+      // (independent check, 2026-12-06: 1.5 s, and older than that day's changes).
+      const standing = layers.entered ? layers.cur : layers.prev;
+      // Back to the garment that stands (the swap was undone before its photo came): nothing to animate.
+      const back = !instant && standing?.id === piece.item.id;
+      setLayers({ cur: piece.item, prev: instant || back ? null : standing, entered: back, instantKey, fadeKey, still });
+    }
   }
   // 1 = settled. A fresh mount enters too: a piece that appears (a layer added) should not pop in.
   const p = useSharedValue(0);
@@ -596,8 +605,9 @@ function Piece({
   // don't touch / before the paint, not in the effect below: a garment that arrives while the last one stands at
   // p = 1 would otherwise be painted once at full opacity (a cached photo: one frame of the new garment, then gone,
   // then its fade).
+  // The other branch is the swap that was undone: the garment that stands becomes the current one again, whole.
   useLayoutEffect(() => {
-    if (entered.current !== curId) p.set(0);
+    p.set(entered.current === curId ? 1 : 0);
   }, [p, curId]);
   useEffect(() => {
     if (entered.current === curId) return;
@@ -607,11 +617,14 @@ function Piece({
       return;
     }
     const clear = () => setLayers((l) => (l.prev ? { ...l, prev: null } : l));
+    // `layers.entered` is the same fact as the ref, for the render above: which garment stands.
+    const begun = (alone = false) =>
+      setLayers((l) => (l.cur.id === curId && (!l.entered || (alone && l.prev)) ? { ...l, entered: true, prev: alone ? null : l.prev } : l));
     // Reduced motion: a tab change replaces the outfit at once (DESIGN.md "שלב 4.1" item 3).
     if (reduce && still) {
       entered.current = curId;
       p.set(1);
-      clear();
+      begun(true);
       return;
     }
     rise.set(reduce || still ? 0 : RISE);
@@ -623,6 +636,7 @@ function Piece({
     // starts again.
     const frame = requestAnimationFrame(() => {
       entered.current = curId;
+      begun();
       p.set(
         withTiming(1, timing(motion.stateMs), (finished) => {
           "worklet";
@@ -667,7 +681,7 @@ function Piece({
         </Animated.View>
       ) : null}
       <Animated.View key={layers.cur.id} style={[fill, enter]}>
-        <GarmentImage item={layers.cur} place={place} onAspect={onAspect} onSettled={onSettled} />
+        <GarmentImage item={layers.cur} place={place} onAspect={onAspect} onSettled={onSettled} onLost={onLost} />
       </Animated.View>
       {onNode && drawn ? (
         <View
