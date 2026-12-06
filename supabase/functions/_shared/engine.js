@@ -618,23 +618,30 @@ function learnedAdjustment(samples) {
 }
 
 // packages/engine/src/swap.ts
-function swapOptions(items, req, weights, current, slot, max = 3) {
+function swapChoices(items, req, weights, current, slot) {
   const rest = current.filter((i) => slotOf(i) !== slot);
   if (rest.length === current.length) return [];
   const currentIds = new Set(current.map((i) => i.id));
   const [lo, hi] = req.context.formality_range;
+  const allowed = new Set(hardFilter(items, req)[slot].map((i) => i.id));
   const scored = [];
-  for (const item of hardFilter(items, req)[slot]) {
-    if (currentIds.has(item.id)) continue;
+  for (const item of items) {
+    if (slotOf(item) !== slot || currentIds.has(item.id)) continue;
+    const passes = allowed.has(item.id);
+    if (!passes && (item.status !== "active" || item.availability !== "home")) continue;
     const combo = [...rest, item];
     const f = outfitFormality(combo);
-    if (f < lo - OUTFIT_FORMALITY_TOLERANCE || f > hi + OUTFIT_FORMALITY_TOLERANCE) continue;
-    scored.push({ item, score: scoreOutfit(combo, req, weights).score });
+    const inBand = f >= lo - OUTFIT_FORMALITY_TOLERANCE && f <= hi + OUTFIT_FORMALITY_TOLERANCE;
+    scored.push({ item, fits: passes && inBand, score: scoreOutfit(combo, req, weights).score });
   }
-  scored.sort((a, b) => b.score - a.score || a.item.id.localeCompare(b.item.id));
+  scored.sort((a, b) => Number(b.fits) - Number(a.fits) || b.score - a.score || a.item.id.localeCompare(b.item.id));
+  return scored.map(({ item, fits }) => ({ item, fits }));
+}
+function swapOptions(items, req, weights, current, slot, max = 3) {
   const out = [];
   const looks = /* @__PURE__ */ new Set();
-  for (const { item } of scored) {
+  for (const { item, fits } of swapChoices(items, req, weights, current, slot)) {
+    if (!fits) break;
     const look = `${item.tags.subcategory}:${item.tags.color_name}`;
     if (looks.has(look)) continue;
     looks.add(look);
@@ -857,6 +864,7 @@ export {
   slotOf,
   suggestRedraw,
   summarizeDay,
+  swapChoices,
   swapOptions,
   toggleDetail,
   toggleFix,

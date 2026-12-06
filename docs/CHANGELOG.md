@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-06 (Swap a piece for any available garment)
+
+- Why: Roy wants to swap any garment of the look for any garment he has at home, not only the three the engine recommends.
+- `packages/engine/src/swap.ts`: `swapChoices` lists every other active, at-home garment of the slot; the day's rules (weather, context, formality band) order the list and do not filter it, and within each group the whole outfit's score decides.
+- `components/ui/PickerGrid.tsx`: the outfit builder's grid moved into the library; the build screen's picker and Today's piece sheet both use it. `features/today/PieceSheet.tsx`: "הכי מתאים להיום" (the three) and "כל מה שזמין בארון · N" under them; after wearing, the grid corrects what was logged.
+- Spec: DESIGN.md "שלב 5.6", PRD 4.3. Engine bundle rebuilt.
+- Look at: tap a garment on Today: the three on top, then every other garment of that slot at home, the ones the day allows first; a tap swaps and closes.
+
 ## 2026-12-01 (ops-stats: the budget meters follow the report's month)
 
 - Why: the first weekly email (November 22-28, sent December 1) showed "Anthropic budget this month: 0%" and the same for Google. `ops-stats` always read the month it ran in, so a report on a past week showed the new month's empty meter.
