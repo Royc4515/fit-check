@@ -217,7 +217,7 @@ export const SEASON_FIT = { free: 0.45, floor: 0.4 } as const;
 export const WARMTH_SCALE = { hot_c: 30, cold_c: 8 } as const;
 
 /**
- * How a garment takes a wet day, 0..1, by material; shoes and bottoms only. Suede stains, canvas soaks through,
+ * How a garment takes a wet day, 0..1, by material; read for shoes and coats (vector.ts). Suede stains, canvas soaks through,
  * leather and synthetics cope. `unknown` sits in the middle: it is never the reason a shoe is ruled out.
  */
 export const WET_BY_MATERIAL = {
