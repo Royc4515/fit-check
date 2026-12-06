@@ -8,6 +8,7 @@ import {
   STYLE_DEFAULT,
   STYLE_PRIOR,
   WARMTH_SCALE,
+  WET_BY_MATERIAL,
   WET_LIGHT_BOTTOM,
 } from "./config";
 import { hexToLab, type Lab } from "./color";
@@ -61,6 +62,9 @@ function styleVector(item: Item): number[] {
 function wetness(item: Item, slot: Slot | null, lab: Lab): number {
   if (slot === "shoes") return shoeWetness(item);
   if (slot === "bottom") return lab.L > WET_LIGHT_BOTTOM.lightness ? WET_LIGHT_BOTTOM.factor : 1;
+  // The coat is what the rain lands on: in rain a shell ranks over a wool coat. Before, only the gate in filters.ts
+  // read its material, so every coat that passed scored the same on a wet day.
+  if (slot === "outerwear") return WET_BY_MATERIAL[item.tags.material];
   return 1;
 }
 

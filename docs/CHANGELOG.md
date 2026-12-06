@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-06 (In rain, the coat that takes it)
+
+- Why: the coat change promised that in rain a coat that takes water ranks higher; only the gate was built (suede and cotton out). Every coat that passed scored the same, so on a wet day the wool coat and the softshell were equal.
+- Now a coat's material counts in the weather score as a shoe's does (`WET_BY_MATERIAL`, read in `vector.ts`): synthetic 0.9, leather 0.8, wool 0.5. Dry days are unchanged.
+- Correction to the entry below: the four live coats all have a material tag (wool, leather, two synthetic). The `unknown` ones are in the anonymized test fixture.
+- Tests: two in `outerwear.test.ts` (a rainy mild day takes the shell over an otherwise identical wool coat; a dry day is a tie). The first fails without the change.
+- Deploy after merge: `mcp` (the engine bundle).
+- Look at: Today on a rainy day of 15°-18°: the softshell or puffer, not the wool coat.
+
 ## 2026-12-06 (A coat when it is needed)
 
 - Why: Roy: "can a coat be added when needed?" A coat had no place: coats and jackets competed with knits for the layer.

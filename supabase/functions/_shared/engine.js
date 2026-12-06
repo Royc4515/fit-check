@@ -469,6 +469,7 @@ function styleVector(item) {
 function wetness(item, slot, lab) {
   if (slot === "shoes") return shoeWetness(item);
   if (slot === "bottom") return lab.L > WET_LIGHT_BOTTOM.lightness ? WET_LIGHT_BOTTOM.factor : 1;
+  if (slot === "outerwear") return WET_BY_MATERIAL[item.tags.material];
   return 1;
 }
 function vectorOf(item) {

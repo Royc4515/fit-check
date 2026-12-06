@@ -83,3 +83,25 @@ describe("a coat when it is needed (Roy, 2026-12-06)", () => {
     expect(Math.max(...admitted)).toBeGreaterThan(DEFAULT_CONTEXT_RULES.weekday.formality_range[1] + 1);
   });
 });
+
+describe("rain prefers a coat that takes it (2026-12-06)", () => {
+  const base = wardrobe.filter((i) => slotOf(i) !== "outerwear");
+  const coat = wardrobe.find((i) => slotOf(i) === "outerwear")!;
+  const as = (id: string, material: Item["tags"]["material"]): Item => ({ ...coat, id, tags: { ...coat.tags, material } });
+  // Two coats that differ only in material; the wool one sorts first by id, so a tie would pick it.
+  const wool = as("00000000-0000-4000-8000-0000000000a1", "wool");
+  const shell = as("00000000-0000-4000-8000-0000000000b2", "synthetic");
+  const pool = [...base, wool, shell];
+  const ids = new Map(pool.map((i) => [i.id, i]));
+  const coatsOf = (req: StylingRequest) => generateCandidates(pool, req, new Map()).map((c) => c.items.map((p) => ids.get(p.id)!).find((i) => slotOf(i) === "outerwear")!.id);
+
+  it("a rainy mild day: the shell over the wool coat in every outfit", () => {
+    const chosen = coatsOf(request(15, 18, 0.9));
+    expect(chosen.length).toBe(8);
+    expect(new Set(chosen)).toEqual(new Set([shell.id]));
+  });
+
+  it("a dry cold day: material changes nothing, the tie goes to the first id", () => {
+    expect(new Set(coatsOf(request(5, 9, 0)))).toEqual(new Set([wool.id]));
+  });
+});
