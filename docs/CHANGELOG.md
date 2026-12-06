@@ -7,6 +7,7 @@
 - The 800 ms cap counts from the outfit's first photo, not from the mount: on the web a photo outside the viewport is not requested, so tiles far down a grid had used the cap up and assembled garment by garment once scrolled to. Fast fling on a slow connection: 10 of 16 tiles partial → 2.
 - The fade starts on the frame after the commit. A swap to a cached garment popped (0 → 0.95 in 17 ms, the commit ate the animation); it now plays the full 180 ms.
 - Item screen: a brand that wraps keeps 13 px under the name, pencil on its first line. Outfit tile: the lift stays while the pointer is on the heart. Chip: the whole 44 box answers the pointer.
+- Hover also on the insight rows (outfits and the garments in their sheet), Today's weather and place line, and `Stepper`'s side buttons.
 - Empty account: Today, wardrobe, outfits, insights and archive checked in both languages. The empty wardrobe's body repeated its title ("הארון ריק" twice); it now only says what to do.
 - Look at: Today → swap a garment twice (the second is cached); `/outfits` with many saved looks, flung fast. Cost: a first load with one very late photo waits about 240 ms longer for the others.
 

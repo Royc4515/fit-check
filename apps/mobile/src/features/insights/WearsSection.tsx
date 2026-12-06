@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Platform, Pressable, Text, View } from "react-native";
 import { Button, Display, EmptyState, FlatLay, Meta, Sheet, Skeleton, StatusLine, type FlatLayPiece } from "../../components/ui";
-import { focusRingProps } from "../../components/ui/interaction";
+import { focusRingProps, hoverProps } from "../../components/ui/interaction";
 import type { WearSummary } from "../../data/insights";
 import { isRtl } from "../../i18n";
 import { colors, layout } from "../../theme/tokens";
@@ -287,7 +287,7 @@ function OutfitRow({
   return (
     <View className="flex-row items-center border-b border-hairline" style={{ gap: 8 }}>
       <Pressable
-        {...focusRingProps}
+        {...hoverProps("wash", true)}
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={label}

@@ -1,6 +1,6 @@
 import { Pressable, Text, View } from "react-native";
 import { Icon } from "../../components/ui";
-import { focusRingProps } from "../../components/ui/interaction";
+import { hoverProps } from "../../components/ui/interaction";
 import { textDirection } from "../../components/ui/textDirection";
 import { layoutRtl } from "../../i18n";
 import { colors, layout } from "../../theme/tokens";
@@ -26,7 +26,7 @@ export function OutfitItemRow({ type, name, onPress }: Props) {
   const fallback = layoutRtl() ? "rtl" : "ltr";
   return (
     <Pressable
-      {...focusRingProps}
+      {...hoverProps("wash", true)}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${type}, ${name}`}
