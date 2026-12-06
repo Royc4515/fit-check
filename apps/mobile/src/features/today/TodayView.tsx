@@ -1083,19 +1083,22 @@ export function TodayView({
       </>
     ) : null;
 
+  // On desktop the empty state takes the hero's column, whose top lines up with the masthead's title beside it.
+  const emptyFlush = desktop ? "top" : undefined;
   const empty =
     plan.kind === "empty" ? (
       <View>
         {lastSkip ? (
-          <EmptyState title={t("today.allSkipped")} body={t("today.allSkippedBody")} />
+          <EmptyState title={t("today.allSkipped")} body={t("today.allSkippedBody")} flush={emptyFlush} />
         ) : missing.length > 0 ? (
           <EmptyState
             title={t("today.missingTitle")}
             body={t("today.missing", { what: wordList(missing.map((m) => t(`today.missingSlot.${m}`)), t("today.comma"), t("today.and")) })}
             action={{ label: t("nav.addClothes"), onPress: () => router.push("/intake") }}
+            flush={emptyFlush}
           />
         ) : (
-          <EmptyState title={t("today.empty")} body={t("today.emptyBody")} />
+          <EmptyState title={t("today.empty")} body={t("today.emptyBody")} flush={emptyFlush} />
         )}
         <View nativeID={FOCUS_SKIP_STATUS} tabIndex={-1}>
           {statusLines}
