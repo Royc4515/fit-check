@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-06 (mcp function deployed: style vectors and fresh looks)
+
+- What: the `mcp` Edge Function went from version 19 to version 20, built from `main` at the merge of PR #92 (it carries PRs #90 and #91: style-vector scoring and today's answered looks left out of `outfit_today`). Roy approved the deploy. Claude's `outfit_today` now ranks with the same engine as the app.
+- How: `supabase functions deploy mcp --use-api --no-verify-jwt --import-map supabase/functions/deno.json`, from a cloud session with Roy's Supabase access token saved as a network secret on a separate `fit-check` environment (not the Default).
+- Checked: an unauthenticated request answers 401 with `WWW-Authenticate` pointing to `/.well-known/oauth-protected-resource`, which answers 200. Not checked: a signed-in call from Claude.
+- Look at: ask Claude for today's outfit twice, skipping the first: the second list has no look with the same top and trousers.
+
 ## 2026-12-06 (Merged: any-garment swap, style vectors, fresh looks)
 
 - What: PRs #89, #90 and #91 merged to `main` in that order, on Roy's go ("מזג והמשך"); Vercel deployed the web app. The `mcp` Edge Function, which also changed (style-vector scoring and today's answered looks), is NOT deployed: the session has no Supabase CLI token, and earlier deploys of it were done on Roy's explicit approval. Until it is, Claude's `outfit_today` runs the previous engine.
