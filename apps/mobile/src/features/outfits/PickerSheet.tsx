@@ -1,10 +1,9 @@
 import type { Item, Slot } from "@fit-check/schema";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View, useWindowDimensions } from "react-native";
-import { Button, SearchField, Sheet, StatusLine, Tile } from "../../components/ui";
+import { Text, View } from "react-native";
+import { Button, PickerGrid, SearchField, Sheet, StatusLine, type PickerTile } from "../../components/ui";
 import type { WardrobeState } from "../../data/WardrobeProvider";
-import { layout } from "../../theme/tokens";
 import { PICKER_PAGE, pickerItems, type Draft } from "./builder";
 
 type Props = {
@@ -19,10 +18,6 @@ type Props = {
   onClose: () => void;
 };
 
-/** Below this content width the grid has three columns, from it four (the desktop dialog, a wide phone). */
-const FOUR_COLUMNS_FROM = 420;
-/** Between a tile's caption and the next row (DESIGN.md: 16 between a caption and the tile below). */
-const ROW_GAP = 16;
 /** Loading: one row of placeholder tiles at their final size. */
 const LOADING_TILES = 6;
 
@@ -38,7 +33,6 @@ const LOADING_TILES = 6;
  */
 export function PickerSheet({ slot, current, draft, wardrobe, onChoose, onClose }: Props) {
   const { t } = useTranslation();
-  const { width } = useWindowDimensions();
   // The slot stays drawn while the sheet slides away after a choice.
   const [shownSlot, setShownSlot] = useState<Slot | null>(slot);
   const [query, setQuery] = useState("");
@@ -60,50 +54,28 @@ export function PickerSheet({ slot, current, draft, wardrobe, onChoose, onClose 
     [ready, shownSlot, query, draft]
   );
 
-  const desktop = width >= layout.desktopMin;
-  const contentW = (desktop ? Math.min(layout.dialogWidth, width - 2 * layout.gutter) : width) - 2 * layout.gutter;
-  const columns = contentW >= FOUR_COLUMNS_FROM ? 4 : 3;
-  const tileW = Math.floor((contentW - layout.gridGap * (columns - 1)) / columns);
-
-  const shown = items.slice(0, limit);
-  const more = items.length - shown.length;
   const typeOf = (sub: string) => t(`item.subcategory.${sub}`);
 
-  const tile = (item: Item) => {
+  const describe = (item: Item): PickerTile => {
     const where = item.availability === "home" ? null : t(`wardrobe.availability.${item.availability}`);
     const type = typeOf(item.tags.subcategory);
     const color = t(`wardrobe.color.${item.tags.color_name}`);
     const label = where ? t("builder.picker.tileLabelWhere", { name: item.name, type, where }) : t("builder.picker.tileLabel", { name: item.name, type, color });
     const selected = current?.id === item.id;
-    return (
-      <View key={item.id} style={{ width: tileW, marginBottom: ROW_GAP }}>
-        <Tile
-          item={item}
-          size="mini"
-          width={tileW}
-          caption={{ title: item.name, meta: `${type} · ${where ?? color}` }}
-          dimmed={where !== null}
-          selected={selected}
-          onPress={() => onChoose(item)}
-          accessibilityLabel={selected ? t("builder.picker.chosen", { label }) : label}
-        />
-      </View>
-    );
+    return {
+      caption: { title: item.name, meta: `${type} · ${where ?? color}` },
+      label: selected ? t("builder.picker.chosen", { label }) : label,
+      selected,
+      dimmed: where !== null,
+    };
   };
+  const more = { label: (n: number) => t("builder.picker.more", { n }), onPress: () => setLimit((n) => n + PICKER_PAGE) };
 
   let body;
   if (wardrobe.status === "error") {
     body = <StatusLine variant="error" message={t("builder.loadFailed")} action={{ label: t("common.retry"), onPress: wardrobe.reload }} />;
   } else if (!ready) {
-    body = (
-      <View className="flex-row flex-wrap" style={{ columnGap: layout.gridGap }}>
-        {Array.from({ length: LOADING_TILES }, (_, n) => (
-          <View key={n} style={{ width: tileW, marginBottom: ROW_GAP }}>
-            <Tile size="mini" width={tileW} loading caption={{ title: "", meta: "" }} />
-          </View>
-        ))}
-      </View>
-    );
+    body = <PickerGrid items={[]} limit={0} describe={describe} onPress={onChoose} more={more} loading={LOADING_TILES} />;
   } else if (items.length === 0) {
     body = (
       <Text className="font-body text-body text-ink-soft" accessibilityLiveRegion="polite">
@@ -111,19 +83,7 @@ export function PickerSheet({ slot, current, draft, wardrobe, onChoose, onClose 
       </Text>
     );
   } else {
-    body = (
-      <View>
-        {/* 8 between columns; ROW_GAP as a margin under each tile (`rowGap` beside `columnGap` is dropped on the web). */}
-        <View className="flex-row flex-wrap" style={{ columnGap: layout.gridGap }}>
-          {shown.map(tile)}
-        </View>
-        {more > 0 ? (
-          <View style={{ alignItems: "flex-start" }}>
-            <Button variant="text" label={t("builder.picker.more", { n: more })} onPress={() => setLimit((n) => n + PICKER_PAGE)} />
-          </View>
-        ) : null}
-      </View>
-    );
+    body = <PickerGrid items={items} limit={limit} describe={describe} onPress={onChoose} more={more} />;
   }
 
   const subheader = (

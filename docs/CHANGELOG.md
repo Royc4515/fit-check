@@ -40,6 +40,30 @@
 - Desktop: a mouse pointer resting on an item tile or an outfit tile raises the lift shadow (no scale). DESIGN.md section 1 now names hover as a raised state.
 - Look at: `/outfits` on a slow connection (tiles appear whole); the first tap on each tab after a reload; an item's top block; hovering the wardrobe grid at desktop width. Screens: `design/screens/2026-12-06-*`. Not verified: native Android and iOS.
 
+## 2026-12-06 (More looks the same day; a skipped look does not come back)
+
+- Why: Roy wants more looks for the day when he does not like one, and a look he passed on must not come back the same day. It did: a skip records the look on screen, so after a swap the look before the swap stayed open and returned; and since the engine returned at most 8 candidates and the app filtered them afterwards, 8 skips left the day empty.
+- `packages/engine/src/candidates.ts`: `generateCandidates(items, req, weights, avoid)` and `isSameLook`. A candidate with the same top and trousers as an answered look, or one piece apart from it, is left out before the diversity pick, so the page is full again after every skip. Without `avoid` the result is exactly as before (tested).
+- `features/today/outfit.ts` `planToday` and `mcp/outfit.ts` pass today's answers instead of filtering exact matches afterwards. Engine bundle rebuilt.
+- Tests: `same-look.test.ts` (8, including 12 skips in a row with a full page each time), `skipFresh.test.ts` (3; the swap-then-skip and the ten-skips cases fail on the old code).
+- Look at: on Today, swap the top and skip: the look from before the swap does not return; skip many times: a new look each time, never one already passed on.
+
+## 2026-12-06 (The engine judges outfits by style vectors)
+
+- Why: Roy said the matches are not good enough, and they measurably were not: on his 23 rated outfits the old score ranked rejected outfits above liked ones more often than not (AUC 0.189), and 30 of 56 day candidates had a styling defect (a knit over a polo, hiking trousers with a dress shirt, suede in rain, the same top in six of eight).
+- `packages/engine`: new `color.ts` (CIELAB, Ou & Luo two-colour harmony), `vector.ts` (a garment as a vector from its tags), `pairing.ts` (six dimensions per pair, weights per slot pair, weighted geometric mean), `taste.ts` (learned pair weights generalised to kinds and garments). `scoring.ts` fuses harmony 0.46, taste 0.30, weather 0.14, context 0.10; context is flat inside the formality band. `filters.ts`: rain gate for shoes that cannot take water. `candidates.ts`: diversity by reuse cost, per-slot caps and unique top+trousers instead of MMR. All numbers in `config.ts`; the breakdown keeps its fields.
+- Result: AUC 0.705 before learning, 0.886 leave-one-out with taste; defects 11 of 56 (most are the checker's strictness); 8 distinct tops in 8. A test on the anonymised answers (`__fixtures__/rated-outfits.json`) guards both AUCs.
+- Spec: PRD section 5; research and limits: `docs/STYLE_VECTORS.md`. App and `mcp` callers pass the wardrobe so a swapped or worn outfit scores like the engine's own; engine bundle rebuilt. No AI call, no migration.
+- Look at: Today on a few days (weekday, Shabbat, a rainy forecast): the eight looks should differ in their tops, no knit over a polo, no suede in rain; the item "Asics Cream Grey Suede Mesh" should be retagged to suede.
+
+## 2026-12-06 (Swap a piece for any available garment)
+
+- Why: Roy wants to swap any garment of the look for any garment he has at home, not only the three the engine recommends.
+- `packages/engine/src/swap.ts`: `swapChoices` lists every other active, at-home garment of the slot; the day's rules (weather, context, formality band) order the list and do not filter it, and within each group the whole outfit's score decides.
+- `components/ui/PickerGrid.tsx`: the outfit builder's grid moved into the library; the build screen's picker and Today's piece sheet both use it. `features/today/PieceSheet.tsx`: "הכי מתאים להיום" (the three) and "כל מה שזמין בארון · N" under them; after wearing, the grid corrects what was logged.
+- Spec: DESIGN.md "שלב 5.6", PRD 4.3. Engine bundle rebuilt.
+- Look at: tap a garment on Today: the three on top, then every other garment of that slot at home, the ones the day allows first; a tap swaps and closes.
+
 ## 2026-12-01 (ops-stats: the budget meters follow the report's month)
 
 - Why: the first weekly email (November 22-28, sent December 1) showed "Anthropic budget this month: 0%" and the same for Google. `ops-stats` always read the month it ran in, so a report on a past week showed the new month's empty meter.

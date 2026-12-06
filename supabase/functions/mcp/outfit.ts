@@ -9,6 +9,7 @@ import {
   dueForLaundry,
   feedbackUpdates,
   FESTIVE_FORMALITY_STEPS,
+  buildStyleModel,
   generateCandidates,
   pairKey,
   RECENT_WEARS_DAYS,
@@ -370,13 +371,13 @@ export async function outfitToday(args: unknown, ctx: ToolContext, deps: OutfitD
     // A holiday for someone who does not keep it starts one "dressier" step up, as the app's defaultAdjustment.
     { temp_steps: 0, formality_steps: plan.festive ? FESTIVE_FORMALITY_STEPS : 0 },
   );
-  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
   const byId = new Map(wardrobe.items.map((i) => [i.id, i]));
   // don't touch / the saved bonus goes into the weights the engine SCORES with, never into pair_weights (it would be
   // banked as wears); an absent or empty list returns the same weights, so nothing changes without saved outfits.
   const scoring = withSavedPairs(wardrobe.weights, saved ?? undefined);
-  const candidates = generateCandidates(wardrobe.items, req, scoring)
-    .filter((c) => !history.answeredToday.some((ids) => same(ids, c.items.map((i) => i.id))))
+  // Today's answered looks go into the engine, as in the app's planToday: not only the exact sets but anything that is
+  // the same look to the eye is left out before the pick, so the list is full again after every answer.
+  const candidates = generateCandidates(wardrobe.items, req, scoring, history.answeredToday)
     .slice(0, MAX_CANDIDATES)
     .map((c) => ({
       outfit_id: c.outfit_id,
@@ -444,7 +445,9 @@ export async function outfitLog(args: unknown, ctx: ToolContext, deps: OutfitDep
   if (outfitItems.length !== input.item_ids.length) return typedFail("unknown_item", "One of the item ids is not in this wardrobe.");
   const req = StylingRequestSchema.parse({ today: date, context: rulesOf(plan.rules), weather: FALLBACK_WEATHER, recent_wears: [], anchor_item_id: null });
   // The stored score includes the saved bonus, as the app's; the learned updates below use the learned weights only.
-  const { score, ...breakdown } = scoreOutfit(outfitItems, req, withSavedPairs(weights, saved ?? undefined));
+  const scoring = withSavedPairs(weights, saved ?? undefined);
+  // Against the whole wardrobe's style model, as generateCandidates scores, so the stored score matches the app's.
+  const { score, ...breakdown } = scoreOutfit(outfitItems, req, scoring, buildStyleModel(items, scoring));
   const formality_steps = plan.festive ? FESTIVE_FORMALITY_STEPS : 0;
 
   // Same three writes as the app's recordFeedback (outfits, outfit_items, wears), undone if a later one fails.

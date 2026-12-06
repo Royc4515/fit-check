@@ -148,8 +148,9 @@ describe("review fixes", () => {
     const navy = wardrobe.find((i) => i.tags.color_name === "navy")!;
     const red = wardrobe.find((i) => i.tags.color_name === "red")!;
     const green = wardrobe.find((i) => i.tags.color_name === "green")!;
-    expect(colorHarmony([navy, red])).toBe(1);
-    expect(colorHarmony([red, green])).toBeLessThan(1);
+    // With a neutral, the colours go together; what is left is only how far apart their lightness is.
+    expect(colorHarmony([navy, red])).toBeGreaterThan(0.95);
+    expect(colorHarmony([red, green])).toBeLessThan(colorHarmony([navy, red]));
   });
 });
 

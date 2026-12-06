@@ -6,8 +6,8 @@ import { DEFAULT_CONTEXT_RULES } from "./config";
 import { generateCandidates, outfitFormality } from "./candidates";
 import { applyPairUpdates, feedbackUpdates } from "./feedback";
 import { slotOf } from "./filters";
-import { pairKey, type PairWeights } from "./scoring";
-import { swapOptions } from "./swap";
+import { pairKey, scoreOutfit, type PairWeights } from "./scoring";
+import { swapChoices, swapOptions } from "./swap";
 
 /** A6: the feedback loop (wear, dislike, undo), today's nudges, and swapping one piece. */
 
@@ -147,6 +147,60 @@ describe("swapOptions", () => {
   it("returns nothing for a slot the outfit does not have", () => {
     const noLayer = outfit.filter((i) => slotOf(i) !== "layer");
     expect(swapOptions(wardrobe, req, new Map(), noLayer, "layer")).toEqual([]);
+  });
+});
+
+describe("swapChoices", () => {
+  const req = request();
+  const outfit = generateCandidates(wardrobe, req, new Map())[0]!.items.map((i) => byId.get(i.id)!);
+  const available = (slot: "top" | "bottom" | "shoes" | "layer") =>
+    wardrobe.filter((i) => slotOf(i) === slot && i.status === "active" && i.availability === "home" && !outfit.some((o) => o.id === i.id));
+
+  it("lists every available garment of the slot, not only the ones today's rules would offer", () => {
+    for (const slot of ["top", "bottom", "shoes"] as const) {
+      const ids = swapChoices(wardrobe, req, new Map(), outfit, slot).map((c) => c.item.id);
+      expect([...ids].sort()).toEqual(available(slot).map((i) => i.id).sort());
+    }
+    // The weekday band stops at 6: a formality 9 dress shoe is listed all the same, after the ones that fit.
+    const shoes = swapChoices(wardrobe, req, new Map(), outfit, "shoes");
+    expect(shoes.some((c) => !c.fits && c.item.tags.subcategory === "dress_shoes")).toBe(true);
+  });
+
+  it("puts the garments today's rules would offer first, each group best outfit first", () => {
+    const tops = swapChoices(wardrobe, req, new Map(), outfit, "top");
+    const firstUnfit = tops.findIndex((c) => !c.fits);
+    expect(firstUnfit).toBeGreaterThan(0);
+    expect(tops.slice(firstUnfit).every((c) => !c.fits)).toBe(true);
+    const rest = outfit.filter((i) => slotOf(i) !== "top");
+    const scores = tops.slice(0, firstUnfit).map((c) => scoreOutfit([...rest, c.item], req, new Map()).score);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+  });
+
+  it("starts with exactly what swapOptions recommends, in order, once same-looking garments are skipped", () => {
+    const recommended = swapOptions(wardrobe, req, new Map(), outfit, "top");
+    const fitting = swapChoices(wardrobe, req, new Map(), outfit, "top").filter((c) => c.fits);
+    expect(fitting[0]!.item.id).toBe(recommended[0]!.id);
+    const order = fitting.map((c) => c.item.id);
+    expect(recommended.map((r) => order.indexOf(r.id))).toEqual([...recommended.map((r) => order.indexOf(r.id))].sort((a, b) => a - b));
+  });
+
+  it("never lists the outfit's own garments, a garment in the laundry, or an archived one", () => {
+    const [a, b] = available("top");
+    const changed = wardrobe.map((i) => (i.id === a!.id ? { ...i, availability: "laundry" as const } : i.id === b!.id ? { ...i, status: "archived" as const } : i));
+    const ids = swapChoices(changed, req, new Map(), outfit, "top").map((c) => c.item.id);
+    expect(ids).not.toContain(a!.id);
+    expect(ids).not.toContain(b!.id);
+    for (const o of outfit) expect(ids).not.toContain(o.id);
+  });
+
+  it("gives the same list whatever order the wardrobe comes in", () => {
+    const ids = (w: typeof wardrobe) => swapChoices(w, req, new Map(), outfit, "bottom").map((c) => c.item.id);
+    expect(ids([...wardrobe].reverse())).toEqual(ids(wardrobe));
+  });
+
+  it("returns nothing for a slot the outfit does not have", () => {
+    const noLayer = outfit.filter((i) => slotOf(i) !== "layer");
+    expect(swapChoices(wardrobe, req, new Map(), noLayer, "layer")).toEqual([]);
   });
 });
 

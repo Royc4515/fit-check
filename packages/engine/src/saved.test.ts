@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { ItemSchema, StylingRequestSchema, type CandidateOutfit, type Item, type StylingRequest } from "@fit-check/schema";
 import wardrobeJson from "../__fixtures__/wardrobe.json";
 import pairWeightsJson from "../__fixtures__/pair-weights.json";
-import { DEFAULT_CONTEXT_RULES, FEEDBACK, SCORING_WEIGHTS } from "./config";
+import { DEFAULT_CONTEXT_RULES, FEEDBACK, FUSION_WEIGHTS, TASTE } from "./config";
 import { generateCandidates } from "./candidates";
 import { hardFilter } from "./filters";
 import { savedPairBonus, withSavedPairs, type SavedOutfitSignal } from "./saved";
-import { pairKey, pairScore, scoreOutfit, type PairWeights } from "./scoring";
+import { buildStyleModel, pairKey, pairScore, scoreOutfit, type PairWeights } from "./scoring";
 import { swapOptions } from "./swap";
 
 const wardrobe: Item[] = (wardrobeJson as unknown[]).map((row) => ItemSchema.parse(row));
@@ -32,11 +32,6 @@ const saved = (c: CandidateOutfit | string[], isFavorite = false): SavedOutfitSi
   itemIds: Array.isArray(c) ? c : ids(c),
   isFavorite,
 });
-/** Position of an outfit in the engine's answer, or Infinity when it is not offered. */
-const rankOf = (out: CandidateOutfit[], id: string) => {
-  const i = out.findIndex((c) => c.outfit_id === id);
-  return i === -1 ? Infinity : i;
-};
 
 describe("config", () => {
   it("a favourite counts more than a save, a save more than one wear, all under the bound", () => {
@@ -123,20 +118,31 @@ describe("saved outfits on the fixture wardrobe", () => {
 
   it("raises an outfit measurably and monotonically: favourite >= saved >= none", () => {
     const last = before.at(-1)!;
-    const asSaved = generateCandidates(wardrobe, req, withSavedPairs(weights, [saved(last)]));
-    const asFav = generateCandidates(wardrobe, req, withSavedPairs(weights, [saved(last, true)]));
-    const score = (out: CandidateOutfit[]) => out.find((c) => c.outfit_id === last.outfit_id)!.score;
+    const items = ids(last).map((id) => byId.get(id)!);
+    const withSaved = withSavedPairs(weights, [saved(last)]);
+    const withFav = withSavedPairs(weights, [saved(last, true)]);
+    // Scored against the wardrobe's style model, as generateCandidates scores it.
+    const score = (w: PairWeights) => scoreOutfit(items, req, w, buildStyleModel(wardrobe, w)).score;
 
     // No pair of it was learned before, so every pair gets exactly the delta, the mean pair weight is the delta, and
-    // the score moves by delta / 2 * the pair weight's share (pair_weight -1..1 is mapped to 0..1).
-    expect(last.breakdown.pair_weight).toBe(0);
-    expect(score(asSaved) - last.score).toBeCloseTo((FEEDBACK.saved_pair_delta / 2) * SCORING_WEIGHTS.pair_weight, 6);
-    expect(score(asFav) - last.score).toBeCloseTo((FEEDBACK.favorite_pair_delta / 2) * SCORING_WEIGHTS.pair_weight, 6);
+    // the score moves by tanh(delta * gain) / 2 * taste's share (taste -1..1 is mapped to 0..1).
+    expect(pairScore(items, weights)).toBe(0);
+    expect(score(withSaved) - score(weights)).toBeCloseTo((Math.tanh(FEEDBACK.saved_pair_delta * TASTE.gain) / 2) * FUSION_WEIGHTS.taste, 6);
+    expect(score(withFav) - score(weights)).toBeCloseTo((Math.tanh(FEEDBACK.favorite_pair_delta * TASTE.gain) / 2) * FUSION_WEIGHTS.taste, 6);
 
-    expect(rankOf(asSaved, last.outfit_id)).toBeLessThanOrEqual(rankOf(before, last.outfit_id));
-    expect(rankOf(asFav, last.outfit_id)).toBeLessThanOrEqual(rankOf(asSaved, last.outfit_id));
+    // Among the candidates the LOOK moves up: its top and bottom, with the saved shoes or with ones that suit the day
+    // better (a candidate never repeats a top and bottom, so the closest sibling may stand for the saved outfit).
+    const look = (c: CandidateOutfit) => c.items.filter((i) => i.slot === "top" || i.slot === "bottom").map((i) => i.id).sort().join("+");
+    const lookRank = (out: CandidateOutfit[]) => {
+      const i = out.findIndex((c) => look(c) === look(last));
+      return i === -1 ? Infinity : i;
+    };
+    const asSaved = generateCandidates(wardrobe, req, withSaved);
+    const asFav = generateCandidates(wardrobe, req, withFav);
+    expect(lookRank(asSaved)).toBeLessThanOrEqual(lookRank(before));
+    expect(lookRank(asFav)).toBeLessThanOrEqual(lookRank(asSaved));
     // Measurably: the favourite moves the last of eight up.
-    expect(rankOf(asFav, last.outfit_id)).toBeLessThan(rankOf(before, last.outfit_id));
+    expect(lookRank(asFav)).toBeLessThan(lookRank(before));
   });
 
   it("is deterministic and does not depend on the order of the saved list or the wardrobe", () => {

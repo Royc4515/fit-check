@@ -2,6 +2,7 @@ import {
   combineAdjustments,
   learnedAdjustment,
   NO_ADJUSTMENT,
+  swapChoices,
   swapOptions,
   withSavedPairs,
   type DayAdjustment,
@@ -493,6 +494,13 @@ export function TodayView({
     () => (plan.kind !== "empty" && piece ? swapOptions(selected.pool, plan.req, scoringWeights, shownItems, piece.slot) : []),
     [plan, piece, selected.pool, scoringWeights, shownItems]
   );
+  // Every other available garment of the slot, best match first (DESIGN.md "שלב 5.6"): the recommended three are
+  // drawn above it, so they are left out here rather than shown twice.
+  const otherOptions = useMemo(() => {
+    if (plan.kind === "empty" || !piece) return [];
+    const recommended = new Set(options.map((o) => o.id));
+    return swapChoices(selected.pool, plan.req, scoringWeights, shownItems, piece.slot).flatMap((c) => (recommended.has(c.item.id) ? [] : [c.item]));
+  }, [plan, piece, selected.pool, scoringWeights, shownItems, options]);
 
   // A failed write is also felt, not only read (DESIGN.md section 5: `warning` on failure). Native only.
   useEffect(() => {
@@ -1103,6 +1111,7 @@ export function TodayView({
         piece={piece?.item ?? null}
         open={pieceOpen}
         alternatives={plan.kind === "empty" ? null : options}
+        others={otherOptions}
         heading={plan.kind === "worn" ? t("today.woreSomethingElse") : undefined}
         onSwap={(o) => {
           setPieceOpen(false);
@@ -1113,7 +1122,7 @@ export function TodayView({
             const corrected = correctedPieces(shownItems, piece.item.id, o);
             const record = plan.record;
             void actions
-              .correct(record, asCandidate(corrected, plan.req, scoringWeights), "swap", effective, { date: record.date, dayType: contextTypeOf(days[sel]!) })
+              .correct(record, asCandidate(corrected, plan.req, scoringWeights, selected.pool), "swap", effective, { date: record.date, dayType: contextTypeOf(days[sel]!) })
               .then(() => requestFocus("wear"));
             return;
           }
