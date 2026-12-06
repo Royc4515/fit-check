@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-06 (Merged: the design pass)
+
+- What: PR #88 (the design pass, D1-D16 in `docs/TASKS.md`) merged to `main` on Roy's go ("מזג וסגור מה שצריך"); Vercel deployed it to production. PR #82 closed: #86 had already fixed the old address's home page (it answers 307 to the new one).
+- Not deployed: the `mcp` Edge Function keeps the engine bundle from before the speed change; its results are the same, only slower. Redeploying it needs Roy's go.
+- Look at: the live site on desktop: Insights in two columns, hover on the wardrobe's colours; on the phone: skip and swap on Today.
+
 ## 2026-12-06 (design pass, fifth round: the layout the second check left open, and the frozen tap)
 
 - The swap sheet no longer reshuffles its tiles while it closes: it keeps showing what it showed when you picked.
