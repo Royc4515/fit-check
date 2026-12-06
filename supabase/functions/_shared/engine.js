@@ -15,7 +15,13 @@ var PAIR_DIMENSION_WEIGHTS = {
   "bottom|layer": { colour: 0.35, formality: 0.2, style: 0.25, structure: 0, pattern: 0.1, season: 0.1 },
   "bottom|shoes": { colour: 0.2, formality: 0.25, style: 0.25, structure: 0.25, pattern: 0, season: 0.05 },
   "shoes|top": { colour: 0.2, formality: 0.3, style: 0.5, structure: 0, pattern: 0, season: 0 },
-  "layer|shoes": { colour: 0.2, formality: 0.3, style: 0.5, structure: 0, pattern: 0, season: 0 }
+  "layer|shoes": { colour: 0.2, formality: 0.3, style: 0.5, structure: 0, pattern: 0, season: 0 },
+  // A coat (2026-12-06) is read with what shows beside it: the trousers and the shoes make its silhouette; under it a
+  // layer shows at the collar and the top barely does. Colour and style lead; pattern counts most against the layer.
+  "bottom|outerwear": { colour: 0.35, formality: 0.25, style: 0.3, structure: 0, pattern: 0.05, season: 0.05 },
+  "layer|outerwear": { colour: 0.4, formality: 0.1, style: 0.3, structure: 0, pattern: 0.2, season: 0 },
+  "outerwear|shoes": { colour: 0.2, formality: 0.3, style: 0.5, structure: 0, pattern: 0, season: 0 },
+  "outerwear|top": { colour: 0.4, formality: 0.2, style: 0.3, structure: 0, pattern: 0.1, season: 0 }
 };
 var PAIR_IMPORTANCE = {
   "bottom|top": 0.5,
@@ -23,7 +29,11 @@ var PAIR_IMPORTANCE = {
   "bottom|layer": 0.4,
   "bottom|shoes": 0.3,
   "shoes|top": 0.15,
-  "layer|shoes": 0.15
+  "layer|shoes": 0.15,
+  "bottom|outerwear": 0.4,
+  "layer|outerwear": 0.25,
+  "outerwear|shoes": 0.2,
+  "outerwear|top": 0.15
 };
 var TOP_SHOWS_UNDER = { overshirt: 0.7, knit: 0.3, sweatshirt: 0.25 };
 var NEUTRAL_COLORS = {
@@ -64,6 +74,8 @@ var STYLE_PRIOR = {
   knit: { smart_casual: 0.6, preppy: 0.4 },
   sweatshirt: { streetwear: 0.7, sport: 0.3 },
   overshirt: { smart_casual: 0.5, outdoor: 0.3, streetwear: 0.2 },
+  coat: { smart_casual: 0.6, formal: 0.4 },
+  jacket: { outdoor: 0.4, smart_casual: 0.3, streetwear: 0.3 },
   jeans: { streetwear: 0.4, smart_casual: 0.4, preppy: 0.2 },
   chinos: { smart_casual: 0.5, preppy: 0.5 },
   trousers: { smart_casual: 0.6, formal: 0.4 },
@@ -114,8 +126,9 @@ var TASTE = {
 };
 var DIVERSITY = {
   reuse_penalty: 0.12,
-  slot_weight: { top: 1, layer: 0.9, bottom: 0.7, shoes: 0.35 },
-  max_uses: { top: 2, layer: 2, bottom: 3, shoes: 4 },
+  // A coat repeats the most: a wardrobe has a few, and the same coat over other looks is how people dress.
+  slot_weight: { top: 1, layer: 0.9, bottom: 0.7, shoes: 0.35, outerwear: 0.2 },
+  max_uses: { top: 2, layer: 2, bottom: 3, shoes: 4, outerwear: 8 },
   score_window: 0.12
 };
 var SHABBAT_COLOR = {
@@ -182,9 +195,12 @@ var LAUNDRY_AFTER_WEARS = {
 var RECENT_WEARS_DAYS = 30;
 var PERSONAL_ADJUSTMENT = { min_samples: 5, majority: 0.5, max_steps: 1 };
 var LAYER_BAND_C = { required_below: 15, none_from: 19 };
-var PER_SLOT_LIMIT = { top: 18, bottom: 10, shoes: 8, layer: 14 };
-var FORMALITY_SLACK = { top: 1, bottom: 1, shoes: 3, layer: 1 };
-var SLOT_FORMALITY_WEIGHT = { top: 0.35, bottom: 0.35, shoes: 0.2, layer: 0.1 };
+var OUTERWEAR_C = { required_below: 10 };
+var OUTERWEAR_RESCORE = 120;
+var PER_SLOT_LIMIT = { top: 18, bottom: 10, shoes: 8, layer: 14, outerwear: 4 };
+var FORMALITY_SLACK = { top: 1, bottom: 1, shoes: 3, layer: 1, outerwear: 1 };
+var FORMALITY_HEADROOM = { top: 1, bottom: 1, shoes: 1, layer: 1, outerwear: 3 };
+var SLOT_FORMALITY_WEIGHT = { top: 0.35, bottom: 0.35, shoes: 0.2, layer: 0.1, outerwear: 0.1 };
 var OUTFIT_FORMALITY_TOLERANCE = 0.5;
 var WEATHER_SLACK = { cold_c: 4, warm_c: 2 };
 var WARM_DAY_ONLY_MIN_C = { shorts: 18, sandals: 18 };
@@ -286,6 +302,8 @@ function slotOf(item) {
       return "shoes";
     case "layer":
       return "layer";
+    case "outerwear":
+      return "outerwear";
     default:
       return null;
   }
@@ -302,7 +320,7 @@ function passesSlotRule(item, rule) {
 function passesWeather(item, slot, req, layered) {
   const { temp_min_c: dayMin, temp_max_c: dayMax } = req.weather;
   const { temp_min_c: itemMin, temp_max_c: itemMax } = item.tags;
-  if (slot === "layer") return itemMin <= dayMax && itemMax >= dayMin;
+  if (slot === "layer" || slot === "outerwear") return itemMin <= dayMax && itemMax >= dayMin;
   const warmOnly = WARM_DAY_ONLY_MIN_C[item.tags.subcategory];
   if (warmOnly !== void 0 && dayMin < warmOnly) return false;
   const warmEnoughForMorning = itemMin - WEATHER_SLACK.cold_c <= dayMin;
@@ -318,38 +336,50 @@ function rainGate(shoes, req) {
   const dry = shoes.filter((s) => shoeWetness(s) > RAIN.gate_max_wet);
   return dry.length > 0 ? dry : shoes;
 }
+function rainGateOuterwear(coats, req) {
+  if (req.weather.rain_probability < RAIN.gate) return coats;
+  const dry = coats.filter((c) => WET_BY_MATERIAL[c.tags.material] > RAIN.gate_max_wet);
+  return dry.length > 0 ? dry : coats;
+}
 function passesFormality(item, slot, context) {
   const [lo, hi] = context.formality_range;
-  const floor = (slot === "layer" ? void 0 : context[slot].min_formality) ?? lo - FORMALITY_SLACK[slot];
-  return item.tags.formality >= floor && item.tags.formality <= hi + 1;
+  const floor = (slot === "layer" || slot === "outerwear" ? void 0 : context[slot].min_formality) ?? lo - FORMALITY_SLACK[slot];
+  return item.tags.formality >= floor && item.tags.formality <= hi + FORMALITY_HEADROOM[slot];
 }
 function passesContextRules(item, context) {
   const slot = slotOf(item);
   if (!slot) return true;
   if (!passesFormality(item, slot, context)) return false;
-  return slot === "layer" || passesSlotRule(item, context[slot]);
+  return slot === "layer" || slot === "outerwear" || passesSlotRule(item, context[slot]);
 }
 function layerBand(weather) {
   if (weather.temp_min_c >= LAYER_BAND_C.none_from) return "none";
   return weather.temp_min_c < LAYER_BAND_C.required_below ? "required" : "optional";
 }
+function outerwearNeeded(weather) {
+  if (weather.temp_min_c < OUTERWEAR_C.required_below) return true;
+  return weather.rain_probability >= RAIN.gate && layerBand(weather) !== "none";
+}
 function topWarmAlone(top, req) {
   return passesWeather(top, "top", req, false);
 }
 function hardFilter(items, req) {
-  const out = { top: [], bottom: [], shoes: [], layer: [] };
+  const out = { top: [], bottom: [], shoes: [], layer: [], outerwear: [] };
   const needsLayer = layerBand(req.weather) !== "none";
+  const needsCoat = outerwearNeeded(req.weather);
   for (const item of items) {
     const isVirtualAnchor = item.status === "virtual" && item.id === req.anchor_item_id;
     if (item.status !== "active" && !isVirtualAnchor || item.availability !== "home") continue;
     const slot = slotOf(item);
     if (!slot) continue;
     if (slot === "layer" && !needsLayer) continue;
+    if (slot === "outerwear" && !needsCoat) continue;
     if (!passesWeather(item, slot, req, needsLayer)) continue;
     if (!passesContextRules(item, req.context)) continue;
     out[slot].push(item);
   }
   out.shoes = rainGate(out.shoes, req);
+  out.outerwear = rainGateOuterwear(out.outerwear, req);
   return out;
 }
 function fitsWeather(outfit, pool, req) {
@@ -361,7 +391,14 @@ function fitsWeather(outfit, pool, req) {
     if (!slot) continue;
     if (!passesWeather(item, slot, req, hasLayer || band === "required")) return false;
   }
-  if (band === "required" && !hasLayer && hardFilter([...pool], req).layer.length > 0) return false;
+  const coat = outerwearNeeded(req.weather);
+  const hasCoat = outfit.some((i) => slotOf(i) === "outerwear");
+  if (hasCoat && !coat) return false;
+  if (band === "required" && !hasLayer || coat && !hasCoat) {
+    const admitted = hardFilter([...pool], req);
+    if (band === "required" && !hasLayer && admitted.layer.length > 0) return false;
+    if (coat && !hasCoat && admitted.outerwear.length > 0) return false;
+  }
   const shoe = outfit.find((i) => slotOf(i) === "shoes");
   if (shoe && req.weather.rain_probability >= RAIN.gate && shoeWetness(shoe) <= RAIN.gate_max_wet) {
     const pass = hardFilter([...pool, shoe], req).shoes;
@@ -688,8 +725,9 @@ function weatherFit(items, req, model = buildStyleModel(items, /* @__PURE__ */ n
     if (!slot) continue;
     const v = model.vector(item);
     wet = Math.min(wet, v.wet);
-    const coldSide = slot === "layer" || slot === "top" && layered ? 0 : clamp013((item.tags.temp_min_c - dayMin) / WEATHER_SLACK.cold_c);
-    const warmSide = slot === "layer" ? 0 : clamp013((dayMax - item.tags.temp_max_c) / WEATHER_SLACK.warm_c);
+    const comesOff = slot === "layer" || slot === "outerwear";
+    const coldSide = comesOff || slot === "top" && layered ? 0 : clamp013((item.tags.temp_min_c - dayMin) / WEATHER_SLACK.cold_c);
+    const warmSide = comesOff ? 0 : clamp013((dayMax - item.tags.temp_max_c) / WEATHER_SLACK.warm_c);
     comfort = Math.min(comfort, 1 - COMFORT.cold_edge_loss * coldSide - COMFORT.warm_edge_loss * warmSide);
   }
   const exposure = clamp013((rain - RAIN.from) / (RAIN.full - RAIN.from));
@@ -952,6 +990,7 @@ function generateCandidates(items, req, weights, avoid = []) {
       else if (slot === "bottom") bySlot.bottom = [anchor];
       else if (slot === "shoes") bySlot.shoes = [anchor];
       else if (slot === "layer" && bySlot.layer.length > 0) bySlot.layer = [anchor];
+      else if (slot === "outerwear" && bySlot.outerwear.length > 0) bySlot.outerwear = [anchor];
     }
   }
   const bottoms = bySlot.bottom.length === 1 ? bySlot.bottom : preRank(bySlot.bottom, req, PER_SLOT_LIMIT.bottom);
@@ -982,7 +1021,28 @@ function generateCandidates(items, req, weights, avoid = []) {
     }
   }
   scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-  return selectDiverse(scored, req.max_candidates);
+  if (bySlot.outerwear.length === 0) return selectDiverse(scored, req.max_candidates);
+  const coats = bySlot.outerwear.length <= 1 ? bySlot.outerwear : preRank(bySlot.outerwear, req, PER_SLOT_LIMIT.outerwear);
+  const coated = [];
+  for (const base of scored.slice(0, OUTERWEAR_RESCORE)) {
+    let best = null;
+    for (const c of coats) {
+      const combo = [...base.combo, c];
+      const id = outfitId(combo);
+      if (blocked.has(id)) continue;
+      const f = outfitFormality(combo);
+      if (f < lo - OUTFIT_FORMALITY_TOLERANCE || f > hi + OUTFIT_FORMALITY_TOLERANCE) continue;
+      if (avoid.length > 0) {
+        const look = combo.map((i) => i.id);
+        if (avoid.some((ids) => isSameLook(look, ids, slotById))) continue;
+      }
+      const { score, ...breakdown } = scoreOutfit(combo, req, weights, model);
+      if (!best || score > best.score || score === best.score && id < best.id) best = { combo, id, score, breakdown };
+    }
+    if (best) coated.push(best);
+  }
+  coated.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  return selectDiverse(coated, req.max_candidates);
 }
 
 // packages/engine/src/weather.ts
@@ -1309,6 +1369,7 @@ export {
   FEEDBACK,
   FESTIVE_FORMALITY_STEPS,
   FORMALITY_GAP_FIT,
+  FORMALITY_HEADROOM,
   FORMALITY_SLACK,
   FREE_REPEAT_THRESHOLD,
   FUSION_WEIGHTS,
@@ -1318,6 +1379,8 @@ export {
   NEUTRAL_COLORS,
   NO_ADJUSTMENT,
   NO_REPEAT_LAST_WEARS,
+  OUTERWEAR_C,
+  OUTERWEAR_RESCORE,
   OUTFIT_FORMALITY_TOLERANCE,
   PAIR_DIMENSION_WEIGHTS,
   PAIR_IMPORTANCE,
@@ -1368,6 +1431,7 @@ export {
   learnedAdjustment,
   noRepeatOutfits,
   orderByCompatibility,
+  outerwearNeeded,
   outfitFormality,
   outfitVector,
   pairKey,

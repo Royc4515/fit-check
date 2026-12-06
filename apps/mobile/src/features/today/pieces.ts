@@ -1,7 +1,7 @@
 import type { CandidateOutfit, Item } from "@fit-check/schema";
 
-/** Reading order of an outfit: top, bottom, shoes, layer. The flat-lay numbers and the captions share it. */
-export const SLOT_ORDER = ["top", "bottom", "shoes", "layer"] as const;
+/** Reading order of an outfit: top, bottom, shoes, layer, coat. The flat-lay numbers and the captions share it. */
+export const SLOT_ORDER = ["top", "bottom", "shoes", "layer", "outerwear"] as const;
 
 /**
  * A list as a sentence says it: "a", "a and b", "a, b and c". The words used to be joined with "and" alone, which

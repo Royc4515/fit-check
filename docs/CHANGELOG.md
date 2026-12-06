@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-06 (A coat when it is needed)
+
+- Why: Roy: "can a coat be added when needed?" A coat had no place: coats and jackets competed with knits for the layer.
+- Now a fifth piece, `outerwear`, over the knit. Needed when the day's minimum is under 10°, or rain is 60% or more on a day that is not warm (not 19° and up). On such a day every look has one (jackets count); on other days none. In rain, a coat whose material takes no water drops out unless no other is left.
+- Engine: `outerwearNeeded`, the slot in `hardFilter`, `fitsWeather` and the coat step in `candidates.ts`; weights in `config.ts`. Schema: `SLOTS` gains `outerwear`; migration `0012_outerwear_slot.sql` widens the check on `outfit_items.slot`.
+- App: two new flat-lay arrangements (coat; coat and knit), the builder offers a coat, Today's reason line says "a coat over it", and "על דמות" draws the look without the coat (the try-on server refuses one).
+- Deploy after merge: migration 0012 (applied before the merge, since the app saves coats from the moment it is live), then `mcp`, `style-outfit` and `tryon`.
+- Look at: Today on a cold or rainy day (a coat or jacket in every look, numbered 05); the builder's empty table (five places); the design-system page's flat-lays 3, 4, 7, 8.
+- Open: most coats are tagged with an `unknown` material, so the rain preference rarely changes anything; tagging the coats' materials would.
+
 ## 2026-12-06 (A redraw makes its thumbnail)
 
 - Why: a redraw saved no thumbnail, so each one went back to loading its full 0.4-1.8 MB image in the wardrobe grid; that is how 39 items needed the backfill earlier today.

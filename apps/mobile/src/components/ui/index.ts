@@ -9,7 +9,7 @@ export { Chip } from "./Chip";
 export { CrossFade } from "./CrossFade";
 export { EditField } from "./EditField";
 export { EmptyState } from "./EmptyState";
-export { emptySlotTone, FLAT_LAY, FLAT_LAY_ASPECT, FlatLay, flatLayTone, type FlatLayConfig, type FlatLayEmptySlot, type FlatLayPiece, type FlatLayPlacement } from "./FlatLay";
+export { arrangementOf, emptySlotTone, FLAT_LAY, FLAT_LAY_ASPECT, FlatLay, flatLayTone, type FlatLayArrangement, type FlatLayConfig, type FlatLayEmptySlot, type FlatLayPiece, type FlatLayPlacement } from "./FlatLay";
 export { Icon, type IconName } from "./Icon";
 export { focusRingProps, selectionHaptic, usePressFeedback } from "./interaction";
 export { LegendRow } from "./LegendRow";

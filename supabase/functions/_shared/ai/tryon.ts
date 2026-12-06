@@ -116,7 +116,8 @@ export type TryonResult =
 
 /** Outfit order in the prompt and in the images: what is worn underneath before what goes over it, shoes last. */
 const SLOT_ORDER: readonly Slot[] = ["top", "layer", "bottom", "shoes"];
-const SLOT_NAME: Record<Slot, string> = { top: "top (shirt)", layer: "layer (worn over the top)", bottom: "trousers", shoes: "shoes" };
+// The coat is never drawn (TryonRequestSchema refuses it); named only so the table covers every slot.
+const SLOT_NAME: Record<Slot, string> = { top: "top (shirt)", layer: "layer (worn over the top)", bottom: "trousers", shoes: "shoes", outerwear: "coat" };
 
 const words = (s: string) => s.replace(/_/g, " ");
 

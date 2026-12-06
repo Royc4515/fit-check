@@ -119,6 +119,10 @@ describe("tryonItemsOf", () => {
   it("refuses two tops", () => {
     expect(tryonItemsOf([top, { id: id(5), slot: "top" }, bottom, shoes])).toBeNull();
   });
+  it("leaves the coat out: the figure shows the outfit under it", () => {
+    const coat = { id: id(6), slot: "outerwear" as const };
+    expect(tryonItemsOf([top, bottom, shoes, layer, coat])?.map((i) => i.slot)).toEqual(["top", "bottom", "shoes", "layer"]);
+  });
 });
 
 describe("reducer: opening", () => {

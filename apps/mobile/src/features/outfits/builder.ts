@@ -9,7 +9,7 @@ import { byName, listed, matchesQuery } from "../wardrobe/filters";
  */
 
 /** The four slots in reading order; the legend's 01-04 follow it. */
-export const BUILDER_SLOTS: readonly Slot[] = ["top", "bottom", "shoes", "layer"];
+export const BUILDER_SLOTS: readonly Slot[] = ["top", "bottom", "shoes", "layer", "outerwear"];
 
 /** "למתי": the six choices of the chip row, in its order. Default: the first. */
 export const BUILDER_CONTEXTS = ["weekday", "shabbat", "holiday", "date", "interview", "event"] as const satisfies readonly ContextType[];

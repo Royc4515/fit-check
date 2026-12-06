@@ -2,7 +2,7 @@ import { z } from "zod";
 import { COLOR_NAMES, SUBCATEGORIES } from "./item-tags.ts";
 import { CONTEXT_TYPES } from "./context.ts";
 
-export const SLOTS = ["top", "bottom", "shoes", "layer"] as const;
+export const SLOTS = ["top", "bottom", "shoes", "layer", "outerwear"] as const;
 export type Slot = (typeof SLOTS)[number];
 
 /** A scored outfit the engine produced. This is what the LLM is allowed to see. */
@@ -17,7 +17,7 @@ export const CandidateItemSchema = z.object({
 
 export const CandidateOutfitSchema = z.object({
   outfit_id: z.string(),
-  items: z.array(CandidateItemSchema).min(3).max(4),
+  items: z.array(CandidateItemSchema).min(3).max(5),
   score: z.number().min(0).max(1),
   // Breakdown is passed so the stylist can explain, not recompute.
   breakdown: z.object({

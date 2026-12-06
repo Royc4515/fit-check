@@ -31,8 +31,18 @@ export const WEAKEST_PAIR_SHARE = 0.35;
 /** The dimensions two garments are compared on. Each is 0..1. */
 export type PairDimension = "colour" | "formality" | "style" | "structure" | "pattern" | "season";
 
-/** The six unordered slot pairs, slots in alphabetical order. */
-export type SlotPair = "bottom|layer" | "bottom|shoes" | "bottom|top" | "layer|shoes" | "layer|top" | "shoes|top";
+/** The ten unordered slot pairs, slots in alphabetical order. */
+export type SlotPair =
+  | "bottom|layer"
+  | "bottom|shoes"
+  | "bottom|top"
+  | "layer|shoes"
+  | "layer|top"
+  | "shoes|top"
+  | "bottom|outerwear"
+  | "layer|outerwear"
+  | "outerwear|shoes"
+  | "outerwear|top";
 
 /**
  * What matters between two garments depends on which two they are (type-aware compatibility, Vasileva et al. 2018):
@@ -47,6 +57,12 @@ export const PAIR_DIMENSION_WEIGHTS: Record<SlotPair, Record<PairDimension, numb
   "bottom|shoes": { colour: 0.2, formality: 0.25, style: 0.25, structure: 0.25, pattern: 0, season: 0.05 },
   "shoes|top": { colour: 0.2, formality: 0.3, style: 0.5, structure: 0, pattern: 0, season: 0 },
   "layer|shoes": { colour: 0.2, formality: 0.3, style: 0.5, structure: 0, pattern: 0, season: 0 },
+  // A coat (2026-12-06) is read with what shows beside it: the trousers and the shoes make its silhouette; under it a
+  // layer shows at the collar and the top barely does. Colour and style lead; pattern counts most against the layer.
+  "bottom|outerwear": { colour: 0.35, formality: 0.25, style: 0.3, structure: 0, pattern: 0.05, season: 0.05 },
+  "layer|outerwear": { colour: 0.4, formality: 0.1, style: 0.3, structure: 0, pattern: 0.2, season: 0 },
+  "outerwear|shoes": { colour: 0.2, formality: 0.3, style: 0.5, structure: 0, pattern: 0, season: 0 },
+  "outerwear|top": { colour: 0.4, formality: 0.2, style: 0.3, structure: 0, pattern: 0.1, season: 0 },
 };
 
 /** How much each pair counts in the outfit's harmony. The pairs that sit next to each other on the body count most. */
@@ -57,6 +73,10 @@ export const PAIR_IMPORTANCE: Record<SlotPair, number> = {
   "bottom|shoes": 0.3,
   "shoes|top": 0.15,
   "layer|shoes": 0.15,
+  "bottom|outerwear": 0.4,
+  "layer|outerwear": 0.25,
+  "outerwear|shoes": 0.2,
+  "outerwear|top": 0.15,
 };
 
 /**
@@ -144,6 +164,8 @@ export const STYLE_PRIOR: Partial<Record<Subcategory, Partial<Record<StyleTag, n
   knit: { smart_casual: 0.6, preppy: 0.4 },
   sweatshirt: { streetwear: 0.7, sport: 0.3 },
   overshirt: { smart_casual: 0.5, outdoor: 0.3, streetwear: 0.2 },
+  coat: { smart_casual: 0.6, formal: 0.4 },
+  jacket: { outdoor: 0.4, smart_casual: 0.3, streetwear: 0.3 },
   jeans: { streetwear: 0.4, smart_casual: 0.4, preppy: 0.2 },
   chinos: { smart_casual: 0.5, preppy: 0.5 },
   trousers: { smart_casual: 0.6, formal: 0.4 },
@@ -257,8 +279,9 @@ export const TASTE = {
  */
 export const DIVERSITY = {
   reuse_penalty: 0.12,
-  slot_weight: { top: 1, layer: 0.9, bottom: 0.7, shoes: 0.35 } as Record<Slot, number>,
-  max_uses: { top: 2, layer: 2, bottom: 3, shoes: 4 } as Record<Slot, number>,
+  // A coat repeats the most: a wardrobe has a few, and the same coat over other looks is how people dress.
+  slot_weight: { top: 1, layer: 0.9, bottom: 0.7, shoes: 0.35, outerwear: 0.2 } as Record<Slot, number>,
+  max_uses: { top: 2, layer: 2, bottom: 3, shoes: 4, outerwear: 8 } as Record<Slot, number>,
   score_window: 0.12,
 } as const;
 
@@ -376,22 +399,41 @@ export const PERSONAL_ADJUSTMENT = { min_samples: 5, majority: 0.5, max_steps: 1
 export const LAYER_BAND_C = { required_below: 15, none_from: 19 } as const;
 
 /**
+ * When a coat or jacket (`outerwear`) goes over the outfit (Roy, 2026-12-06: "add a coat when needed"): on a day whose
+ * minimum is under `required_below`, and on a rainy day (rain probability at RAIN.gate or above) that is not warm (the
+ * layer band is not "none"). Then every outfit has one, when the wardrobe has one the day admits; otherwise none.
+ */
+export const OUTERWEAR_C = { required_below: 10 } as const;
+
+/**
+ * How many of an outfit's best four-piece versions are tried with each coat. A coat is chosen per outfit, after the
+ * rest is scored, instead of multiplying every combination by the coats (the tap on skip must stay near 150 ms).
+ */
+export const OUTERWEAR_RESCORE = 120;
+
+/**
  * How many items per slot survive pre-ranking before combinatorial scoring (18*10*8*14 = 20,160 outfits at most; a
  * pair of garments is compared once and remembered, so each outfit costs six look-ups).
  * Tops get the most room because they carry the most variety (45 of 108 items). The limits were 10/8/6/6 while every
  * outfit recomputed its colours; with so few layers the one that suited the top was often not in the pool.
  */
-export const PER_SLOT_LIMIT = { top: 18, bottom: 10, shoes: 8, layer: 14 } as const;
+export const PER_SLOT_LIMIT = { top: 18, bottom: 10, shoes: 8, layer: 14, outerwear: 4 } as const;
 
 /**
  * How far below the context band a single item may sit. Formality is judged per OUTFIT (slot-weighted mean);
  * per-item checks only keep absurd items out. Shoes get the most slack: judging them alone left a warm date with
  * zero shoes (sneakers are 2-4, the date band is 5-7).
  */
-export const FORMALITY_SLACK = { top: 1, bottom: 1, shoes: 3, layer: 1 } as const;
+export const FORMALITY_SLACK = { top: 1, bottom: 1, shoes: 3, layer: 1, outerwear: 1 } as const;
+
+/**
+ * How far above the context band one item may sit. A coat goes over anything a notch less formal: a wool overcoat
+ * over jeans is ordinary menswear, a formal shirt with jeans is not.
+ */
+export const FORMALITY_HEADROOM = { top: 1, bottom: 1, shoes: 1, layer: 1, outerwear: 3 } as const;
 
 /** Slot weights for the outfit's formality: what people read first counts most. */
-export const SLOT_FORMALITY_WEIGHT = { top: 0.35, bottom: 0.35, shoes: 0.2, layer: 0.1 } as const;
+export const SLOT_FORMALITY_WEIGHT = { top: 0.35, bottom: 0.35, shoes: 0.2, layer: 0.1, outerwear: 0.1 } as const;
 
 /** The outfit's weighted formality may leave the context band by at most this much. */
 export const OUTFIT_FORMALITY_TOLERANCE = 0.5;

@@ -188,12 +188,12 @@ export function Gallery() {
   const withPhoto = items.find((i) => i.cutout_path) ?? sample;
 
   // Flat-lays from real garments: deterministic combinations stepping through each slot at a different stride, so
-  // the demo covers many shapes (shorts, long trousers, boots, sneakers) and alternates 3 and 4 pieces.
+  // the demo covers many shapes (shorts, long trousers, boots, sneakers) and cycles 3 pieces, a layer, a coat, both.
   const [steps, setSteps] = useState(1);
   const flatLayW = Math.min(contentW, 390);
   const flatLays = useMemo<FlatLayPiece[][]>(() => {
     const bySlot = (s: Slot) => items.filter((i) => slotOf(i) === s);
-    const [tops, bottoms, shoes, layers] = (["top", "bottom", "shoes", "layer"] as const).map(bySlot);
+    const [tops, bottoms, shoes, layers, coats] = (["top", "bottom", "shoes", "layer", "outerwear"] as const).map(bySlot);
     if (!tops?.length || !bottoms?.length || !shoes?.length) return [];
     return Array.from({ length: FLAT_LAY_DEMOS }, (_, n) => {
       const pick: [Slot, Item | undefined][] = [
@@ -201,10 +201,12 @@ export function Gallery() {
         ["bottom", bottoms[(n * 3) % bottoms.length]],
         ["shoes", shoes[(n * 5) % shoes.length]],
         ["layer", n % 2 === 1 && layers?.length ? layers[(n * 2) % layers.length] : undefined],
+        ["outerwear", n % 4 >= 2 && coats?.length ? coats[n % coats.length] : undefined],
       ];
-      return pick.flatMap(([slot, item], k) =>
-        item ? [{ slot, item, index: String(k + 1).padStart(2, "0"), accessibilityLabel: item.name }] : []
-      );
+      // Numbered over the pieces present, as Today numbers them.
+      return pick
+        .flatMap(([slot, item]) => (item ? [{ slot, item }] : []))
+        .map(({ slot, item }, k) => ({ slot, item, index: String(k + 1).padStart(2, "0"), accessibilityLabel: item.name }));
     });
   }, [items]);
 
@@ -502,7 +504,7 @@ export function Gallery() {
             <View style={{ width: flatLayW }}>
               <FlatLay
                 pieces={flatLays[0].filter((p) => p.slot === "top")}
-                emptySlots={(["top", "bottom", "shoes", "layer"] as const).map((slot) => ({ slot, label: t(`outfit.slotTitle.${slot}`), accessibilityLabel: t(`builder.chooseSlot.${slot}`) }))}
+                emptySlots={(["top", "bottom", "shoes", "layer", "outerwear"] as const).map((slot) => ({ slot, label: t(`outfit.slotTitle.${slot}`), accessibilityLabel: t(`builder.chooseSlot.${slot}`) }))}
                 rise={false}
                 onPressPiece={noop}
                 accessibilityLabel={t("ds.flatLay.empty")}
