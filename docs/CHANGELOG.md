@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-06 (design pass, fourth round: what the second independent check found)
+
+- A second pick while the first one's photo was loading emptied the slot for about 1.5 s and then popped the abandoned garment. The garment that stands now stays whole through any number of picks and cross-fades once, to the last one (89 empty frames → 0). This was there before the pass too; my earlier "never an empty slot" was wrong.
+- The flat-lay's ground follows the garment that stands, so it turns with the garment and not 600 ms ahead of it.
+- Each number has its own fade, mounted with its garment: no blink on a day tab, no number ahead of a late garment, no pop in the builder.
+- A photo that is in neither store is replaced by the garment's drawing, with its number, instead of a hole.
+- Insights: the garment types under a date read top · bottom · shoes · layer (they were in the database's order) and take two lines (every English row at 390 was cut).
+- Today, empty wardrobe: "חולצות, מכנסיים ונעליים" / "tops, trousers and shoes" (was "and … and"). Desktop Today no longer scrolls by 26 px at 1280x900.
+- Look at: Today → open a garment's alternatives and pick two quickly on a slow connection; Insights in English on a phone. `design/screens/2026-12-06-today-photo-lost-390-he.png`, `…-today-empty-390-*`, `…-insights-rows-390-en.png`.
+- Still open: see `docs/TASKS.md`, "Open, not built".
+
 ## 2026-12-06 (design pass, third round: what the checker left open in `FlatLay`, three small ones)
 
 - A swap no longer shows a one-frame hole: the outgoing garment keeps its node and its loaded photo (layers keyed by garment).

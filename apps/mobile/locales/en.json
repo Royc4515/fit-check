@@ -95,6 +95,7 @@
       "shoes": "shoes"
     },
     "and": " and ",
+    "comma": ", ",
     "allSkippedBody": "Undo the last skip to bring the previous suggestion back.",
     "missingTitle": "The wardrobe isn't complete yet",
     "emptyBody": "Nothing in the wardrobe fits today's rules and weather.",

@@ -305,8 +305,9 @@ function OutfitRow({
           <View className="flex-1 items-start">
             <Text className="font-mono text-num text-ink">{shortDate(outfit.date, locale)}</Text>
             <Text className="font-body text-body-sm text-ink-soft">{weekday(outfit.date, locale)}</Text>
-            {/* What was worn, as the outfits' tiles name an unnamed outfit: the garment types. */}
-            <Meta numberOfLines={1} style={{ marginTop: 8, maxWidth: "100%", textTransform: "none" }}>
+            {/* What was worn, as the outfits' tiles name an unnamed outfit: the garment types, in the same order. Two
+                lines: beside the picture one line holds two English types at 390 and cut every row with an ellipsis. */}
+            <Meta numberOfLines={2} style={{ marginTop: 8, maxWidth: "100%", textTransform: "none" }}>
               {outfit.items.map((i) => t(`item.subcategory.${i.tags.subcategory}`)).join(" · ")}
             </Meta>
           </View>

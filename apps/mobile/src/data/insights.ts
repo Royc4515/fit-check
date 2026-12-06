@@ -119,7 +119,7 @@ export type WearSummary = {
   /**
    * Worn outfits newest first. `pieces` are the garments placed in a flat-lay slot (what the picture draws); `items`
    * are all the outfit's garments the wardrobe knows, accessories and a second garment for a taken slot included (what
-   * the row's name and sheet list).
+   * the row's name and sheet list), in reading order: the placed ones by slot, then the rest.
    */
   outfits: {
     wearId: string;
@@ -176,7 +176,7 @@ export function summarizeWears(worn: readonly WornOutfit[], items: readonly Item
     outfitId: w.outfitId,
     date: w.date,
     pieces: placePieces(w.pieces, byId),
-    items: w.pieces.flatMap((p) => byId.get(p.itemId) ?? []),
+    items: inReadingOrder(w.pieces, byId),
     itemIds: w.pieces.map((p) => p.itemId),
     savePieces: w.pieces.flatMap((p) => {
       const item = byId.get(p.itemId);
@@ -201,6 +201,22 @@ function placePieces(pieces: WornOutfit["pieces"], byId: ReadonlyMap<string, Ite
     out.push({ slot, item });
   }
   return out;
+}
+
+/**
+ * The outfit's garments as a reader meets them: the one placed in each slot, in the slots' order (top, bottom, shoes,
+ * layer: how the outfits' tiles and legends list them), then everything else (an accessory, a second garment for a
+ * taken slot) in the row's order. The row's own order is the database's and says nothing, so the same three garments
+ * read "trousers · shoes · shirt" in one row and "shirt · trousers · shoes" in the next (independent check, 2026-12-06).
+ */
+function inReadingOrder(pieces: WornOutfit["pieces"], byId: ReadonlyMap<string, Item>): Item[] {
+  const placed = placePieces(pieces, byId);
+  const inPicture = new Set(placed.map((p) => p.item.id));
+  const rest = pieces.flatMap((p) => {
+    const item = byId.get(p.itemId);
+    return item && !inPicture.has(item.id) ? [item] : [];
+  });
+  return [...SLOTS.flatMap((slot) => placed.filter((p) => p.slot === slot).map((p) => p.item)), ...rest];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
