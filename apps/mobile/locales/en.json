@@ -146,6 +146,13 @@
       "saveFailed": "Couldn't save it to your outfits.",
       "removeFailed": "Couldn't remove it from your outfits.",
       "unavailable": "Can't check right now whether this outfit is saved"
+    },
+    "looks": {
+      "entry": "All looks ({{n}})",
+      "title": "Today's looks",
+      "current": "Showing now",
+      "position": "Look {{n}} of {{total}}",
+      "tileLabel": "{{meta}}: {{pieces}}. Shows it on Today without skipping the others"
     }
   },
   "wardrobe": {
@@ -1089,7 +1096,8 @@
       "plain": "No name, not worn yet",
       "favorite": "Named, favourite, worn",
       "loading": "Loading",
-      "name": "Winter Shabbat"
+      "name": "Winter Shabbat",
+      "chooser": "In a chooser, showing now"
     }
   },
   "archive": {

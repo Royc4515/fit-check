@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-06 (Browse today's looks without rejecting them)
+
+- Why: Roy swiped past a look he liked because he only wanted to see more; the swipe was a skip, and a skipped look does not come back that day. He asked for an undo, then for seeing several looks and choosing.
+- Swipe on the flat-lay now browses: start-ward = next look, end-ward = previous, wrapping, nothing recorded (`useSwipeToBrowse.ts`, symmetric follow, no resistance backward).
+- "כל ההצעות (N)" under the legend opens `LooksSheet.tsx`: all open looks side by side (`OutfitTile`, two columns, three from 420), the one on screen ringed; a tap shows it. `OutfitTile`'s heart is now optional and it has a `selected` state (Gallery shows it).
+- "דלג" stays in the adjust sheet and is the explicit rejection; after it the next look in order is shown. "ביטול" on the skip line now also brings the look back on screen.
+- `outfit.ts`: `planToday({ viewId })` returns `browse` (index, count, prevId, nextId, looks); `lookIdOf`. `plans.ts`: `planDays({ views })`. Tests: `browse.test.ts`.
+- Look at: Today: swipe both ways and back to the first look; open "כל ההצעות", pick the third; skip, then "ביטול".
+
 ## 2026-12-06 (mcp function deployed: style vectors and fresh looks)
 
 - What: the `mcp` Edge Function went from version 19 to version 20, built from `main` at the merge of PR #92 (it carries PRs #90 and #91: style-vector scoring and today's answered looks left out of `outfit_today`). Roy approved the deploy. Claude's `outfit_today` now ranks with the same engine as the app.

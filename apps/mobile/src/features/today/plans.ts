@@ -61,6 +61,7 @@ const lastWorn = (records: readonly TodayRecord[]) => newestWorn(records);
  * @param args.swaps Per day, same order; a missing entry means none.
  * @param args.prefer The stylist's pick for day `k`, given that day's engine-order plan (whose candidates the stylist
  * was shown): a lookup, called in order, because a day's candidates depend on the looks chosen before it.
+ * @param args.views Per day, the look browsed to (`planToday` `viewId`); a missing entry means the day's first look.
  */
 export function planDays(args: {
   items: Item[];
@@ -70,8 +71,10 @@ export function planDays(args: {
   adjustments: readonly DayAdjustment[];
   swaps?: readonly (Swaps | undefined)[];
   prefer?: (k: number, base: TodayPlan) => string | null;
+  /** The look browsed to on each day (`planToday` `viewId`); absent = the day's first look. */
+  views?: readonly (string | null | undefined)[];
 }): DayPlan[] {
-  const { items, pairWeights, days, history, adjustments, swaps = [], prefer } = args;
+  const { items, pairWeights, days, history, adjustments, swaps = [], prefer, views = [] } = args;
   const recordsOf = (k: number): TodayRecord[] => (k === 0 ? history.today : history.ahead.filter((r) => r.date === days[k]!.date));
   const out: DayPlan[] = [];
   for (let k = 0; k < days.length; k++) {
@@ -93,7 +96,7 @@ export function planDays(args: {
     const dayHistory: FeedbackHistory = { recent: [...earlier, ...history.recent], today: records, ahead: [], samples: history.samples };
     const adjustment = adjustments[k];
     const base = planToday({ items: pool, pairWeights, day, history: dayHistory, adjustment });
-    const plan = planToday({ items: pool, pairWeights, day, history: dayHistory, adjustment, swaps: swaps[k] ?? {}, preferredId: prefer?.(k, base) ?? null });
+    const plan = planToday({ items: pool, pairWeights, day, history: dayHistory, adjustment, swaps: swaps[k] ?? {}, preferredId: prefer?.(k, base) ?? null, viewId: views[k] ?? null });
     out.push({ day, plan, base, pool, history: dayHistory });
   }
   return out;

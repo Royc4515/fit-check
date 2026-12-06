@@ -54,7 +54,7 @@ import { tryonItemsOf } from "../tryon/model";
 import { AdjustSheet, type Adjust } from "./AdjustSheet";
 import { explainOutfit } from "./explain";
 import { settingGetNow, settingGet, settingSet } from "../../data/kv";
-import { asCandidate, contextTypeOf, rulesStillFit, weatherStillFits, type DayInput, type Swaps, type TodayPlan } from "./outfit";
+import { asCandidate, contextTypeOf, lookIdOf, rulesStillFit, weatherStillFits, type DayInput, type Swaps, type TodayPlan } from "./outfit";
 import { bookmarkFailureAction, bookmarkIntent, shownSaved, type BookmarkIntent } from "./bookmark";
 import { initialLearn, initialWeatherInForce, learnedFrom, nextLearn, nextWeatherInForce, skipCount, weatherInForceFor, type WeatherInForce } from "./learning";
 import { calendarLine } from "./calendarLine";
@@ -74,7 +74,8 @@ import { ltr, Masthead, PlannedForecastLine } from "./Masthead";
 import type { BookmarkApi } from "./useBookmark";
 import { defaultAdjustment, occasionInEffect, occasionMayApply, planDays } from "./plans";
 import { correctedPieces, outfitIndex, SLOT_ORDER, tapHintFit, type HintFit } from "./pieces";
-import { useSwipeToSkip } from "./useSwipeToSkip";
+import { useSwipeToBrowse } from "./useSwipeToBrowse";
+import { LooksSheet } from "./LooksSheet";
 
 /** What the calendar says a day is, as the engine plans it: the part of DayInput a late calendar can change. */
 type DayRules = Pick<DayInput, "dayType" | "festive" | "yomKippur">;
@@ -245,6 +246,10 @@ export function TodayView({
   // changes the suggestion (a nudge, a skip) clears them, or a swapped shirt would be pasted onto a different outfit.
   const [adjustments, setAdjustments] = useState<Readonly<Record<string, DayAdjustment>>>({});
   const [swapsByDay, setSwapsByDay] = useState<Readonly<Record<string, Swaps>>>({});
+  // The look browsed to on each day (an outfit_id, DESIGN.md "שלב 5.8"). Session state like the swaps: browsing
+  // records nothing, so a reload starts again from the first look.
+  const [viewByDay, setViewByDay] = useState<Readonly<Record<string, string | null>>>({});
+  const [looksOpen, setLooksOpen] = useState(false);
   // The saved outfits the engine learns from: fixed when the screen opens, replaced only by a new skip or a nudge, so
   // a list that arrives after the first paint never re-ranks the outfit on screen (learning.ts). Updated during render
   // (React's "state from the previous render" pattern), so a skip and its new list land in the same frame.
@@ -423,6 +428,7 @@ export function TodayView({
         history,
         adjustments: effectiveByDay,
         swaps: days.map((d) => swapsByDay[d.date]),
+        views: days.map((d) => viewByDay[d.date]),
         prefer: (k, base) => {
           const key = keyFor(k, base);
           return key ? (answers[key]?.chosen_outfit_id ?? null) : null;
@@ -430,7 +436,7 @@ export function TodayView({
       }),
     // keyFor reads only `days`, `day` and `t`, all listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, scoringWeights, planningDays, day, history, effectiveByDay, swapsByDay, answers, t]
+    [items, scoringWeights, planningDays, day, history, effectiveByDay, swapsByDay, viewByDay, answers, t]
   );
   const selected = plans[sel]!;
   const base = selected.base;
@@ -509,8 +515,14 @@ export function TodayView({
 
   // Each acts on the selected day; the date is read when the action is taken, so a later tab change cannot redirect it.
   const resetSwaps = (date: string = selectedDate) => setSwapsByDay((cur) => (cur[date] ? { ...cur, [date]: {} } : cur));
+  // Shows another of the day's open looks; null goes back to the first. Swaps belong to the look they were made on.
+  const showLook = (id: string | null, date: string = selectedDate) => {
+    resetSwaps(date);
+    setViewByDay((cur) => (cur[date] === id ? cur : { ...cur, [date]: id }));
+  };
   const adjust = (a: Adjust) => {
-    resetSwaps();
+    // A nudge asks for different looks: start again from the first of the new list.
+    showLook(null);
     setAdjustments((cur) => {
       const now = cur[selectedDate] ?? defaultAdjustment(days[sel]!);
       return {
@@ -520,17 +532,28 @@ export function TodayView({
     });
   };
   const resetAdjust = () => {
-    resetSwaps();
+    showLook(null);
     setAdjustments((cur) => ({ ...cur, [selectedDate]: NO_ADJUSTMENT }));
   };
-  const skip = () =>
-    plan.kind === "suggestion"
-      ? actions.skip(plan.outfit, plan.source, effective, target).then(() => {
-          resetSwaps();
-          requestFocus("skip");
-        })
-      : Promise.resolve();
-  const swipe = useSwipeToSkip({ enabled: plan.kind === "suggestion" && !busy, onSkip: skip });
+  const skip = () => {
+    if (plan.kind !== "suggestion") return Promise.resolve();
+    // After a skip the next look in browsing order, not the first again (the skipped one leaves the list).
+    const after = plan.browse.nextId;
+    return actions.skip(plan.outfit, plan.source, effective, target).then(() => {
+      showLook(after);
+      requestFocus("skip");
+    });
+  };
+  // Swipe browses (DESIGN.md "שלב 5.8"): nothing is recorded, every look stays offered.
+  const swipe = useSwipeToBrowse({
+    enabled: plan.kind === "suggestion" && plan.browse.count > 1 && !busy,
+    onNext: () => {
+      if (plan.kind === "suggestion") showLook(plan.browse.nextId);
+    },
+    onPrev: () => {
+      if (plan.kind === "suggestion") showLook(plan.browse.prevId);
+    },
+  });
 
   const adjustParts = [
     adjustPart(t("today.warmer"), adjustment.temp_steps),
@@ -624,7 +647,8 @@ export function TodayView({
       label: t("today.undo"),
       onPress: () =>
         void actions.undo(record).then(() => {
-          resetSwaps();
+          // The look comes back on screen, not only into the list (Roy, 2026-12-06: a look skipped by mistake).
+          showLook(lookIdOf(record.itemIds));
           requestFocus("undo");
         }),
     };
@@ -960,7 +984,7 @@ export function TodayView({
 
   const hero =
     pieces.length > 0 ? (
-      // touchAction is also set in the gesture's own config (see useSwipeToSkip): RNGH 3.3 drops this one on update.
+      // touchAction is also set in the gesture's own config (see useSwipeToBrowse): RNGH 3.3 drops this one on update.
       <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
         <View onLayout={swipe.onLayout}>
           <FlatLay
@@ -968,7 +992,8 @@ export function TodayView({
             onPressPiece={openPiece}
             // The legend rows below the hero are the same action in 01-04 order; the hero stops would be duplicates.
             pieceFocusable={false}
-            instantKey={dayHistory.today.length}
+            // A skip, an undo or a browse replaces the whole look at once (the swipe animates the change itself).
+            instantKey={`${dayHistory.today.length}|${plan.kind === "suggestion" ? plan.browse.index : ""}`}
             // A tab change replaces the whole outfit in place: a still cross-fade (DESIGN.md "שלב 4.1" item 3).
             fadeKey={selectedDate}
             radius={desktop || card ? "md" : "none"}
@@ -1007,12 +1032,19 @@ export function TodayView({
     outfit && plan.kind !== "empty" && tryonItemsOf(ordered.map((p) => ({ id: p.id, slot: p.slot })))
       ? ordered.map((p) => ({ id: p.id, slot: p.slot, label: `${typeOf(p.subcategory)} ${p.name}`, name: p.name }))
       : null;
+  // "All looks" (DESIGN.md "שלב 5.8"): every open look side by side, to compare and pick; also the button for what
+  // the swipe does.
+  const looksButton =
+    plan.kind === "suggestion" && plan.browse.count > 1 ? (
+      <Button variant="text" label={t("today.looks.entry", { n: plan.browse.count })} onPress={() => setLooksOpen(true)} disabled={busy} />
+    ) : null;
   const legendBlock = legend ? (
     <View>
       <View nativeID={FOCUS_LEGEND}>{legend}</View>
-      {tryOnGarments ? (
-        <View className="items-start">
-          <Button variant="text" label={t("tryon.entry")} onPress={() => setTryOnOpen(true)} />
+      {looksButton || tryOnGarments ? (
+        <View className="flex-row flex-wrap items-start" style={{ columnGap: 16 }}>
+          {looksButton}
+          {tryOnGarments ? <Button variant="text" label={t("tryon.entry")} onPress={() => setTryOnOpen(true)} /> : null}
         </View>
       ) : null}
     </View>
@@ -1135,6 +1167,19 @@ export function TodayView({
         }}
         onClose={() => setPieceOpen(false)}
       />
+      {plan.kind === "suggestion" ? (
+        <LooksSheet
+          open={looksOpen}
+          onClose={() => setLooksOpen(false)}
+          looks={plan.browse.looks}
+          currentId={plan.browse.looks[plan.browse.index]!.outfit_id}
+          itemById={itemById}
+          onChoose={(id) => {
+            setLooksOpen(false);
+            showLook(id);
+          }}
+        />
+      ) : null}
       <AdjustSheet
         open={adjustOpen}
         onClose={() => setAdjustOpen(false)}
@@ -1147,7 +1192,7 @@ export function TodayView({
           occasionChoosable
             ? (type) => {
                 setAdjustOpen(false);
-                resetSwaps();
+                showLook(null);
                 occasions.choose(selectedDate, type);
               }
             : undefined
