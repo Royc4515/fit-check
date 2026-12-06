@@ -65,7 +65,7 @@
     "data": {
       "rain": "Rain"
     },
-    "noAlternatives": "Nothing else fits this slot today.",
+    "noAlternatives": "No other garment is available for this slot right now.",
     "allSkipped": "No more suggestions for today.",
     "undo": "Undo",
     "dislike": "Didn't like the combination",
@@ -98,7 +98,9 @@
     "allSkippedBody": "Undo the last skip to bring the previous suggestion back.",
     "missingTitle": "The wardrobe isn't complete yet",
     "emptyBody": "Nothing in the wardrobe fits today's rules and weather.",
-    "alternatives": "Alternatives",
+    "alternatives": "Best for today",
+    "allAvailable": "Everything available · {{n}}",
+    "showMore": "Show more ({{n}})",
     "swapTo": "Swap for {{name}}",
     "toItem": "Open item",
     "adjustTitle": "Adjust",
