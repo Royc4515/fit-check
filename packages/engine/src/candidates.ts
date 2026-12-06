@@ -1,7 +1,9 @@
 import type { CandidateOutfit, Item, Slot, StylingRequest } from "@fit-check/schema";
-import { MMR_LAMBDA, NO_REPEAT_LAST_WEARS, OUTFIT_FORMALITY_TOLERANCE, PER_SLOT_LIMIT, SLOT_FORMALITY_WEIGHT } from "./config";
+import { DIVERSITY, NO_REPEAT_LAST_WEARS, OUTFIT_FORMALITY_TOLERANCE, PER_SLOT_LIMIT } from "./config";
 import { hardFilter, slotOf } from "./filters";
-import { scoreOutfit, type PairWeights } from "./scoring";
+import { buildStyleModel, outfitFormality, scoreOutfit, type PairWeights } from "./scoring";
+
+export { outfitFormality } from "./scoring";
 
 /**
  * Stage 2: build and rank combinations. Pure; deterministic for the same inputs, whatever their order.
@@ -74,71 +76,72 @@ function outfitId(items: Item[]): string {
     .join("+");
 }
 
-/** Slot-weighted mean formality: what people see first (top, bottom) counts more than shoes or a layer. */
-export function outfitFormality(items: Item[]): number {
-  let total = 0;
-  let weight = 0;
-  for (const item of items) {
-    const slot = slotOf(item);
-    if (!slot) continue;
-    total += SLOT_FORMALITY_WEIGHT[slot] * item.tags.formality;
-    weight += SLOT_FORMALITY_WEIGHT[slot];
-  }
-  return weight === 0 ? 0 : total / weight;
-}
-
 type Scored = { combo: Item[]; candidate: CandidateOutfit };
 
-/** 0..~1.3: how much two outfits look alike (same pieces in the same slots, same palette). */
-function similarity(a: Item[], b: Item[]): number {
-  let sim = 0;
-  for (const item of a) {
-    const slot = slotOf(item);
-    if (slot && b.some((o) => o.id === item.id)) sim += SLOT_FORMALITY_WEIGHT[slot];
-  }
-  const palette = (o: Item[]) =>
-    o
-      .map((i) => i.tags.color_name)
-      .sort()
-      .join(",");
-  if (palette(a) === palette(b)) sim += 0.3;
-  return sim;
-}
-
 /**
- * Maximal Marginal Relevance: each pick trades its own score against its similarity to what is already chosen.
- * Two candidates may never share both top and bottom (the user would read them as the same outfit).
+ * Picks the final candidates: best score first, each next pick paying for the garments it reuses from the ones
+ * already picked (DIVERSITY.reuse_penalty times the slot's weight, once per earlier use), so "the same shirt with
+ * other trousers" is a weaker new option every time it comes back.
+ *
+ * Two candidates may never share both top and bottom (the user reads them as the same outfit). A garment is in at
+ * most DIVERSITY.max_uses of them, and nothing more than DIVERSITY.score_window under the best is used while the
+ * window still has candidates: a poor outfit is not worth showing just because it is different. Both limits are
+ * relaxed, in that order, only when they would leave fewer candidates than asked for.
+ *
+ * don't touch / the first version (MMR on the MAX similarity to any chosen outfit) let one shirt sit in three of
+ * eight candidates, each time with a new bottom: against any single earlier pick it looked new.
  */
 function selectDiverse(scored: Scored[], count: number): CandidateOutfit[] {
-  const chosen: Scored[] = [];
-  const pairKeys = new Set<string>();
   const topBottom = (s: Scored) =>
     s.candidate.items
       .filter((i) => i.slot === "top" || i.slot === "bottom")
       .map((i) => i.id)
       .sort()
       .join("+");
+  const best = scored[0]?.candidate.score ?? 0;
 
-  const pool = [...scored];
-  while (chosen.length < count && pool.length > 0) {
-    let bestIdx = -1;
-    let best = -Infinity;
-    for (let i = 0; i < pool.length; i++) {
-      const s = pool[i]!;
-      if (pairKeys.has(topBottom(s))) continue;
-      const maxSim = chosen.reduce((m, c) => Math.max(m, similarity(s.combo, c.combo)), 0);
-      const mmr = MMR_LAMBDA * s.candidate.score - (1 - MMR_LAMBDA) * maxSim;
-      // Ties break on outfit_id so the result never depends on input order.
-      if (mmr > best || (mmr === best && bestIdx >= 0 && s.candidate.outfit_id < pool[bestIdx]!.candidate.outfit_id)) {
-        best = mmr;
-        bestIdx = i;
-      }
+  const pick = (windowed: boolean, capped: boolean, chosen: Scored[]): Scored[] => {
+    const uses = new Map<string, number>();
+    const pairKeys = new Set<string>();
+    for (const c of chosen) {
+      pairKeys.add(topBottom(c));
+      for (const i of c.candidate.items) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
     }
-    if (bestIdx === -1) break;
-    const [pick] = pool.splice(bestIdx, 1);
-    chosen.push(pick!);
-    pairKeys.add(topBottom(pick!));
-  }
+    const out = [...chosen];
+    const pool = scored.filter((s) => !chosen.includes(s) && (!windowed || s.candidate.score >= best - DIVERSITY.score_window));
+    while (out.length < count) {
+      let bestIdx = -1;
+      let bestValue = -Infinity;
+      for (let i = 0; i < pool.length; i++) {
+        const s = pool[i]!;
+        if (pairKeys.has(topBottom(s))) continue;
+        let cost = 0;
+        let over = false;
+        for (const item of s.candidate.items) {
+          const n = uses.get(item.id) ?? 0;
+          if (capped && n >= DIVERSITY.max_uses[item.slot]) over = true;
+          cost += n * DIVERSITY.reuse_penalty * DIVERSITY.slot_weight[item.slot];
+        }
+        if (over) continue;
+        const value = s.candidate.score - cost;
+        // `pool` is sorted by score then outfit_id, so a strict > keeps ties deterministic.
+        if (value > bestValue) {
+          bestValue = value;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx === -1) break;
+      const [p] = pool.splice(bestIdx, 1);
+      out.push(p!);
+      pairKeys.add(topBottom(p!));
+      for (const i of p!.candidate.items) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
+    }
+    return out;
+  };
+
+  let chosen = pick(true, true, []);
+  if (chosen.length < count) chosen = pick(false, true, chosen);
+  if (chosen.length < count) chosen = pick(false, false, chosen);
   return chosen.map((c) => c.candidate);
 }
 
@@ -162,6 +165,7 @@ export function noRepeatOutfits(req: StylingRequest): Set<string> {
 
 export function generateCandidates(items: Item[], req: StylingRequest, weights: PairWeights): CandidateOutfit[] {
   const blocked = noRepeatOutfits(req);
+  const model = buildStyleModel(items, weights);
   const bySlot = hardFilter(items, req);
 
   let tops = preRank(bySlot.top, req, PER_SLOT_LIMIT.top);
@@ -202,7 +206,7 @@ export function generateCandidates(items: Item[], req: StylingRequest, weights: 
           // The band is enforced on the whole outfit: a casual shoe is fine under a formal shirt and trousers.
           const f = outfitFormality(combo);
           if (f < lo - OUTFIT_FORMALITY_TOLERANCE || f > hi + OUTFIT_FORMALITY_TOLERANCE) continue;
-          const { score, ...breakdown } = scoreOutfit(combo, req, weights);
+          const { score, ...breakdown } = scoreOutfit(combo, req, weights, model);
           scored.push({
             combo,
             candidate: {

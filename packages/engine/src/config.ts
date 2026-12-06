@@ -1,14 +1,265 @@
-import type { ContextRules, ContextType, Subcategory } from "@fit-check/schema";
+import type { ColorName, ContextRules, ContextType, Slot, StyleTag, Subcategory } from "@fit-check/schema";
 
 /**
  * All tunable numbers of the engine. Changing a weight is a config change, not a
  * code change, so this file is the only place to touch when outfits feel off.
+ *
+ * The style-vector tables below (PRD section 5.2) hold the styling knowledge: each garment becomes a vector
+ * (vector.ts), two garments are compared dimension by dimension with weights that depend on which two slots they
+ * fill (pairing.ts), and the dimensions are fused into one score here. Sources and the measurements that set the
+ * numbers: docs/STYLE_VECTORS.md.
  */
-export const SCORING_WEIGHTS = {
-  color_harmony: 0.3,
-  formality_consistency: 0.25,
-  context_fit: 0.25,
-  pair_weight: 0.2,
+
+/**
+ * How the parts of an outfit's score are fused (they sum to 1). `harmony` is how well the garments go with each
+ * other, `context` how the outfit sits in the day's formality band, `weather` how it suits the forecast beyond the
+ * hard limits, `taste` what the owner's own answers say.
+ */
+export const FUSION_WEIGHTS = {
+  harmony: 0.46,
+  context: 0.1,
+  weather: 0.14,
+  taste: 0.3,
+} as const;
+
+/**
+ * One clash spoils an outfit that is fine everywhere else, so the outfit's harmony is not the plain mean of its
+ * pairs: this share of it is the worst pair.
+ */
+export const WEAKEST_PAIR_SHARE = 0.35;
+
+/** The dimensions two garments are compared on. Each is 0..1. */
+export type PairDimension = "colour" | "formality" | "style" | "structure" | "pattern" | "season";
+
+/** The six unordered slot pairs, slots in alphabetical order. */
+export type SlotPair = "bottom|layer" | "bottom|shoes" | "bottom|top" | "layer|shoes" | "layer|top" | "shoes|top";
+
+/**
+ * What matters between two garments depends on which two they are (type-aware compatibility, Vasileva et al. 2018):
+ * between a layer and the top under it the question is whether the one is worn over the other at all; between
+ * trousers and shoes it is formality. Each row sums to 1 and is used as the exponents of a weighted geometric mean,
+ * so a dimension near 0 sinks the pair in proportion to its weight.
+ */
+export const PAIR_DIMENSION_WEIGHTS: Record<SlotPair, Record<PairDimension, number>> = {
+  "bottom|top": { colour: 0.4, formality: 0.2, style: 0.25, structure: 0, pattern: 0.1, season: 0.05 },
+  "layer|top": { colour: 0.2, formality: 0.05, style: 0.1, structure: 0.5, pattern: 0.15, season: 0 },
+  "bottom|layer": { colour: 0.35, formality: 0.2, style: 0.25, structure: 0, pattern: 0.1, season: 0.1 },
+  "bottom|shoes": { colour: 0.2, formality: 0.25, style: 0.25, structure: 0.25, pattern: 0, season: 0.05 },
+  "shoes|top": { colour: 0.2, formality: 0.3, style: 0.5, structure: 0, pattern: 0, season: 0 },
+  "layer|shoes": { colour: 0.2, formality: 0.3, style: 0.5, structure: 0, pattern: 0, season: 0 },
+};
+
+/** How much each pair counts in the outfit's harmony. The pairs that sit next to each other on the body count most. */
+export const PAIR_IMPORTANCE: Record<SlotPair, number> = {
+  "bottom|top": 0.5,
+  "layer|top": 0.3,
+  "bottom|layer": 0.4,
+  "bottom|shoes": 0.3,
+  "shoes|top": 0.15,
+  "layer|shoes": 0.15,
+};
+
+/**
+ * How much of the top still shows under each kind of layer. It scales the weight of the top's pairs with the bottom
+ * and the shoes: a T-shirt under a crew-neck knit is a strip at the collar, under an open overshirt it is half the
+ * torso.
+ */
+export const TOP_SHOWS_UNDER: Partial<Record<Subcategory, number>> = { overshirt: 0.7, knit: 0.3, sweatshirt: 0.25 };
+
+/**
+ * Colours that behave as neutrals in menswear, by tag name, 0..1 (1 = goes with anything). A list and not only a
+ * chroma threshold: navy and olive carry real chroma in CIELAB and still combine like greys.
+ */
+export const NEUTRAL_COLORS: Partial<Record<ColorName, number>> = {
+  white: 1,
+  cream: 1,
+  black: 1,
+  grey: 1,
+  navy: 1,
+  beige: 0.95,
+  brown: 0.9,
+  olive: 0.85,
+};
+
+/** Blue denim is a neutral whatever its wash (jeans go with every shirt colour). Read from pattern or material `denim`. */
+export const DENIM_NEUTRALITY = 0.95;
+
+/** CIELAB chroma below `full` is a neutral whatever the name says; above `none` the name alone decides. */
+export const CHROMA_NEUTRAL = { full: 8, none: 30 } as const;
+
+/**
+ * Colour between two garments (pairing.ts `colourFit`).
+ * `flat_floor`: two neutrals of the same lightness (navy T-shirt on navy jeans) still go together, only flatter; the
+ * score runs from this floor up to 1 with their lightness difference (the lightness-difference term of Ou & Luo).
+ * `chromatic_*`: for two real colours the Ou & Luo chromatic, hue and lightness-difference terms are summed and
+ * mapped linearly from [low, high] to 0..1.
+ * `accent_free`: an outfit carries this many colour families beyond its neutrals for free; each one more costs
+ * `accent_penalty` of the outfit's colour score.
+ */
+export const COLOUR_FIT = {
+  flat_floor: 0.72,
+  chromatic_low: -0.9,
+  chromatic_high: 0.7,
+  accent_free: 1,
+  accent_penalty: 0.15,
+  /** Two accents closer than this many degrees of hue are one family (two blues). */
+  accent_family_deg: 40,
+} as const;
+
+/**
+ * Fit of two garments by the distance between their formality tags (index = distance, 0..9). One step apart is the
+ * same register; from three steps on, the mix shows.
+ */
+export const FORMALITY_GAP_FIT = [1, 1, 0.92, 0.7, 0.45, 0.25, 0.1, 0.04, 0, 0] as const;
+
+/**
+ * Shoes are read one step more leniently than the formality tags say: sneakers under chinos and a shirt are an
+ * accepted high-low mix, and the owner's own favourite outfits pair f9 shoes with f5-f7 clothes.
+ */
+export const SHOE_FORMALITY_LEEWAY = 1;
+
+/**
+ * How well two style families sit in one outfit, 0..1. Symmetric; a family with itself is 1. Filled from the upper
+ * triangle (styleAffinity in vector.ts). A garment's style is a small vector over the families, and two garments
+ * are compared through this matrix (a bilinear form), so "preppy + smart casual" against "outdoor + sport" comes out
+ * low without a rule naming the two garments.
+ */
+export const STYLE_AFFINITY: Partial<Record<StyleTag, Partial<Record<StyleTag, number>>>> = {
+  preppy: { smart_casual: 0.9, streetwear: 0.6, outdoor: 0.4, sport: 0.3, formal: 0.65, resort: 0.7 },
+  smart_casual: { streetwear: 0.7, outdoor: 0.45, sport: 0.3, formal: 0.75, resort: 0.75 },
+  streetwear: { outdoor: 0.65, sport: 0.8, formal: 0.25, resort: 0.6 },
+  outdoor: { sport: 0.8, formal: 0.1, resort: 0.45 },
+  sport: { formal: 0.05, resort: 0.4 },
+  formal: { resort: 0.3 },
+};
+
+/**
+ * The style of a garment whose `style_tags` are empty (14 of the first 108): what its kind usually is. Rows need not
+ * sum to 1; they are normalised.
+ */
+export const STYLE_PRIOR: Partial<Record<Subcategory, Partial<Record<StyleTag, number>>>> = {
+  tshirt: { streetwear: 0.5, smart_casual: 0.5 },
+  polo: { preppy: 0.6, smart_casual: 0.4 },
+  button_down: { smart_casual: 0.6, preppy: 0.4 },
+  knit: { smart_casual: 0.6, preppy: 0.4 },
+  sweatshirt: { streetwear: 0.7, sport: 0.3 },
+  overshirt: { smart_casual: 0.5, outdoor: 0.3, streetwear: 0.2 },
+  jeans: { streetwear: 0.4, smart_casual: 0.4, preppy: 0.2 },
+  chinos: { smart_casual: 0.5, preppy: 0.5 },
+  trousers: { smart_casual: 0.6, formal: 0.4 },
+  shorts: { resort: 0.4, streetwear: 0.3, smart_casual: 0.3 },
+  sneakers: { streetwear: 0.6, smart_casual: 0.2, sport: 0.2 },
+  boots: { smart_casual: 0.5, outdoor: 0.5 },
+  dress_shoes: { formal: 0.6, smart_casual: 0.4 },
+  sandals: { resort: 0.8, streetwear: 0.2 },
+};
+
+/** The style of a garment whose kind has no prior either. */
+export const STYLE_DEFAULT: Partial<Record<StyleTag, number>> = { smart_casual: 1 };
+
+/**
+ * A layer over a top: does the one go over the other at all (row = layer, column = top). A knit over a collared
+ * shirt is the classic; a knit over a polo stacks two soft collars; an overshirt over a button-down is a shirt on a
+ * shirt; a sweatshirt wants a T-shirt under it. Missing cells are 1.
+ */
+export const LAYER_OVER_TOP: Partial<Record<Subcategory, Partial<Record<Subcategory, number>>>> = {
+  knit: { tshirt: 1, button_down: 0.95, polo: 0.4 },
+  sweatshirt: { tshirt: 1, button_down: 0.4, polo: 0.3 },
+  overshirt: { tshirt: 1, button_down: 0.3, polo: 0.4 },
+};
+
+/** Shoes under a bottom, where the kind itself decides (row = bottom, column = shoes). Missing cells are 1. */
+export const SHOES_UNDER_BOTTOM: Partial<Record<Subcategory, Partial<Record<Subcategory, number>>>> = {
+  shorts: { dress_shoes: 0.15, boots: 0.3 },
+  trousers: { sandals: 0.5 },
+  chinos: { sandals: 0.7 },
+  jeans: { sandals: 0.7 },
+};
+
+/** How loud a pattern reads, 0..1. Two loud garments next to each other compete. */
+export const PATTERN_LOUDNESS = { solid: 0, denim: 0.05, melange: 0.15, stripes: 0.6, check: 0.75, print: 0.85 } as const;
+
+/**
+ * Pattern between two garments: a pattern counts as loud from `loud_from`; two loud garments of different patterns
+ * score `mixed`, of the same pattern `same` (check on check).
+ */
+export const PATTERN_FIT = { loud_from: 0.5, mixed: 0.55, same: 0.3 } as const;
+
+/**
+ * Season between two garments that are both seen: `warmth` (vector.ts) differs by more than `free` before anything
+ * is lost, and the fit falls linearly to `floor` at a difference of 1 (a linen shirt with a fleece).
+ */
+export const SEASON_FIT = { free: 0.45, floor: 0.4 } as const;
+
+/** `warmth` 0..1 from the middle of a garment's temperature range: `hot_c` and above is 0, `cold_c` and below is 1. */
+export const WARMTH_SCALE = { hot_c: 30, cold_c: 8 } as const;
+
+/**
+ * How a garment takes a wet day, 0..1, by material; shoes and bottoms only. Suede stains, canvas soaks through,
+ * leather and synthetics cope. `unknown` sits in the middle: it is never the reason a shoe is ruled out.
+ */
+export const WET_BY_MATERIAL = {
+  suede: 0,
+  linen: 0.3,
+  // A cotton shoe is canvas: it soaks through in the first puddle.
+  cotton: 0.15,
+  wool: 0.5,
+  mixed: 0.55,
+  unknown: 0.6,
+  denim: 0.7,
+  leather: 0.8,
+  synthetic: 0.9,
+} as const;
+
+/** Open shoes on a wet day, whatever they are made of. */
+export const WET_OPEN_SHOE = 0.05;
+
+/** A bottom lighter than this CIELAB lightness shows every splash: its wet score is multiplied by `factor`. */
+export const WET_LIGHT_BOTTOM = { lightness: 78, factor: 0.5 } as const;
+
+/**
+ * Rain (PRD 5.1 and 5.2). Below `from` the forecast changes nothing; between `from` and `full` the wet score counts
+ * more and more (the soft part, in the score); at `gate` and above, shoes whose wet score is at most `gate_max_wet`
+ * (suede, canvas, open shoes) are not offered at all, unless that would leave the day with no shoes.
+ */
+export const RAIN = { from: 0.3, full: 0.7, gate: 0.6, gate_max_wet: 0.15 } as const;
+
+/**
+ * Comfort inside the hard weather limits: a garment the day only reaches through the filter's slack (WEATHER_SLACK)
+ * loses up to this much of its comfort at the edge of the slack.
+ */
+export const COMFORT = { cold_edge_loss: 0.4, warm_edge_loss: 0.5 } as const;
+
+/**
+ * The owner's taste, from his own answers (taste.ts). A pair he answered about counts in full; a pair he never saw
+ * borrows from what he said about the same two KINDS (polo under a knit) and about each garment on its own, both
+ * shrunk toward zero while the evidence is thin (sum / (count + prior)). `gain` stretches the result through tanh,
+ * because pair weights move in steps of 0.05-0.1 and the taste term is read on a -1..1 scale.
+ *
+ * Set by leave-one-out on the owner's 23 rated outfits of 2026-11 (each one scored with weights learned from the
+ * others; docs/STYLE_VECTORS.md): the kind-level part carries most of the signal, and lower priors with a higher gain
+ * learned faster without hurting the styling prior on unrated outfits.
+ */
+export const TASTE = {
+  kind_prior: 2,
+  kind_share: 0.6,
+  item_prior: 2,
+  item_share: 0.4,
+  gain: 5,
+} as const;
+
+/**
+ * How the final candidates are spread (candidates.ts `selectDiverse`). A garment already in the chosen candidates
+ * costs the next candidate that reuses it `reuse_penalty` times the slot's weight, once per use, so the same shirt
+ * with other trousers is a weaker "new option" each time; no garment appears in more than `max_uses` of them while
+ * others remain; and nothing scoring more than `score_window` under the best is used while the window still has
+ * candidates (a poor outfit is not an option worth showing just because it is different).
+ */
+export const DIVERSITY = {
+  reuse_penalty: 0.12,
+  slot_weight: { top: 1, layer: 0.9, bottom: 0.7, shoes: 0.35 } as Record<Slot, number>,
+  max_uses: { top: 2, layer: 2, bottom: 3, shoes: 4 } as Record<Slot, number>,
+  score_window: 0.12,
 } as const;
 
 /**
@@ -60,10 +311,11 @@ export const FEEDBACK = {
   saved_pair_delta: 0.1,
   /**
    * The same pair inside a favourite outfit, instead of `saved_pair_delta` (never both): four wears' worth, "a few
-   * wears". A whole favourite outfit adds 0.2 * 0.5 * pair_weight 0.2 = 0.02 to its score, far under one garment worn
-   * yesterday (RECENCY.item_penalty * 0.25 = 0.125), so "worn recently" still wins. Small, but candidate scores are
-   * often bunched, so between near-equal candidates it decides: a valid saved outfit is often the suggestion. It also
-   * cancels two dislikes on a pair (disliked_pair_delta -0.1), a plain save one.
+   * wears". A whole favourite outfit with no other answers reads taste tanh(TASTE.gain * 0.2) = 0.76, which adds
+   * 0.76 / 2 * FUSION_WEIGHTS.taste 0.3 = 0.11 to its score: under one garment worn yesterday
+   * (RECENCY.item_penalty * 0.25 = 0.125), so "worn recently" still wins. Between near-equal candidates it decides:
+   * a valid saved outfit is often the suggestion. It also cancels two dislikes on a pair (disliked_pair_delta -0.1),
+   * a plain save one.
    */
   favorite_pair_delta: 0.2,
   /**
@@ -119,10 +371,12 @@ export const PERSONAL_ADJUSTMENT = { min_samples: 5, majority: 0.5, max_steps: 1
 export const LAYER_THRESHOLD_C = 19;
 
 /**
- * How many items per slot survive pre-ranking before combinatorial scoring (10*8*6*6 = 2,880 outfits at most).
- * Tops get the most room because they carry the most variety (45 of 108 items).
+ * How many items per slot survive pre-ranking before combinatorial scoring (18*10*8*14 = 20,160 outfits at most; a
+ * pair of garments is compared once and remembered, so each outfit costs six look-ups).
+ * Tops get the most room because they carry the most variety (45 of 108 items). The limits were 10/8/6/6 while every
+ * outfit recomputed its colours; with so few layers the one that suited the top was often not in the pool.
  */
-export const PER_SLOT_LIMIT = { top: 10, bottom: 8, shoes: 6, layer: 6 } as const;
+export const PER_SLOT_LIMIT = { top: 18, bottom: 10, shoes: 8, layer: 14 } as const;
 
 /**
  * How far below the context band a single item may sit. Formality is judged per OUTFIT (slot-weighted mean);
@@ -148,9 +402,6 @@ export const WEATHER_SLACK = { cold_c: 4, warm_c: 2 } as const;
  * don't touch / the sheet import rated some slides 5-40C, so item ranges alone put slides on a 5C morning.
  */
 export const WARM_DAY_ONLY_MIN_C: Partial<Record<Subcategory, number>> = { shorts: 18, sandals: 18 };
-
-/** MMR trade-off between score and novelty when picking the final candidates (Carbonell & Goldstein 1998). */
-export const MMR_LAMBDA = 0.7;
 
 /**
  * Default context rules (PRD section 7). The user edits these in onboarding and they

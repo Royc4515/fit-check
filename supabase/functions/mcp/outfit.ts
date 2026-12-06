@@ -9,6 +9,7 @@ import {
   dueForLaundry,
   feedbackUpdates,
   FESTIVE_FORMALITY_STEPS,
+  buildStyleModel,
   generateCandidates,
   pairKey,
   RECENT_WEARS_DAYS,
@@ -444,7 +445,9 @@ export async function outfitLog(args: unknown, ctx: ToolContext, deps: OutfitDep
   if (outfitItems.length !== input.item_ids.length) return typedFail("unknown_item", "One of the item ids is not in this wardrobe.");
   const req = StylingRequestSchema.parse({ today: date, context: rulesOf(plan.rules), weather: FALLBACK_WEATHER, recent_wears: [], anchor_item_id: null });
   // The stored score includes the saved bonus, as the app's; the learned updates below use the learned weights only.
-  const { score, ...breakdown } = scoreOutfit(outfitItems, req, withSavedPairs(weights, saved ?? undefined));
+  const scoring = withSavedPairs(weights, saved ?? undefined);
+  // Against the whole wardrobe's style model, as generateCandidates scores, so the stored score matches the app's.
+  const { score, ...breakdown } = scoreOutfit(outfitItems, req, scoring, buildStyleModel(items, scoring));
   const formality_steps = plan.festive ? FESTIVE_FORMALITY_STEPS : 0;
 
   // Same three writes as the app's recordFeedback (outfits, outfit_items, wears), undone if a later one fails.

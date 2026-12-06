@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-06 (The engine judges outfits by style vectors)
+
+- Why: Roy said the matches are not good enough, and they measurably were not: on his 23 rated outfits the old score ranked rejected outfits above liked ones more often than not (AUC 0.189), and 30 of 56 day candidates had a styling defect (a knit over a polo, hiking trousers with a dress shirt, suede in rain, the same top in six of eight).
+- `packages/engine`: new `color.ts` (CIELAB, Ou & Luo two-colour harmony), `vector.ts` (a garment as a vector from its tags), `pairing.ts` (six dimensions per pair, weights per slot pair, weighted geometric mean), `taste.ts` (learned pair weights generalised to kinds and garments). `scoring.ts` fuses harmony 0.46, taste 0.30, weather 0.14, context 0.10; context is flat inside the formality band. `filters.ts`: rain gate for shoes that cannot take water. `candidates.ts`: diversity by reuse cost, per-slot caps and unique top+trousers instead of MMR. All numbers in `config.ts`; the breakdown keeps its fields.
+- Result: AUC 0.705 before learning, 0.886 leave-one-out with taste; defects 11 of 56 (most are the checker's strictness); 8 distinct tops in 8. A test on the anonymised answers (`__fixtures__/rated-outfits.json`) guards both AUCs.
+- Spec: PRD section 5; research and limits: `docs/STYLE_VECTORS.md`. App and `mcp` callers pass the wardrobe so a swapped or worn outfit scores like the engine's own; engine bundle rebuilt. No AI call, no migration.
+- Look at: Today on a few days (weekday, Shabbat, a rainy forecast): the eight looks should differ in their tops, no knit over a polo, no suede in rain; the item "Asics Cream Grey Suede Mesh" should be retagged to suede.
+
 ## 2026-12-06 (Swap a piece for any available garment)
 
 - Why: Roy wants to swap any garment of the look for any garment he has at home, not only the three the engine recommends.
