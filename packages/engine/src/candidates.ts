@@ -11,7 +11,8 @@ export { outfitFormality } from "./scoring";
  * 1. Pre-rank each slot by a cheap per-item score and keep a few per subcategory (round-robin), so the
  *    combinatorial step stays small without starving whole kinds of garment.
  * 2. Score every surviving combination and drop those whose weighted formality leaves the context band.
- * 3. Pick the final set with MMR so the stylist gets genuinely different options, not eight near-copies.
+ * 3. Pick the final set by reuse cost, per-slot caps and a unique top and trousers (selectDiverse), so the stylist
+ *    gets genuinely different options, not eight near-copies.
  *
  * Vector similarity (pgvector) is a caller concern: the Edge Function may pass an already-narrowed `items` list.
  */
