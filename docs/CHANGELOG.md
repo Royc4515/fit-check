@@ -6,6 +6,7 @@
 - The flat-lay's ground follows the garment that stands, so it turns with the garment and not 600 ms ahead of it.
 - Each number has its own fade, mounted with its garment: no blink on a day tab, no number ahead of a late garment, no pop in the builder.
 - A photo that is in neither store is replaced by the garment's drawing, with its number, instead of a hole.
+- A skip to a look that keeps a garment (common since the fresh-looks change) replaces the whole picture: the kept garment leaves and enters with the others. It had stood alone, without its number, until the new photos came.
 - Insights: the garment types under a date read top · bottom · shoes · layer (they were in the database's order) and take two lines (every English row at 390 was cut).
 - Today, empty wardrobe: "חולצות, מכנסיים ונעליים" / "tops, trousers and shoes" (was "and … and"). Desktop Today no longer scrolls by 26 px at 1280x900.
 - Look at: Today → open a garment's alternatives and pick two quickly on a slow connection; Insights in English on a phone. `design/screens/2026-12-06-today-photo-lost-390-he.png`, `…-today-empty-390-*`, `…-insights-rows-390-en.png`.

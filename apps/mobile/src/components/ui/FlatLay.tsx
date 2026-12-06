@@ -248,11 +248,14 @@ export function FlatLay({
   ) {
     // Nothing stands any more after a change of arrangement (3 or 4 pieces: every box moves and every garment is
     // mounted afresh) or after an instant change (a skip: `Piece` drops the old garments at once, see its `instant`).
-    const gone = standing.four !== four || (standing.fadeKey === fadeKey && standing.instantKey !== instantKey);
+    const skipped = standing.fadeKey === fadeKey && standing.instantKey !== instantKey;
+    const gone = standing.four !== four || skipped;
     const bySlot: Partial<Record<Slot, TileItem>> = {};
     if (!gone) for (const slot of Z_ORDER) if (filled.has(slot)) bySlot[slot] = standing.bySlot[slot];
     for (const p of entering) bySlot[p.slot] = p.item;
-    setStanding({ four, instantKey, fadeKey, bySlot });
+    // A skip is a new look even where it keeps a garment: `wave` remounts every number, so the kept garment's number
+    // fades in again beside it (see `Piece`, which makes the kept garment enter again).
+    setStanding({ four, instantKey, fadeKey, bySlot, wave: standing.wave + (skipped ? 1 : 0) });
   }
   // The ground follows what stands too: it used to turn with the pick, 600 ms before the garment it was chosen for.
   const tone = flatLayTone(ordered.map((p) => ({ item: (standing.four === four ? standing.bySlot[p.slot] : undefined) ?? p.item })));
@@ -349,7 +352,7 @@ export function FlatLay({
           if (!place || aspect === undefined) return null;
           const at = numberPosition(place, aspect, frameWidth, drawing);
           return (
-            <NumberMark key={`n-${four ? 4 : 3}-${p.slot}`} start={at.start} top={at.top}>
+            <NumberMark key={`n-${four ? 4 : 3}-${p.slot}-${standing.wave}`} start={at.start} top={at.top}>
               {p.index}
             </NumberMark>
           );
@@ -526,13 +529,13 @@ function GarmentImage({
 
 const NONE_SETTLED: ReadonlySet<string> = new Set();
 /** See `standing` in FlatLay. */
-type Standing = { four: boolean; instantKey: Key; fadeKey: Key; bySlot: Partial<Record<Slot, TileItem>> };
-const NOTHING_STANDING: Standing = { four: false, instantKey: undefined, fadeKey: undefined, bySlot: {} };
+type Standing = { four: boolean; instantKey: Key; fadeKey: Key; bySlot: Partial<Record<Slot, TileItem>>; wave: number };
+const NOTHING_STANDING: Standing = { four: false, instantKey: undefined, fadeKey: undefined, bySlot: {}, wave: 0 };
 
 type Key = string | number | undefined;
 /** `still`: the last change came with a new fadeKey, so it cross-fades without the rise. */
 /** `entered`: the current garment's entrance has begun, so it (and no longer `prev`) is what stands in the slot. */
-type Layers = { cur: TileItem; prev: TileItem | null; entered: boolean; instantKey: Key; fadeKey: Key; still: boolean };
+type Layers = { cur: TileItem; prev: TileItem | null; entered: boolean; instantKey: Key; fadeKey: Key; still: boolean; run: number };
 
 function Piece({
   piece,
@@ -572,14 +575,18 @@ function Piece({
   const { onPressIn, onPressOut, pressStyle } = usePressFeedback();
   // The item screen hides this garment while its shared-element copy flies to or from here.
   const { attach: attachOrigin, style: originStyle } = useOriginVisibility(onNode);
-  const [layers, setLayers] = useState<Layers>({ cur: piece.item, prev: null, entered: false, instantKey, fadeKey, still: false });
+  const [layers, setLayers] = useState<Layers>({ cur: piece.item, prev: null, entered: false, instantKey, fadeKey, still: false, run: 0 });
   // Derived during render (not in an effect) so the outgoing garment is still mounted in the very commit the new
   // one arrives; an effect would paint one frame with the new garment at full opacity first.
   if (layers.cur.id !== piece.item.id || layers.instantKey !== instantKey || layers.fadeKey !== fadeKey) {
     const still = layers.fadeKey !== fadeKey;
     const instant = !still && layers.instantKey !== instantKey;
     if (layers.cur.id === piece.item.id) {
-      setLayers({ ...layers, prev: null, instantKey, fadeKey, still });
+      // don't touch / a skip that keeps this garment still makes it leave and enter again (`run`), with the rest of the
+      // new look. It used to stand through the skip while its neighbours left and its number went with them: half a
+      // table without numbers for as long as the new photos took (measured 420 ms, once skips began to offer looks
+      // that share garments).
+      setLayers({ ...layers, prev: null, instantKey, fadeKey, still, ...(instant ? { entered: false, run: layers.run + 1 } : null) });
     } else {
       // don't touch / the outgoing layer is the garment that STANDS, not simply the last one asked for. A second swap
       // while the first one's photo was still loading made the never-shown garment the outgoing layer and dropped the
@@ -588,7 +595,7 @@ function Piece({
       const standing = layers.entered ? layers.cur : layers.prev;
       // Back to the garment that stands (the swap was undone before its photo came): nothing to animate.
       const back = !instant && standing?.id === piece.item.id;
-      setLayers({ cur: piece.item, prev: instant || back ? null : standing, entered: back, instantKey, fadeKey, still });
+      setLayers({ cur: piece.item, prev: instant || back ? null : standing, entered: back, instantKey, fadeKey, still, run: layers.run });
     }
   }
   // 1 = settled. A fresh mount enters too: a piece that appears (a layer added) should not pop in.
@@ -597,6 +604,8 @@ function Piece({
   // the animation, not a render value read in the style: the browser check showed a closure-captured flag still rising.
   const rise = useSharedValue(reduce ? 0 : RISE);
   const curId = layers.cur.id;
+  // One entrance: this garment, this time. The same garment enters again after a skip that kept it.
+  const entrance = `${layers.run}:${curId}`;
   // Without the rise every arrival is a still cross-fade, exactly like a tab change (instant under reduced motion).
   const still = layers.still || !riseOn;
   // The garment whose entrance has started. `ready` drops again whenever another garment of the outfit is replaced,
@@ -607,10 +616,10 @@ function Piece({
   // then its fade).
   // The other branch is the swap that was undone: the garment that stands becomes the current one again, whole.
   useLayoutEffect(() => {
-    p.set(entered.current === curId ? 1 : 0);
-  }, [p, curId]);
+    p.set(entered.current === entrance ? 1 : 0);
+  }, [p, entrance]);
   useEffect(() => {
-    if (entered.current === curId) return;
+    if (entered.current === entrance) return;
     // Held at 0: the incoming garment is invisible and the outgoing one (opacity 1 - p) stays whole until the set is in.
     if (!ready) {
       p.set(0);
@@ -619,10 +628,10 @@ function Piece({
     const clear = () => setLayers((l) => (l.prev ? { ...l, prev: null } : l));
     // `layers.entered` is the same fact as the ref, for the render above: which garment stands.
     const begun = (alone = false) =>
-      setLayers((l) => (l.cur.id === curId && (!l.entered || (alone && l.prev)) ? { ...l, entered: true, prev: alone ? null : l.prev } : l));
+      setLayers((l) => (`${l.run}:${l.cur.id}` === entrance && (!l.entered || (alone && l.prev)) ? { ...l, entered: true, prev: alone ? null : l.prev } : l));
     // Reduced motion: a tab change replaces the outfit at once (DESIGN.md "שלב 4.1" item 3).
     if (reduce && still) {
-      entered.current = curId;
+      entered.current = entrance;
       p.set(1);
       begun(true);
       return;
@@ -635,7 +644,7 @@ function Piece({
     // `entered` is set only when the frame fires, so a wait that is cancelled (another garment replaced meanwhile)
     // starts again.
     const frame = requestAnimationFrame(() => {
-      entered.current = curId;
+      entered.current = entrance;
       begun();
       p.set(
         withTiming(1, timing(motion.stateMs), (finished) => {
@@ -645,12 +654,12 @@ function Piece({
       );
     });
     return () => cancelAnimationFrame(frame);
-    // don't touch / runs once per arriving garment (curId, guarded by `entered`), never again when the outgoing layer
+    // don't touch / runs once per entrance (guarded by `entered`), never again when the outgoing layer
     // is cleared (prevId) or `still` flips: re-running then restarted the fade from 0, so a tab change read as a fade
     // out and a second fade in (about 440 ms, independent verification 19.11) instead of one 180 ms cross-fade.
     // `still` and `reduce` are read as they are when the garment enters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p, rise, curId, ready]);
+  }, [p, rise, entrance, ready]);
 
   const enter = useAnimatedStyle(() => ({
     opacity: p.get(),
