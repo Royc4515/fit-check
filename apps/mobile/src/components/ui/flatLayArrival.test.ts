@@ -25,7 +25,25 @@ describe("arrivalOf: an outfit arrives as one picture", () => {
   });
 
   it("has nothing to wait for with no garments (the build screen before a choice)", () => {
-    expect(arrivalOf([], new Set())).toEqual({ key: "", pending: false });
+    expect(arrivalOf([], new Set())).toEqual({
+      key: "",
+      pending: false,
+      started: false,
+    });
+  });
+
+  it("has not started while no photo of the set has come in (a tile outside the viewport is not even requested)", () => {
+    expect(arrivalOf([photo("a"), photo("b")], new Set()).started).toBe(false);
+    expect(arrivalOf([photo("a"), photo("b")], new Set(["z"])).started).toBe(
+      false,
+    );
+  });
+
+  it("starts with the first photo to load or fail, or with a drawing", () => {
+    expect(arrivalOf([photo("a"), photo("b")], new Set(["b"])).started).toBe(
+      true,
+    );
+    expect(arrivalOf([drawing("a"), photo("b")], new Set()).started).toBe(true);
   });
 
   it("names the set, so the cap restarts for a new outfit and not for a photo that trickles in", () => {

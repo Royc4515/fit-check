@@ -1,6 +1,6 @@
 import type { Slot } from "@fit-check/schema";
 import { Image, type ImageContentPosition, type ImageLoadEventData } from "expo-image";
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from "react";
 import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -212,24 +212,52 @@ export function FlatLay({
     setSettled((cur) => (cur.has(id) ? cur : new Set(cur).add(id)));
   }, []);
   const arrival = arrivalOf(ordered, settled);
-  // The set the cap ran out for. Keyed on the whole set, not on what is still missing, so the wait is one cap from
-  // the moment the outfit arrived, however many photos trickle in meanwhile.
+  // The set the cap ran out for. Keyed on the whole set, not on what is still missing, so the wait is one cap,
+  // however many photos trickle in meanwhile. It counts from the first thing of the set that is there to show
+  // (`started`), not from the mount: see flatLayArrival.ts.
   const [cappedKey, setCappedKey] = useState<string | null>(null);
   useEffect(() => {
-    if (!arrival.pending) return;
+    if (!arrival.pending || !arrival.started) return;
     const t = setTimeout(() => setCappedKey(arrival.key), motion.arrivalCapMs);
     return () => clearTimeout(t);
-  }, [arrival.key, arrival.pending]);
+  }, [arrival.key, arrival.pending, arrival.started]);
   const ready = !arrival.pending || cappedKey === arrival.key;
-  // The garments whose set has arrived: only they have a number. Without it a new outfit's numbers were drawn as each
-  // photo's shape came in, ahead of garments still held back (independent check, 2026-12-06: numbers alone on an empty
-  // table for 600 ms after a skip). `wave` counts the arrivals that share no garment with the set before them (a first
-  // load, a skip, a day tab): those fade their numbers in with the garments, while a swap keeps the others' numbers
-  // still. Derived during render so the numbers and the garments start in the same commit.
-  const [arrived, setArrived] = useState<{ key: string | null; ids: ReadonlySet<string>; wave: number }>(NOTHING_ARRIVED);
-  if (ready && arrived.key !== arrival.key) {
-    const ids = ordered.map((p) => p.item.id);
-    setArrived({ key: arrival.key, ids: new Set(ids), wave: arrived.wave + (ids.some((id) => arrived.ids.has(id)) ? 0 : 1) });
+  // After the cap a garment still waits for its own photo: it then fades in late instead of popping, and in a swap the
+  // old garment is never faded out into an empty slot.
+  const entering = ordered.filter((p) => ready && (p.item.cutout_path === null || settled.has(p.item.id)));
+  const enteringIds = new Set(entering.map((p) => p.item.id));
+  // What stands in each slot: the garment whose entrance has begun. A number belongs to it, never to a garment still
+  // on its way. Without this a new outfit's numbers were drawn as each photo's shape came in, ahead of garments still
+  // held back (independent check, 2026-12-06: numbers alone on an empty table for 600 ms after a skip), and with only
+  // "has the set arrived" the number of a garment being swapped vanished for the whole wait while the old garment
+  // stood there. `wave` counts the arrivals that share no garment with the set before them (a first load, a skip, a
+  // day tab): those fade their numbers in with the garments, while a swap keeps the others' numbers still. Derived
+  // during render so the numbers and the garments change in the same commit.
+  const [standing, setStanding] = useState<Standing>(NOTHING_STANDING);
+  if (
+    standing.four !== four ||
+    standing.instantKey !== instantKey ||
+    standing.fadeKey !== fadeKey ||
+    (ready && standing.key !== arrival.key) ||
+    entering.some((p) => standing.bySlot[p.slot]?.id !== p.item.id) ||
+    Z_ORDER.some((slot) => standing.bySlot[slot] !== undefined && !filled.has(slot))
+  ) {
+    // Nothing stands any more after a change of arrangement (3 or 4 pieces: every box moves and every garment is
+    // mounted afresh) or after an instant change (a skip: `Piece` drops the old garments at once, see its `instant`).
+    const gone = standing.four !== four || (standing.fadeKey === fadeKey && standing.instantKey !== instantKey);
+    const bySlot: Partial<Record<Slot, TileItem>> = {};
+    if (!gone) for (const slot of Z_ORDER) if (filled.has(slot)) bySlot[slot] = standing.bySlot[slot];
+    for (const p of entering) bySlot[p.slot] = p.item;
+    const fresh = ready && standing.key !== arrival.key && !ordered.some((p) => standing.ids.has(p.item.id));
+    setStanding({
+      four,
+      instantKey,
+      fadeKey,
+      bySlot,
+      key: ready ? arrival.key : standing.key,
+      ids: ready ? new Set(ordered.map((p) => p.item.id)) : standing.ids,
+      wave: standing.wave + (fresh ? 1 : 0),
+    });
   }
   const [measured, setMeasured] = useState(false);
   const onLayout = (e: LayoutChangeEvent) => {
@@ -303,9 +331,7 @@ export function FlatLay({
               focusable={pieceFocusable}
               onAspect={onAspect}
               onSettled={onSettled}
-              // After the cap a garment still waits for its own photo: it then fades in late instead of popping, and
-              // in a swap the old garment is never faded out into an empty slot.
-              ready={ready && (p.item.cutout_path === null || settled.has(p.item.id))}
+              ready={enteringIds.has(p.item.id)}
               rise={rise}
               zIndex={emptySlots ? 2 * Z_ORDER.indexOf(p.slot) + 1 : undefined}
               // Until the photo's shape is known its box stands in; a flight then starts slightly off the cloth.
@@ -315,14 +341,16 @@ export function FlatLay({
           ) : null;
         })}
         {/* One layer for the numbers, so they come in with the outfit's first arrival instead of one per photo. */}
-        <Numbers key={arrived.wave}>
+        <Numbers key={standing.wave}>
           {ordered.map((p) => {
-            if (!numbered || !arrived.ids.has(p.item.id)) return null;
+            // The garment that stands in the slot, which during a swap is still the old one.
+            const shown = standing.four === four ? standing.bySlot[p.slot] : undefined;
+            if (!numbered || !shown) return null;
             const place = placementOf(four, p.slot);
-            const aspect = p.item.cutout_path ? aspects[p.item.id] : DRAWING_ASPECT;
+            const aspect = shown.cutout_path ? aspects[shown.id] : DRAWING_ASPECT;
             // Hidden until the photo's shape is known, so a number never jumps from the box corner to the cloth.
             if (!place || aspect === undefined) return null;
-            const at = numberPosition(place, aspect, frameWidth, !p.item.cutout_path);
+            const at = numberPosition(place, aspect, frameWidth, !shown.cutout_path);
             return (
               <Text
                 key={`n-${p.slot}`}
@@ -350,7 +378,9 @@ export function FlatLay({
 function Numbers({ children }: { children: ReactNode }) {
   const o = useSharedValue(0);
   useEffect(() => {
-    o.set(withTiming(1, timing(motion.stateMs)));
+    // On the next frame, like the garments (see Piece): the two fades start together.
+    const frame = requestAnimationFrame(() => o.set(withTiming(1, timing(motion.stateMs))));
+    return () => cancelAnimationFrame(frame);
   }, [o]);
   const style = useAnimatedStyle(() => ({ opacity: o.get() }));
   return (
@@ -492,7 +522,17 @@ function GarmentImage({
 }
 
 const NONE_SETTLED: ReadonlySet<string> = new Set();
-const NOTHING_ARRIVED = { key: null, ids: NONE_SETTLED, wave: 0 } as const;
+/** See `standing` in FlatLay. `key` and `ids` name the last set that arrived, for `wave`. */
+type Standing = {
+  four: boolean;
+  instantKey: Key;
+  fadeKey: Key;
+  bySlot: Partial<Record<Slot, TileItem>>;
+  key: string | null;
+  ids: ReadonlySet<string>;
+  wave: number;
+};
+const NOTHING_STANDING: Standing = { four: false, instantKey: undefined, fadeKey: undefined, bySlot: {}, key: null, ids: NONE_SETTLED, wave: 0 };
 
 type Key = string | number | undefined;
 /** `still`: the last change came with a new fadeKey, so it cross-fades without the rise. */
@@ -553,6 +593,12 @@ function Piece({
   // The garment whose entrance has started. `ready` drops again whenever another garment of the outfit is replaced,
   // and that must not replay this one's entrance.
   const entered = useRef<string | null>(null);
+  // don't touch / before the paint, not in the effect below: a garment that arrives while the last one stands at
+  // p = 1 would otherwise be painted once at full opacity (a cached photo: one frame of the new garment, then gone,
+  // then its fade).
+  useLayoutEffect(() => {
+    if (entered.current !== curId) p.set(0);
+  }, [p, curId]);
   useEffect(() => {
     if (entered.current === curId) return;
     // Held at 0: the incoming garment is invisible and the outgoing one (opacity 1 - p) stays whole until the set is in.
@@ -560,22 +606,31 @@ function Piece({
       p.set(0);
       return;
     }
-    entered.current = curId;
     const clear = () => setLayers((l) => (l.prev ? { ...l, prev: null } : l));
     // Reduced motion: a tab change replaces the outfit at once (DESIGN.md "שלב 4.1" item 3).
     if (reduce && still) {
+      entered.current = curId;
       p.set(1);
       clear();
       return;
     }
     rise.set(reduce || still ? 0 : RISE);
     p.set(0);
-    p.set(
-      withTiming(1, timing(motion.stateMs), (finished) => {
-        "worklet";
-        if (finished) scheduleOnRN(clear);
-      })
-    );
+    // don't touch / the fade starts on the next frame, not inside this commit. A swap or a skip arrives in a heavy
+    // commit (the sheet closes, Today re-renders); the animation's clock started there, and by the first frame the
+    // browser painted most of the 180 ms had passed: measured 0 → 0.95 in 17 ms, a pop instead of a cross-fade.
+    // `entered` is set only when the frame fires, so a wait that is cancelled (another garment replaced meanwhile)
+    // starts again.
+    const frame = requestAnimationFrame(() => {
+      entered.current = curId;
+      p.set(
+        withTiming(1, timing(motion.stateMs), (finished) => {
+          "worklet";
+          if (finished) scheduleOnRN(clear);
+        })
+      );
+    });
+    return () => cancelAnimationFrame(frame);
     // don't touch / runs once per arriving garment (curId, guarded by `entered`), never again when the outgoing layer
     // is cleared (prevId) or `still` flips: re-running then restarted the fade from 0, so a tab change read as a fade
     // out and a second fade in (about 440 ms, independent verification 19.11) instead of one 180 ms cross-fade.
@@ -603,12 +658,15 @@ function Piece({
     // that moved on an <img> started the browser's native image drag, which cancels the pointer stream, so a swipe
     // that began on a garment never reached the pan gesture.
     <Animated.View style={[{ flex: 1 }, pressStyle, originStyle]} pointerEvents="none">
+      {/* don't touch / keyed by the garment: when a swap turns the current garment into the outgoing one, React keeps
+          its node and its loaded <img>. Unkeyed, the old garment was mounted afresh in the outgoing layer and its
+          photo took a frame to come back from the cache: a one-frame hole in the slot at the start of every swap. */}
       {layers.prev ? (
-        <Animated.View style={[fill, leave]}>
+        <Animated.View key={layers.prev.id} style={[fill, leave]}>
           <GarmentImage item={layers.prev} place={place} />
         </Animated.View>
       ) : null}
-      <Animated.View style={[fill, enter]}>
+      <Animated.View key={layers.cur.id} style={[fill, enter]}>
         <GarmentImage item={layers.cur} place={place} onAspect={onAspect} onSettled={onSettled} />
       </Animated.View>
       {onNode && drawn ? (
