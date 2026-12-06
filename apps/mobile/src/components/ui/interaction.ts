@@ -21,9 +21,10 @@ export const focusRingProps: object = Platform.OS === "web" ? { dataSet: { focus
 /**
  * What a control does under a resting mouse pointer (DESIGN.md section 4): `wash` = an `ivory-deep` background
  * (outlined and bare controls, rows), `dim` = opacity 0.88 (filled and text buttons), `ink` = its text turns `ink`
- * (navigation words, tabs, segments, links).
+ * (navigation words, tabs, segments, links). `host` is for a pressable larger than the box that shows the answer (a
+ * chip: 44 to press, 36 to see): a pointer anywhere on it washes the `wash` box inside it.
  */
-export type HoverKind = "wash" | "dim" | "ink";
+export type HoverKind = "wash" | "dim" | "ink" | "host";
 
 const NO_HOVER: object = {};
 // Built once per kind, so a control's props keep their identity between renders.
@@ -31,6 +32,7 @@ const hoverSet = (extra: object): Record<HoverKind, object> => ({
   wash: { dataSet: { ...extra, hover: "wash" } },
   dim: { dataSet: { ...extra, hover: "dim" } },
   ink: { dataSet: { ...extra, hover: "ink" } },
+  host: { dataSet: { ...extra, hover: "host" } },
 });
 const HOVER = hoverSet({});
 const HOVER_WITH_RING = hoverSet({ focusring: "" });
@@ -51,6 +53,24 @@ export function hoverProps(kind: HoverKind | null, withFocusRing = false): objec
   if (Platform.OS !== "web") return NO_HOVER;
   if (kind === null) return withFocusRing ? focusRingProps : NO_HOVER;
   return (withFocusRing ? HOVER_WITH_RING : HOVER)[kind];
+}
+
+/**
+ * Mouse hover for an area that holds more than one pressable (an outfit tile and the heart on its corner): spread
+ * onto the wrapping View. A Pressable's own hover ends when the pointer moves onto a second pressable above it, so
+ * the tile's lift dropped exactly when the pointer reached the heart (independent check, 2026-12-06).
+ * Web only, and only for a device whose main pointer hovers: a touch screen fires an emulated mouseenter after a tap
+ * and would leave the tile raised.
+ * @returns props for a View; an empty object on native.
+ */
+export function hoverAreaProps(onIn: () => void, onOut: () => void): object {
+  if (Platform.OS !== "web") return NO_HOVER;
+  return {
+    onMouseEnter: () => {
+      if (typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches) onIn();
+    },
+    onMouseLeave: onOut,
+  };
 }
 
 /** The state of a pressable that screen readers must hear: one of the pairs the helper below knows how to say. */

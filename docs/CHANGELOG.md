@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-06 (design pass, third round: what the checker left open in `FlatLay`, three small ones)
+
+- A swap no longer shows a one-frame hole: the outgoing garment keeps its node and its loaded photo (layers keyed by garment).
+- A number stays with the garment that stands in its slot. During a swap or a day-tab change the old garment kept standing while its number had already left; on a skip the old garments leave at once and so do the numbers.
+- The 800 ms cap counts from the outfit's first photo, not from the mount: on the web a photo outside the viewport is not requested, so tiles far down a grid had used the cap up and assembled garment by garment once scrolled to. Fast fling on a slow connection: 10 of 16 tiles partial → 2.
+- The fade starts on the frame after the commit. A swap to a cached garment popped (0 → 0.95 in 17 ms, the commit ate the animation); it now plays the full 180 ms.
+- Item screen: a brand that wraps keeps 13 px under the name, pencil on its first line. Outfit tile: the lift stays while the pointer is on the heart. Chip: the whole 44 box answers the pointer.
+- Look at: Today → swap a garment twice (the second is cached); `/outfits` with many saved looks, flung fast. Cost: a first load with one very late photo waits about 240 ms longer for the others.
+
 ## 2026-12-06 (design pass, second round: profile order, insight rows, hover on every control, the checker's fixes)
 
 - Profile: the settings come first and this month's usage follows them (Roy approved). The screen used to open on three meters.

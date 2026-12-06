@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { layout } from "../../theme/tokens";
 import { Icon } from "./Icon";
-import { focusRingProps, hoverProps, selectionHaptic, usePressFeedback, webStateProps } from "./interaction";
+import { hoverProps, selectionHaptic, usePressFeedback, webStateProps } from "./interaction";
 import { Swatch } from "./Swatch";
 
 type Props = {
@@ -69,7 +69,8 @@ export function Chip({
   const text = selected ? "text-ivory" : dashed ? "text-ink-soft" : "text-ink";
   return (
     <Pressable
-      {...focusRingProps}
+      // The whole 44 box answers the pointer, by washing the 36 box inside it (`host`).
+      {...hoverProps(selected ? null : "host", true)}
       onPress={() => {
         selectionHaptic();
         onPress();
@@ -108,7 +109,7 @@ export function Chip({
       }}
     >
       <Animated.View style={pressStyle}>
-        {/* Hover lives on the visible 36 box, not on the 44 pressable: the wash must stop at the rounded frame.
+        {/* The wash is drawn on the visible 36 box, not on the 44 pressable: it must stop at the rounded frame.
             None while selected: ivory-deep under the ivory label of an ink chip would erase it. */}
         <View
           {...hoverProps(selected ? null : "wash")}

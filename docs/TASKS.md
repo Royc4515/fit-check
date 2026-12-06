@@ -189,15 +189,16 @@ A review of every screen on the built web app with Roy's real wardrobe behind a 
 | D5 | Profile: settings first, this month's usage after them (Roy approved 2026-12-06) | lead | review | `ProfileView` |
 | D6 | Insights: recent outfits led by the picture, with one line of garment types | lead | review | `WearsSection` |
 | D7 | Desktop: every control answers a resting mouse pointer (wash, dim or ink, 120 ms) | subagent | review | `hoverProps`, `global.css`, 8 components; 172 of 172 hover hosts pass in he and en, nothing changes on touch |
+| D9 | `FlatLay`, third round: the swap's one-frame hole, a number that left during the wait, tiles far down a grid, a cached swap that popped | lead | review | Layers keyed by garment; numbers follow what stands in the slot; the cap counts from the set's first photo; the fade starts on the next frame. Checker's scripts: fast fling on a slow connection 10 of 16 tiles partial → 2; cached swap 0 → 0.95 in 17 ms → a full 180 ms cross-fade; 2 more tests |
+| D10 | Small ones: a two-line brand, the heart keeps the tile's lift, a chip answers on its whole 44 box | lead | review | `InlineText`, `hoverAreaProps`, hover kind `host` |
 | D8 | Web chrome in the palette: text selection, thin hairline scrollbar | lead | review | `global.css`. Headless Chromium draws overlay scrollbars, so the scrollbar is checked by computed style only, not seen |
 
 Independent check (a separate agent, the built web app, 2026-12-06): D1, D3 and D4 passed as claimed; D2 passed for the garments and failed for the numbers, since fixed. D5-D8 were checked by the lead and the hover subagent, not by the independent checker.
 
 Open, not built:
 - 39 of 112 items have no `thumb_path`, so the grid loads their full cutouts. The backfill writes `<stem>-thumb.png` (400 px) to R2, which needs R2 write credentials this session did not have: either a one-off Edge Function that walks items with a null `thumb_path` and reuses `intake-cutout`'s thumbnail step, or a script run by Roy with the R2 keys. No AI call, no cost.
-- `FlatLay`: the outgoing garment blinks for one frame when a swap commits (older than this pass); in a long outfits grid, tiles mounted off screen use up their 800 ms cap before they are scrolled to.
-- Item screen: a two-line brand sits 3 px under the name; a tile's lift drops while the pointer is on its heart.
-- Hover: a chip answers on its visible 36 px box, not the 44 px hit box; `Stepper`, `Swatch` and the one-off pressables in `features/` have no hover yet.
+- `FlatLay`, by design: a photo slower than 800 ms after the outfit's first one still enters alone, later (in the fast-fling test below, 2 of 16 tiles). On a first load where one photo is very late the others now wait up to 800 ms from the first photo rather than from the mount (measured: about 240 ms longer).
+- Hover: `Stepper`, `Swatch` and the one-off pressables in `features/` have no hover yet.
 - Decided to leave: pale garments on the `tile` tone (the other two tones are darker, not better); the intake screen's empty lower half (nothing belongs there).
 - Not verified: native Android and iOS, Safari and Firefox, a real touch device, an empty account (the fake backend could not be emptied).
 

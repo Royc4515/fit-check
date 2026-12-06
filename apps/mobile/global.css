@@ -42,6 +42,10 @@
   [data-hover="wash"]:hover:not([aria-disabled="true"], [disabled], [aria-disabled="true"] *, [disabled] *) {
     background-color: theme("colors.ivory-deep");
   }
+  /* A pointer anywhere on a `host` washes the box inside it (a chip's 44 hit box around its 36 frame). */
+  [data-hover="host"]:hover:not([aria-disabled="true"], [disabled], [aria-disabled="true"] *, [disabled] *) [data-hover="wash"] {
+    background-color: theme("colors.ivory-deep");
+  }
   /* ink-faint on ivory-deep is 4.4:1, under AA (DESIGN.md section 2): faint words inside a washed row step up to
      ink-soft for as long as the wash is under them. */
   [data-hover="wash"]:hover:not([aria-disabled="true"], [disabled], [aria-disabled="true"] *, [disabled] *) .text-ink-faint {

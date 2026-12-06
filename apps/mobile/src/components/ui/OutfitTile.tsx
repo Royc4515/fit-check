@@ -3,7 +3,7 @@ import Animated from "react-native-reanimated";
 import { Button } from "./Button";
 import { colors, shadow } from "../../theme/tokens";
 import { FlatLay, flatLayTone, type FlatLayPiece } from "./FlatLay";
-import { focusRingProps, usePressFeedback } from "./interaction";
+import { focusRingProps, hoverAreaProps, usePressFeedback } from "./interaction";
 import { Skeleton } from "./Skeleton";
 import { Meta } from "./Type";
 
@@ -41,14 +41,13 @@ type Props = {
 export function OutfitTile({ pieces, title, meta, favorite, onPress, onToggleFavorite, accessibilityLabel, favoriteLabel }: Props) {
   const { onPressIn, onPressOut, onHoverIn, onHoverOut, pressStyle, liftStyle } = usePressFeedback();
   return (
-    <View>
+    // Hover is the whole tile's, heart included: see hoverAreaProps.
+    <View {...hoverAreaProps(onHoverIn, onHoverOut)}>
       <Pressable
         {...focusRingProps}
         onPress={onPress}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
-        onHoverIn={onHoverIn}
-        onHoverOut={onHoverOut}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
       >
