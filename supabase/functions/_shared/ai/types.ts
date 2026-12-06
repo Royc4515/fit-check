@@ -27,7 +27,7 @@ export interface AiLogEntry {
   provider: "anthropic" | "google" | "modal" | "cloudflare";
   model: string;
   // ai_calls.task is plain text (no check constraint), so a new task needs no migration.
-  task: "separate" | "cutout" | "embed" | "tag" | "style" | "receipt" | "tryon";
+  task: "separate" | "cutout" | "embed" | "tag" | "style" | "receipt" | "tryon" | "thumb";
   input_tokens?: number;
   output_tokens?: number;
   images?: number;

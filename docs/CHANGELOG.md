@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-06 (Thumbnails for the items that had none; mcp redeployed)
+
+- What: a one-off Edge Function, `thumb-backfill`, gave a 400 px thumbnail to 36 of the 39 items with a cutout and none (all redraws). The wardrobe grid now loads a small image for each instead of the full 0.4-1.8 MB cutout.
+- The other 3 (two belts and the navy striped knit) have no image in either store since 2026-11-22, the day of the move to R2; the app draws them. A new photo is the fix.
+- Money: free. 39 Cloudflare Images transformations, logged under the cutout model so the cap in code counts them. The AI cost table names the new task "Thumbnails".
+- Deployed from this branch with Roy's go; it answers 410 from 2026-12-13. The `mcp` function was redeployed from `main` at 7303352 (version 21): the faster engine, same results; a signed-in `outfit_today` answered 8 candidates.
+- Not fixed here: a redraw still saves no thumbnail (`mcp/photos.ts`, the app's redraw).
+
 ## 2026-12-06 (Browse today's looks without rejecting them)
 
 - Why: Roy swiped past a look he liked because he only wanted to see more; the swipe was a skip, and a skipped look does not come back that day. He asked for an undo, then for seeing several looks and choosing.
