@@ -77,7 +77,30 @@ function outfitId(items: Item[]): string {
     .join("+");
 }
 
-type Scored = { combo: Item[]; candidate: CandidateOutfit };
+/**
+ * A scored combination. The candidate the caller gets is built only for the ones picked (`candidateOf`): a plan scores
+ * up to 20,160 combinations and returns 8, and building each one's garment list was a measurable part of a skip.
+ */
+type Scored = { combo: Item[]; id: string; score: number; breakdown: CandidateOutfit["breakdown"] };
+
+/** A garment's slot as a candidate states it: its category (what `CandidateOutfit.items[].slot` has always carried). */
+const tagSlot = (i: Item) => i.tags.category as Slot;
+
+function candidateOf(s: Scored): CandidateOutfit {
+  return {
+    outfit_id: s.id,
+    items: s.combo.map((i) => ({
+      id: i.id,
+      slot: tagSlot(i),
+      name: i.name,
+      subcategory: i.tags.subcategory,
+      color_name: i.tags.color_name,
+      formality: i.tags.formality,
+    })),
+    score: s.score,
+    breakdown: s.breakdown,
+  };
+}
 
 /**
  * Picks the final candidates: best score first, each next pick paying for the garments it reuses from the ones
@@ -93,38 +116,50 @@ type Scored = { combo: Item[]; candidate: CandidateOutfit };
  * eight candidates, each time with a new bottom: against any single earlier pick it looked new.
  */
 function selectDiverse(scored: Scored[], count: number): CandidateOutfit[] {
-  const topBottom = (s: Scored) =>
-    s.candidate.items
-      .filter((i) => i.slot === "top" || i.slot === "bottom")
-      .map((i) => i.id)
-      .sort()
-      .join("+");
-  const best = scored[0]?.candidate.score ?? 0;
+  // Built on first use and remembered: `pick` reads it on every pass, and only for the few candidates it reaches.
+  const keys = new Map<Scored, string>();
+  const topBottom = (s: Scored) => {
+    let key = keys.get(s);
+    if (key === undefined) {
+      key = s.combo
+        .filter((i) => tagSlot(i) === "top" || tagSlot(i) === "bottom")
+        .map((i) => i.id)
+        .sort()
+        .join("+");
+      keys.set(s, key);
+    }
+    return key;
+  };
+  const best = scored[0]?.score ?? 0;
 
   const pick = (windowed: boolean, capped: boolean, chosen: Scored[]): Scored[] => {
     const uses = new Map<string, number>();
     const pairKeys = new Set<string>();
     for (const c of chosen) {
       pairKeys.add(topBottom(c));
-      for (const i of c.candidate.items) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
+      for (const i of c.combo) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
     }
     const out = [...chosen];
-    const pool = scored.filter((s) => !chosen.includes(s) && (!windowed || s.candidate.score >= best - DIVERSITY.score_window));
+    const pool = scored.filter((s) => !chosen.includes(s) && (!windowed || s.score >= best - DIVERSITY.score_window));
     while (out.length < count) {
       let bestIdx = -1;
       let bestValue = -Infinity;
       for (let i = 0; i < pool.length; i++) {
         const s = pool[i]!;
+        // don't touch / the pool is sorted by score, best first, and a reuse cost is never negative (DIVERSITY), so
+        // nothing after this one can beat the best value found. The full scan, eight times over thousands of
+        // candidates, was a quarter of a skip's time once the recency term was fast (2026-12-06).
+        if (s.score <= bestValue) break;
         if (pairKeys.has(topBottom(s))) continue;
         let cost = 0;
         let over = false;
-        for (const item of s.candidate.items) {
+        for (const item of s.combo) {
           const n = uses.get(item.id) ?? 0;
-          if (capped && n >= DIVERSITY.max_uses[item.slot]) over = true;
-          cost += n * DIVERSITY.reuse_penalty * DIVERSITY.slot_weight[item.slot];
+          if (capped && n >= DIVERSITY.max_uses[tagSlot(item)]) over = true;
+          cost += n * DIVERSITY.reuse_penalty * DIVERSITY.slot_weight[tagSlot(item)];
         }
         if (over) continue;
-        const value = s.candidate.score - cost;
+        const value = s.score - cost;
         // `pool` is sorted by score then outfit_id, so a strict > keeps ties deterministic.
         if (value > bestValue) {
           bestValue = value;
@@ -135,7 +170,7 @@ function selectDiverse(scored: Scored[], count: number): CandidateOutfit[] {
       const [p] = pool.splice(bestIdx, 1);
       out.push(p!);
       pairKeys.add(topBottom(p!));
-      for (const i of p!.candidate.items) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
+      for (const i of p!.combo) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
     }
     return out;
   };
@@ -143,7 +178,7 @@ function selectDiverse(scored: Scored[], count: number): CandidateOutfit[] {
   let chosen = pick(true, true, []);
   if (chosen.length < count) chosen = pick(false, true, chosen);
   if (chosen.length < count) chosen = pick(false, false, chosen);
-  return chosen.map((c) => c.candidate);
+  return chosen.map(candidateOf);
 }
 
 /**
@@ -237,7 +272,8 @@ export function generateCandidates(items: Item[], req: StylingRequest, weights: 
       for (const s of shoes) {
         for (const l of layers) {
           const combo = [t, b, s, l].filter((i): i is Item => i !== null);
-          if (blocked.has(outfitId(combo))) continue;
+          const id = outfitId(combo);
+          if (blocked.has(id)) continue;
           // The band is enforced on the whole outfit: a casual shoe is fine under a formal shirt and trousers.
           const f = outfitFormality(combo);
           if (f < lo - OUTFIT_FORMALITY_TOLERANCE || f > hi + OUTFIT_FORMALITY_TOLERANCE) continue;
@@ -246,27 +282,12 @@ export function generateCandidates(items: Item[], req: StylingRequest, weights: 
             if (avoid.some((ids) => isSameLook(look, ids, slotById))) continue;
           }
           const { score, ...breakdown } = scoreOutfit(combo, req, weights, model);
-          scored.push({
-            combo,
-            candidate: {
-              outfit_id: outfitId(combo),
-              items: combo.map((i) => ({
-                id: i.id,
-                slot: i.tags.category as Slot,
-                name: i.name,
-                subcategory: i.tags.subcategory,
-                color_name: i.tags.color_name,
-                formality: i.tags.formality,
-              })),
-              score,
-              breakdown,
-            },
-          });
+          scored.push({ combo, id, score, breakdown });
         }
       }
     }
   }
 
-  scored.sort((a, b) => b.candidate.score - a.candidate.score || a.candidate.outfit_id.localeCompare(b.candidate.outfit_id));
+  scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   return selectDiverse(scored, req.max_candidates);
 }
