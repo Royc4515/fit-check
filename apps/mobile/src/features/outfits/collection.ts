@@ -60,8 +60,8 @@ export function wornMeta(tally: WornTally | null): WornMeta {
   return { kind: "worn", count: tally.wornCount, last: tally.lastWornOn };
 }
 
-/** Reading order of the slots; the 01-04 numbers follow it. */
-const SLOT_ORDER: readonly Slot[] = ["top", "bottom", "shoes", "layer"];
+/** Reading order of the slots; the 01-05 numbers follow it. */
+const SLOT_ORDER: readonly Slot[] = ["top", "bottom", "shoes", "layer", "outerwear"];
 
 /** One legend row of the outfit screen: its number, its slot, and the garment, or null when it was deleted. */
 export type LegendEntry = { index: string; slot: Slot; item: Item | null };

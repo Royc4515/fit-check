@@ -224,9 +224,11 @@ export function weatherFit(items: readonly Item[], req: StylingRequest, model: S
     if (!slot) continue;
     const v = model.vector(item);
     wet = Math.min(wet, v.wet);
-    // A layer comes off and a top under a layer is not what keeps you warm (filters.ts passesWeather): no cold side.
-    const coldSide = slot === "layer" || (slot === "top" && layered) ? 0 : clamp01((item.tags.temp_min_c - dayMin) / WEATHER_SLACK.cold_c);
-    const warmSide = slot === "layer" ? 0 : clamp01((dayMax - item.tags.temp_max_c) / WEATHER_SLACK.warm_c);
+    // A layer or a coat comes off, and a top under a layer is not what keeps you warm (filters.ts passesWeather): no
+    // cold side.
+    const comesOff = slot === "layer" || slot === "outerwear";
+    const coldSide = comesOff || (slot === "top" && layered) ? 0 : clamp01((item.tags.temp_min_c - dayMin) / WEATHER_SLACK.cold_c);
+    const warmSide = comesOff ? 0 : clamp01((dayMax - item.tags.temp_max_c) / WEATHER_SLACK.warm_c);
     comfort = Math.min(comfort, 1 - COMFORT.cold_edge_loss * coldSide - COMFORT.warm_edge_loss * warmSide);
   }
   const exposure = clamp01((rain - RAIN.from) / (RAIN.full - RAIN.from));

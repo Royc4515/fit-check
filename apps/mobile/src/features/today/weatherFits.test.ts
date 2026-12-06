@@ -9,6 +9,8 @@ import { planToday, weatherStillFits, type DayInput } from "./outfit";
 // Not imported from data/feedback: that module talks to Supabase, and this runner never loads React Native.
 const EMPTY_HISTORY: FeedbackHistory = { recent: [], today: [], ahead: [], samples: [] };
 const wardrobe: Item[] = (wardrobeJson as unknown[]).map((row) => ItemSchema.parse(row));
+// A cold rainy day asks for a coat (2026-12-06); the tests about layers and pieces run on a pool without one.
+const noCoats = wardrobe.filter((i) => slotOf(i) !== "outerwear");
 
 const WARM = { temp_min_c: 22, temp_max_c: 30, rain_probability: 0 };
 const COLD_RAIN = { temp_min_c: 7, temp_max_c: 12, rain_probability: 0.9 };
@@ -76,7 +78,9 @@ describe("weatherStillFits: does a late forecast make the outfit on screen wrong
       .map((c) => c.items.flatMap((i) => byId.get(i.id) ?? []))
       .find((items) => items.some((i) => slotOf(i) === "layer") && items.every((i) => i.tags.temp_min_c <= COLD_RAIN.temp_max_c));
     expect(reachesCold).toBeDefined();
-    expect(weatherStillFits({ outfit: reachesCold!, pool: wardrobe, day: day(COLD_RAIN), adjustment: NO_ADJUSTMENT })).toBe(true);
+    expect(weatherStillFits({ outfit: reachesCold!, pool: noCoats, day: day(COLD_RAIN), adjustment: NO_ADJUSTMENT })).toBe(true);
+    // With a coat in the wardrobe, the cold rainy day wants one over it.
+    expect(weatherStillFits({ outfit: reachesCold!, pool: wardrobe, day: day(COLD_RAIN), adjustment: NO_ADJUSTMENT })).toBe(false);
   });
 
   it("flags the fallback's looks on a colder day: one without a layer always, a layered one when a piece is not rated for it", () => {
@@ -91,8 +95,8 @@ describe("weatherStillFits: does a late forecast make the outfit on screen wrong
     expect(layered).toBeDefined();
     expect(bare).toBeDefined();
     const tooWarm = layered!.some((i) => i.tags.temp_min_c > COLD_RAIN.temp_max_c);
-    expect(weatherStillFits({ outfit: layered!, pool: wardrobe, day: day(COLD_RAIN), adjustment: NO_ADJUSTMENT })).toBe(!tooWarm);
-    expect(weatherStillFits({ outfit: bare!, pool: wardrobe, day: day(COLD_RAIN), adjustment: NO_ADJUSTMENT })).toBe(false);
+    expect(weatherStillFits({ outfit: layered!, pool: noCoats, day: day(COLD_RAIN), adjustment: NO_ADJUSTMENT })).toBe(!tooWarm);
+    expect(weatherStillFits({ outfit: bare!, pool: noCoats, day: day(COLD_RAIN), adjustment: NO_ADJUSTMENT })).toBe(false);
   });
 
   it("a cold day's layered outfit does not fit a day that turned warm", () => {

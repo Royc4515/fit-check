@@ -25,6 +25,8 @@ const MILD = { temp_min_c: 16, temp_max_c: 24, rain_probability: 0.1 };
 const WARM = { temp_min_c: 22, temp_max_c: 30, rain_probability: 0 };
 const COLD_RAIN = { temp_min_c: 7, temp_max_c: 12, rain_probability: 0.9 };
 
+// The shoe-rain tests below are about shoes: a rainy mild day also asks for a coat, so they run on a pool without one.
+const noCoats = wardrobe.filter((i) => slotOf(i) !== "outerwear");
 const itemsOf = (req: StylingRequest, k = 0) => generateCandidates(wardrobe, req, NONE)[k]!.items.map((p) => byId.get(p.id)!);
 
 describe("fitsWeather", () => {
@@ -55,7 +57,18 @@ describe("fitsWeather", () => {
       .map((c) => c.items.map((p) => byId.get(p.id)!))
       .find((o) => o.some((i) => slotOf(i) === "layer") && base(o).every((i) => i.tags.temp_min_c <= COLD_RAIN.temp_min_c + 4))!;
     expect(outfit).toBeDefined();
-    expect(fitsWeather(outfit, wardrobe, request(COLD_RAIN))).toBe(true);
+    // Without a coat in the pool; with one, the cold rainy day asks for it (next test).
+    expect(fitsWeather(outfit, noCoats, request(COLD_RAIN))).toBe(true);
+  });
+
+  it("a coat day demands a coat when the pool has one, and a coat on a day that needs none is wrong", () => {
+    const outfit = itemsOf(request(COLD_RAIN));
+    const coat = outfit.find((i) => slotOf(i) === "outerwear");
+    expect(coat).toBeDefined();
+    const without = outfit.filter((i) => i !== coat);
+    expect(fitsWeather(without, wardrobe, request(COLD_RAIN))).toBe(false);
+    expect(fitsWeather(without, noCoats, request(COLD_RAIN))).toBe(true);
+    expect(fitsWeather(outfit, wardrobe, request({ temp_min_c: 13, temp_max_c: 20, rain_probability: 0 }))).toBe(false);
   });
 
   it("rain rules out shoes that cannot take it, only when the pool has one that can", () => {
@@ -63,7 +76,7 @@ describe("fitsWeather", () => {
     const shoe = outfit.find((i) => slotOf(i) === "shoes")!;
     const canvas = ItemSchema.parse({ ...shoe, id: "canvas", tags: { ...shoe.tags, material: "cotton" } });
     const withCanvas = outfit.map((i) => (i === shoe ? canvas : i));
-    const pool = [...wardrobe, canvas];
+    const pool = [...noCoats, canvas];
     expect(fitsWeather(withCanvas, pool, request({ ...MILD, rain_probability: 0.3 }))).toBe(true);
     expect(fitsWeather(withCanvas, pool, request({ ...MILD, rain_probability: 0.9 }))).toBe(false);
     // With no other shoe in the pool, the rule is waived (hardFilter never empties the slot for it).
@@ -73,7 +86,7 @@ describe("fitsWeather", () => {
 
   it("rain does not touch shoes that take it: the same temperatures with rain keep the outfit valid", () => {
     const outfit = itemsOf(request(MILD));
-    expect(fitsWeather(outfit, wardrobe, request({ ...MILD, rain_probability: 1 }))).toBe(true);
+    expect(fitsWeather(outfit, noCoats, request({ ...MILD, rain_probability: 1 }))).toBe(true);
   });
 
   it("a small temperature change inside the slack keeps the outfit valid", () => {

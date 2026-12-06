@@ -178,10 +178,11 @@ export type OutfitPiece = { id: string; slot: Slot };
 /**
  * The garments to send, or null when the outfit cannot be drawn (no entry shown): the server needs exactly one top,
  * one bottom and one pair of shoes, at most one layer, 3 to 4 garments (Yom Kippur planned without shoes has none).
- * Validated with the shared request schema so the app and the function cannot disagree.
+ * A coat is left out: the figure shows the outfit under it (TryonRequestSchema). Validated with the shared request
+ * schema so the app and the function cannot disagree.
  */
 export function tryonItemsOf(pieces: readonly OutfitPiece[]): TryonItem[] | null {
-  const items = pieces.map((p) => ({ item_id: p.id, slot: p.slot }));
+  const items = pieces.filter((p) => p.slot !== "outerwear").map((p) => ({ item_id: p.id, slot: p.slot }));
   const parsed = TryonRequestSchema.safeParse({ mode: "quote", items });
   return parsed.success ? parsed.data.items : null;
 }

@@ -1,5 +1,5 @@
 import type { CandidateOutfit, Item, Slot, StylingRequest } from "@fit-check/schema";
-import { DIVERSITY, NO_REPEAT_LAST_WEARS, OUTFIT_FORMALITY_TOLERANCE, PER_SLOT_LIMIT } from "./config";
+import { DIVERSITY, NO_REPEAT_LAST_WEARS, OUTERWEAR_RESCORE, OUTFIT_FORMALITY_TOLERANCE, PER_SLOT_LIMIT } from "./config";
 import { hardFilter, layerBand, slotOf, topWarmAlone } from "./filters";
 import { buildStyleModel, outfitFormality, scoreOutfit, type PairWeights } from "./scoring";
 
@@ -241,8 +241,8 @@ export function generateCandidates(items: Item[], req: StylingRequest, weights: 
   let tops = preRank(bySlot.top, req, PER_SLOT_LIMIT.top);
   if (req.anchor_item_id) {
     const anchor = items.find((i) => i.id === req.anchor_item_id);
-    // slotOf returns null for outerwear/accessories; an anchor there is ignored rather than
-    // silently dropped from every candidate.
+    // slotOf returns null for accessories; an anchor there is ignored rather than silently dropped from every
+    // candidate.
     const slot = anchor ? slotOf(anchor) : null;
     if (anchor && slot) {
       // The anchor replaces its whole slot so every candidate includes it, even if the hard
@@ -251,6 +251,7 @@ export function generateCandidates(items: Item[], req: StylingRequest, weights: 
       else if (slot === "bottom") bySlot.bottom = [anchor];
       else if (slot === "shoes") bySlot.shoes = [anchor];
       else if (slot === "layer" && bySlot.layer.length > 0) bySlot.layer = [anchor];
+      else if (slot === "outerwear" && bySlot.outerwear.length > 0) bySlot.outerwear = [anchor];
     }
   }
   const bottoms = bySlot.bottom.length === 1 ? bySlot.bottom : preRank(bySlot.bottom, req, PER_SLOT_LIMIT.bottom);
@@ -295,5 +296,30 @@ export function generateCandidates(items: Item[], req: StylingRequest, weights: 
   }
 
   scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-  return selectDiverse(scored, req.max_candidates);
+  if (bySlot.outerwear.length === 0) return selectDiverse(scored, req.max_candidates);
+
+  // A coat day: each of the best four-piece outfits gets the coat that suits it best, and only outfits with a coat
+  // are offered. Choosing it per outfit after scoring keeps the work at OUTERWEAR_RESCORE times the coats, where
+  // a fifth loop would multiply every combination by them.
+  const coats = bySlot.outerwear.length <= 1 ? bySlot.outerwear : preRank(bySlot.outerwear, req, PER_SLOT_LIMIT.outerwear);
+  const coated: Scored[] = [];
+  for (const base of scored.slice(0, OUTERWEAR_RESCORE)) {
+    let best: Scored | null = null;
+    for (const c of coats) {
+      const combo = [...base.combo, c];
+      const id = outfitId(combo);
+      if (blocked.has(id)) continue;
+      const f = outfitFormality(combo);
+      if (f < lo - OUTFIT_FORMALITY_TOLERANCE || f > hi + OUTFIT_FORMALITY_TOLERANCE) continue;
+      if (avoid.length > 0) {
+        const look = combo.map((i) => i.id);
+        if (avoid.some((ids) => isSameLook(look, ids, slotById))) continue;
+      }
+      const { score, ...breakdown } = scoreOutfit(combo, req, weights, model);
+      if (!best || score > best.score || (score === best.score && id < best.id)) best = { combo, id, score, breakdown };
+    }
+    if (best) coated.push(best);
+  }
+  coated.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  return selectDiverse(coated, req.max_candidates);
 }

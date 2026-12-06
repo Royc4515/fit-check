@@ -1,6 +1,6 @@
 import type { ContextRules, Item, SlotRule, StylingRequest } from "@fit-check/schema";
 import type { Slot } from "@fit-check/schema";
-import { FORMALITY_SLACK, LAYER_BAND_C, RAIN, WARM_DAY_ONLY_MIN_C, WEATHER_SLACK, WET_BY_MATERIAL, WET_OPEN_SHOE } from "./config";
+import { FORMALITY_HEADROOM, FORMALITY_SLACK, LAYER_BAND_C, OUTERWEAR_C, RAIN, WARM_DAY_ONLY_MIN_C, WEATHER_SLACK, WET_BY_MATERIAL, WET_OPEN_SHOE } from "./config";
 
 /**
  * Stage 1: hard filters. Pure, no scoring. Whatever survives here is allowed to be
@@ -17,8 +17,10 @@ export function slotOf(item: Item): Slot | null {
       return "shoes";
     case "layer":
       return "layer";
+    case "outerwear":
+      return "outerwear";
     default:
-      // outerwear and accessories are not part of the MVP outfit composition
+      // accessories are not part of the outfit composition
       return null;
   }
 }
@@ -44,7 +46,8 @@ function passesSlotRule(item: Item, rule: SlotRule): boolean {
 function passesWeather(item: Item, slot: Slot, req: StylingRequest, layered: boolean): boolean {
   const { temp_min_c: dayMin, temp_max_c: dayMax } = req.weather;
   const { temp_min_c: itemMin, temp_max_c: itemMax } = item.tags;
-  if (slot === "layer") return itemMin <= dayMax && itemMax >= dayMin;
+  // A layer or a coat comes off, so it only has to meet the day somewhere.
+  if (slot === "layer" || slot === "outerwear") return itemMin <= dayMax && itemMax >= dayMin;
   const warmOnly = WARM_DAY_ONLY_MIN_C[item.tags.subcategory];
   if (warmOnly !== undefined && dayMin < warmOnly) return false;
   const warmEnoughForMorning = itemMin - WEATHER_SLACK.cold_c <= dayMin;
@@ -70,6 +73,16 @@ function rainGate(shoes: Item[], req: StylingRequest): Item[] {
 }
 
 /**
+ * Rain for a coat: at RAIN.gate and above, one that cannot take rain (suede, cotton) is not offered unless no other is
+ * left. Material is the only signal the tags have; most coats are tagged `unknown` and pass.
+ */
+function rainGateOuterwear(coats: Item[], req: StylingRequest): Item[] {
+  if (req.weather.rain_probability < RAIN.gate) return coats;
+  const dry = coats.filter((c) => WET_BY_MATERIAL[c.tags.material] > RAIN.gate_max_wet);
+  return dry.length > 0 ? dry : coats;
+}
+
+/**
  * Per-item formality is only a coarse gate (band minus the slot's slack); the real check is the outfit's weighted
  * mean in candidates.ts. Judging each item against the full band emptied whole slots (no shoes for a warm date).
  */
@@ -77,8 +90,8 @@ function passesFormality(item: Item, slot: Slot, context: ContextRules): boolean
   const [lo, hi] = context.formality_range;
   // A slot's own floor replaces the coarse one. The contexts that set one (date, interview: shoes 4) set it above the
   // coarse floor, so for them nothing changes; Yom Kippur sets 1 for any non-leather shoe.
-  const floor = (slot === "layer" ? undefined : context[slot].min_formality) ?? lo - FORMALITY_SLACK[slot];
-  return item.tags.formality >= floor && item.tags.formality <= hi + 1;
+  const floor = (slot === "layer" || slot === "outerwear" ? undefined : context[slot].min_formality) ?? lo - FORMALITY_SLACK[slot];
+  return item.tags.formality >= floor && item.tags.formality <= hi + FORMALITY_HEADROOM[slot];
 }
 
 /**
@@ -87,7 +100,7 @@ function passesFormality(item: Item, slot: Slot, context: ContextRules): boolean
  * belong to the day and the item's state, not to the context. hardFilter uses this, so anything else that asks
  * "is this OK for Shabbat" (the wardrobe's filter chip) agrees with what the stylist may suggest.
  *
- * An item with no slot (outerwear, accessories) is not constrained by any context rule and passes; hardFilter
+ * An item with no slot (accessories) is not constrained by any context rule and passes; hardFilter
  * leaves it out of outfits for a different reason (not part of the composition).
  * @param item any item; its status and availability are ignored.
  * @param context e.g. `DEFAULT_CONTEXT_RULES.shabbat`.
@@ -97,9 +110,9 @@ export function passesContextRules(item: Item, context: ContextRules): boolean {
   const slot = slotOf(item);
   if (!slot) return true;
   if (!passesFormality(item, slot, context)) return false;
-  // Layers are judged on formality only, not by subcategory whitelists; otherwise shabbat (button_down only)
-  // would forbid a sweater over the shirt.
-  return slot === "layer" || passesSlotRule(item, context[slot]);
+  // Layers and coats are judged on formality only, not by subcategory whitelists; otherwise shabbat (button_down
+  // only) would forbid a sweater over the shirt.
+  return slot === "layer" || slot === "outerwear" || passesSlotRule(item, context[slot]);
 }
 
 /** Whether the day's outfits have a layer: always, maybe (both kinds offered), or never (LAYER_BAND_C). */
@@ -109,6 +122,14 @@ export type LayerBand = "required" | "optional" | "none";
 export function layerBand(weather: StylingRequest["weather"]): LayerBand {
   if (weather.temp_min_c >= LAYER_BAND_C.none_from) return "none";
   return weather.temp_min_c < LAYER_BAND_C.required_below ? "required" : "optional";
+}
+
+/**
+ * Whether the day's outfits have a coat over them (OUTERWEAR_C): a cold day, or a rainy day that is not warm. Pure.
+ */
+export function outerwearNeeded(weather: StylingRequest["weather"]): boolean {
+  if (weather.temp_min_c < OUTERWEAR_C.required_below) return true;
+  return weather.rain_probability >= RAIN.gate && layerBand(weather) !== "none";
 }
 
 /**
@@ -122,12 +143,14 @@ export function topWarmAlone(top: Item, req: StylingRequest): boolean {
 
 /**
  * Returns the wearable items grouped by slot. The `layer` slot is filled only when the day's layer band allows one
- * (layerBand); on a "none" day it is empty, so no combination includes a layer. Tops are admitted by the layered rule
+ * (layerBand); on a "none" day it is empty, so no combination includes a layer. The `outerwear` slot is filled only
+ * when the day needs a coat (outerwearNeeded). Tops are admitted by the layered rule
  * (the afternoon only) whenever a layer may be worn; an outfit without one must also pass topWarmAlone.
  */
 export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Item[]> {
-  const out: Record<Slot, Item[]> = { top: [], bottom: [], shoes: [], layer: [] };
+  const out: Record<Slot, Item[]> = { top: [], bottom: [], shoes: [], layer: [], outerwear: [] };
   const needsLayer = layerBand(req.weather) !== "none";
+  const needsCoat = outerwearNeeded(req.weather);
 
   for (const item of items) {
     // A `virtual` item (pre-purchase check, PRD 4.5) is only admitted when it is the anchor;
@@ -137,6 +160,7 @@ export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Ite
     const slot = slotOf(item);
     if (!slot) continue;
     if (slot === "layer" && !needsLayer) continue;
+    if (slot === "outerwear" && !needsCoat) continue;
     if (!passesWeather(item, slot, req, needsLayer)) continue;
     if (!passesContextRules(item, req.context)) continue;
     out[slot].push(item);
@@ -144,6 +168,7 @@ export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Ite
   // don't touch / after the loop, not inside it: the rule is waived when it would leave no shoe, which needs the
   // whole slot. Yom Kippur's non-leather shoes are mostly canvas; on a rainy Yom Kippur this keeps them.
   out.shoes = rainGate(out.shoes, req);
+  out.outerwear = rainGateOuterwear(out.outerwear, req);
   return out;
 }
 
@@ -151,7 +176,8 @@ export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Ite
  * Whether an outfit already chosen still passes the engine's own weather rules under a (newer) forecast: every piece
  * passes the weather filter for its slot exactly as hardFilter judges it, a layer is not worn on a "none" day, a
  * "required" day has one whenever the pool offers a layer the hard filter would accept, and on an "optional" day an
- * outfit without one has a top warm enough alone (layerBand, topWarmAlone).
+ * outfit without one has a top warm enough alone (layerBand, topWarmAlone). A coat likewise: none on a day that does
+ * not need one, and one on a day that does whenever the pool has one the hard filter accepts (outerwearNeeded).
  * Pure. Used by Today to decide whether a forecast that arrived after the outfit was drawn makes that outfit wrong
  * (say so) or only differently ranked (keep it quietly): a score change is never a reason to touch an outfit on screen.
  *
@@ -159,8 +185,8 @@ export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Ite
  * wrong when the pool has a shoe that takes rain (the hard filter's own rule). Status, availability and the context's
  * rules are not weather and are not re-checked here.
  *
- * @param outfit the garments on screen (pieces with no slot, outerwear and accessories, are ignored).
- * @param pool the garments the day may offer, used only to know whether a layer exists for a cold day.
+ * @param outfit the garments on screen (pieces with no slot, accessories, are ignored).
+ * @param pool the garments the day may offer, used only to know whether a layer or a coat exists for a cold day.
  * @param req the request with the new forecast, after the day's nudges (adjustRequest).
  * @returns true when the engine could still have suggested this outfit on weather; never throws.
  */
@@ -176,7 +202,14 @@ export function fitsWeather(outfit: readonly Item[], pool: readonly Item[], req:
     // when the pool has no layer at all, and the candidates then offered the best tops there were.
     if (!passesWeather(item, slot, req, hasLayer || band === "required")) return false;
   }
-  if (band === "required" && !hasLayer && hardFilter([...pool], req).layer.length > 0) return false;
+  const coat = outerwearNeeded(req.weather);
+  const hasCoat = outfit.some((i) => slotOf(i) === "outerwear");
+  if (hasCoat && !coat) return false;
+  if ((band === "required" && !hasLayer) || (coat && !hasCoat)) {
+    const admitted = hardFilter([...pool], req);
+    if (band === "required" && !hasLayer && admitted.layer.length > 0) return false;
+    if (coat && !hasCoat && admitted.outerwear.length > 0) return false;
+  }
   const shoe = outfit.find((i) => slotOf(i) === "shoes");
   if (shoe && req.weather.rain_probability >= RAIN.gate && shoeWetness(shoe) <= RAIN.gate_max_wet) {
     const pass = hardFilter([...pool, shoe], req).shoes;

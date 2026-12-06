@@ -21,7 +21,7 @@ export const TryonItemSchema = z.object({
 export type TryonItem = z.infer<typeof TryonItemSchema>;
 
 /**
- * The outfit rule: exactly one top, one bottom and one pair of shoes, at most one layer, no garment twice.
+ * The outfit rule: exactly one top, one bottom and one pair of shoes, at most one layer, no coat, no garment twice.
  * don't touch / the 3..4 bound is also the model's reference budget: figure + 4 garments = 5 images, well inside the
  * documented 10 object references, and the price constant in `_shared/ai/tryon.ts` assumes at most 4 garments.
  */
@@ -36,6 +36,9 @@ export const TryonRequestSchema = z
       if (count(slot) !== 1) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["items"], message: `exactly one ${slot} required` });
     }
     if (count("layer") > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["items"], message: "at most one layer" });
+    // don't touch / the coat (a slot since 2026-12-06) is not drawn: it would hide the outfit the figure is for, and a
+    // fifth garment would break the 3..4 reference budget the price assumes. The app leaves it out (tryonItemsOf).
+    if (count("outerwear") > 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["items"], message: "the coat is not drawn" });
     if (new Set(req.items.map((i) => i.item_id)).size !== req.items.length) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["items"], message: "an item appears twice" });
     }

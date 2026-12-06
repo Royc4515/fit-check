@@ -36,11 +36,27 @@ export type FlatLayPlacement = {
   num: FlatLayNumberSide;
 };
 
-/** Arrangements by piece count. Slots are the schema's; a 3-piece outfit has no layer. */
+/**
+ * Arrangements by what the outfit holds: `three` top, bottom, shoes; `four` adds a layer; `coat` adds a coat and no
+ * layer; `five` both (the coat, 2026-12-06). Slots are the schema's.
+ */
 export type FlatLayConfig = {
-  three: Record<Exclude<Slot, "layer">, FlatLayPlacement>;
-  four: Record<Slot, FlatLayPlacement>;
+  three: Record<"top" | "bottom" | "shoes", FlatLayPlacement>;
+  four: Record<"top" | "bottom" | "shoes" | "layer", FlatLayPlacement>;
+  coat: Record<"top" | "bottom" | "shoes" | "outerwear", FlatLayPlacement>;
+  five: Record<Slot, FlatLayPlacement>;
 };
+
+/** Which arrangement a set of slots takes (FlatLayConfig). */
+export type FlatLayArrangement = keyof FlatLayConfig;
+
+/** The arrangement for the slots on the table, offered empty slots included. */
+export function arrangementOf(slots: Iterable<Slot>): FlatLayArrangement {
+  const set = new Set(slots);
+  const layer = set.has("layer");
+  if (set.has("outerwear")) return layer ? "five" : "coat";
+  return layer ? "four" : "three";
+}
 
 /**
  * The Today composition (DESIGN.md section 3 "היום" item 2), tuned by looking at real outfits at 360-1280px.
@@ -59,10 +75,29 @@ export const FLAT_LAY: FlatLayConfig = {
     bottom: { start: 43, top: 20, width: 44, height: 72, alignX: "center", alignY: "center", num: "end-top" },
     shoes: { start: 12, top: 72, width: 30, height: 22, alignX: "end", alignY: "bottom", num: "above-start" },
   },
+  // The coat lies open behind everything, across the end side's upper half; the trousers drop below it and the top
+  // keeps the start side. Both numbers go under their garments on the end side: the coat leaves table there below
+  // its hem, and the trousers stop short of the bottom edge to leave a line for theirs. Beside the trousers' top the
+  // number would land on the shirt, beside the coat's top it read as the knit's.
+  coat: {
+    outerwear: { start: 40, top: 2, width: 58, height: 50, alignX: "end", alignY: "top", num: "below-end" },
+    top: { start: 3, top: 6, width: 50, height: 40, alignX: "start", alignY: "top", num: "below-start" },
+    bottom: { start: 40, top: 30, width: 44, height: 62, alignX: "center", alignY: "bottom", num: "below-end" },
+    shoes: { start: 8, top: 72, width: 30, height: 22, alignX: "end", alignY: "bottom", num: "above-start" },
+  },
+  // As `coat`, with the knit under the top on the start side. The knit's number goes above it, in the corner the
+  // table leaves free, so it doesn't stack against the top's number under both.
+  five: {
+    outerwear: { start: 40, top: 2, width: 58, height: 50, alignX: "end", alignY: "top", num: "below-end" },
+    layer: { start: 2, top: 7, width: 50, height: 36, alignX: "start", alignY: "top", num: "above-start" },
+    top: { start: 10, top: 14, width: 44, height: 32, alignX: "center", alignY: "top", num: "below-start" },
+    bottom: { start: 40, top: 30, width: 44, height: 62, alignX: "center", alignY: "bottom", num: "below-end" },
+    shoes: { start: 8, top: 72, width: 30, height: 22, alignX: "end", alignY: "bottom", num: "above-start" },
+  },
 };
 
-/** Paint order: what lies underneath first (DESIGN.md: layer, bottom, top, shoes). */
-const Z_ORDER: readonly Slot[] = ["layer", "bottom", "top", "shoes"];
+/** Paint order: what lies underneath first (DESIGN.md: coat, layer, bottom, top, shoes). */
+const Z_ORDER: readonly Slot[] = ["outerwear", "layer", "bottom", "top", "shoes"];
 
 /** Height / width of the surface (4:5). */
 export const FLAT_LAY_ASPECT = 1.25;
@@ -196,7 +231,7 @@ export function FlatLay({
   emptySlots,
   rise = true,
 }: Props) {
-  const four = pieces.some((p) => p.slot === "layer") || (emptySlots ?? []).some((e) => e.slot === "layer");
+  const arrangement = arrangementOf([...pieces.map((p) => p.slot), ...(emptySlots ?? []).map((e) => e.slot)]);
   const filled = new Set(pieces.map((p) => p.slot));
   const ordered = Z_ORDER.flatMap((slot) => pieces.filter((p) => p.slot === slot));
   const [width, setWidth] = useState(DEFAULT_WIDTH);
@@ -240,25 +275,25 @@ export function FlatLay({
   // and the garments change in the same commit.
   const [standing, setStanding] = useState<Standing>(NOTHING_STANDING);
   if (
-    standing.four !== four ||
+    standing.arrangement !== arrangement ||
     standing.instantKey !== instantKey ||
     standing.fadeKey !== fadeKey ||
     entering.some((p) => standing.bySlot[p.slot]?.id !== p.item.id) ||
     Z_ORDER.some((slot) => standing.bySlot[slot] !== undefined && !filled.has(slot))
   ) {
-    // Nothing stands any more after a change of arrangement (3 or 4 pieces: every box moves and every garment is
+    // Nothing stands any more after a change of arrangement (3, 4 or 5 pieces: every box moves and every garment is
     // mounted afresh) or after an instant change (a skip: `Piece` drops the old garments at once, see its `instant`).
     const skipped = standing.fadeKey === fadeKey && standing.instantKey !== instantKey;
-    const gone = standing.four !== four || skipped;
+    const gone = standing.arrangement !== arrangement || skipped;
     const bySlot: Partial<Record<Slot, TileItem>> = {};
     if (!gone) for (const slot of Z_ORDER) if (filled.has(slot)) bySlot[slot] = standing.bySlot[slot];
     for (const p of entering) bySlot[p.slot] = p.item;
     // A skip is a new look even where it keeps a garment: `wave` remounts every number, so the kept garment's number
     // fades in again beside it (see `Piece`, which makes the kept garment enter again).
-    setStanding({ four, instantKey, fadeKey, bySlot, wave: standing.wave + (skipped ? 1 : 0) });
+    setStanding({ arrangement, instantKey, fadeKey, bySlot, wave: standing.wave + (skipped ? 1 : 0) });
   }
   // The ground follows what stands too: it used to turn with the pick, 600 ms before the garment it was chosen for.
-  const tone = flatLayTone(ordered.map((p) => ({ item: (standing.four === four ? standing.bySlot[p.slot] : undefined) ?? p.item })));
+  const tone = flatLayTone(ordered.map((p) => ({ item: (standing.arrangement === arrangement ? standing.bySlot[p.slot] : undefined) ?? p.item })));
   const [measured, setMeasured] = useState(false);
   const onLayout = (e: LayoutChangeEvent) => {
     setWidth(e.nativeEvent.layout.width);
@@ -297,12 +332,12 @@ export function FlatLay({
         {emptySlots
           ? Z_ORDER.map((slot) => {
               const empty = emptySlots.find((e) => e.slot === slot);
-              const place = placementOf(four, slot);
+              const place = placementOf(arrangement, slot);
               // Always mounted while offered: it fades out under the garment that takes its place and back in when the
               // garment is removed, so the rectangle and the garment never swap in one frame.
               return empty && place ? (
                 <EmptySlot
-                  key={`e-${four ? 4 : 3}-${slot}`}
+                  key={`e-${arrangement}-${slot}`}
                   empty={empty}
                   place={place}
                   shown={!filled.has(slot)}
@@ -317,12 +352,12 @@ export function FlatLay({
             })
           : null}
         {ordered.map((p) => {
-          const place = placementOf(four, p.slot);
+          const place = placementOf(arrangement, p.slot);
           // The arrangement is part of the identity: going from 3 to 4 pieces moves every box, and a garment that
           // changes place enters fresh rather than cross-fading across the table.
           return place ? (
             <Piece
-              key={`${four ? 4 : 3}-${p.slot}`}
+              key={`${arrangement}-${p.slot}`}
               piece={p}
               place={place}
               instantKey={instantKey}
@@ -343,16 +378,16 @@ export function FlatLay({
         })}
         {ordered.map((p) => {
           // The garment that stands in the slot, which during a swap is still the old one.
-          const shown = standing.four === four ? standing.bySlot[p.slot] : undefined;
+          const shown = standing.arrangement === arrangement ? standing.bySlot[p.slot] : undefined;
           if (!numbered || !shown) return null;
-          const place = placementOf(four, p.slot);
+          const place = placementOf(arrangement, p.slot);
           const drawing = isDrawing(shown);
           const aspect = drawing ? DRAWING_ASPECT : aspects[shown.id];
           // Hidden until the photo's shape is known, so a number never jumps from the box corner to the cloth.
           if (!place || aspect === undefined) return null;
           const at = numberPosition(place, aspect, frameWidth, drawing);
           return (
-            <NumberMark key={`n-${four ? 4 : 3}-${p.slot}-${standing.wave}`} start={at.start} top={at.top}>
+            <NumberMark key={`n-${arrangement}-${p.slot}-${standing.wave}`} start={at.start} top={at.top}>
               {p.index}
             </NumberMark>
           );
@@ -404,9 +439,9 @@ type Percents = { start: number; top: number; width: number; height: number };
 /** ItemArt draws into a square viewBox, centred (`xMidYMid meet`). */
 const DRAWING_ASPECT = 1;
 
-function placementOf(four: boolean, slot: Slot): FlatLayPlacement | undefined {
-  if (four) return FLAT_LAY.four[slot];
-  return slot === "layer" ? undefined : FLAT_LAY.three[slot];
+function placementOf(arrangement: FlatLayArrangement, slot: Slot): FlatLayPlacement | undefined {
+  const table: Partial<Record<Slot, FlatLayPlacement>> = FLAT_LAY[arrangement];
+  return table[slot];
 }
 
 /**
@@ -529,8 +564,8 @@ function GarmentImage({
 
 const NONE_SETTLED: ReadonlySet<string> = new Set();
 /** See `standing` in FlatLay. */
-type Standing = { four: boolean; instantKey: Key; fadeKey: Key; bySlot: Partial<Record<Slot, TileItem>>; wave: number };
-const NOTHING_STANDING: Standing = { four: false, instantKey: undefined, fadeKey: undefined, bySlot: {}, wave: 0 };
+type Standing = { arrangement: FlatLayArrangement; instantKey: Key; fadeKey: Key; bySlot: Partial<Record<Slot, TileItem>>; wave: number };
+const NOTHING_STANDING: Standing = { arrangement: "three", instantKey: undefined, fadeKey: undefined, bySlot: {}, wave: 0 };
 
 type Key = string | number | undefined;
 /** `still`: the last change came with a new fadeKey, so it cross-fades without the rise. */
@@ -734,11 +769,16 @@ const EMPTY_PAD = 8;
 const EMPTY_GAP = 2;
 
 /**
- * Where an empty slot's glyph and name sit inside its rectangle: centred, except the layer, which lies under the top
- * in the four-piece arrangement; its free strip is along its top edge, so its name goes to the top-start corner.
+ * Where an empty slot's glyph and name sit inside its rectangle: centred, except the two that lie under others. The
+ * layer lies under the top; its free strip is along its top edge, so its name goes to the top-start corner. The coat
+ * lies under the trousers and the top; its name goes to the middle of its top edge.
  */
 function emptyContentAlign(slot: Slot): { justifyContent: "center" | "flex-start"; alignItems: "center" | "flex-start" } {
-  return slot === "layer" ? { justifyContent: "flex-start", alignItems: "flex-start" } : { justifyContent: "center", alignItems: "center" };
+  if (slot === "layer") return { justifyContent: "flex-start", alignItems: "flex-start" };
+  // don't touch / the trousers' rectangle starts just under the coat's middle: centred, the coat's name sat under
+  // its edge. The band along the coat's top is what the other rectangles leave open.
+  if (slot === "outerwear") return { justifyContent: "flex-start", alignItems: "center" };
+  return { justifyContent: "center", alignItems: "center" };
 }
 
 /**

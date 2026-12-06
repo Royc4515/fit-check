@@ -60,7 +60,8 @@
       "noWeather": "{{day}}.",
       "layer": "A layer for the cool morning, off by noon.",
       "rain": "Rain is possible, take a coat or an umbrella.",
-      "shabbat": "Shabbat clothes by your rules."
+      "shabbat": "Shabbat clothes by your rules.",
+      "outerwear": "A coat over it: the day is cold or wet."
     },
     "data": {
       "rain": "Rain"
@@ -1079,7 +1080,7 @@
       "error": "error"
     },
     "flatLay": {
-      "intro": "Combinations from the real wardrobe, 3 and 4 pieces. Same percentages at every width.",
+      "intro": "Combinations from the real wardrobe, 3 to 5 pieces: a knit, a coat or both. Same percentages at every width.",
       "label": "Combination {{n}}",
       "empty": "Being built: empty slots, a top chosen"
     },
@@ -1163,7 +1164,8 @@
       "top": "top",
       "bottom": "trousers",
       "shoes": "shoes",
-      "layer": "layer"
+      "layer": "layer",
+      "outerwear": "coat"
     },
     "legendDeleted": "Deleted from the wardrobe",
     "pieceLabel": "{{type}} {{name}}, open the item",
@@ -1194,7 +1196,8 @@
       "top": "Top",
       "bottom": "Trousers",
       "shoes": "Shoes",
-      "layer": "Layer"
+      "layer": "Layer",
+      "outerwear": "Coat"
     },
     "edit": "Edit",
     "alreadySaved": "This outfit is already saved",
@@ -1219,7 +1222,8 @@
       "top": "Choose a top",
       "bottom": "Choose trousers",
       "shoes": "Choose shoes",
-      "layer": "Choose a layer"
+      "layer": "Choose a layer",
+      "outerwear": "Choose a coat"
     },
     "rowChosen": "{{index}} {{slot}}: {{type}} {{name}}, change",
     "rowEmpty": "{{index}} {{slot}}, choose",

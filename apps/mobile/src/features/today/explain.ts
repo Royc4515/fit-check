@@ -27,7 +27,10 @@ export function explainOutfit(
   const lead = w ? t("today.explain.base", { day: dayLabel, min: w.temp_min_c, max: w.temp_max_c }) : t("today.explain.noWeather", { day: dayLabel });
   const notes: string[] = [];
   if (outfit.items.some((i) => i.slot === "layer")) notes.push(t("today.explain.layer"));
-  if (w && w.rain_probability >= RAIN_MENTION) notes.push(t("today.explain.rain"));
+  const coat = outfit.items.some((i) => i.slot === "outerwear");
+  if (coat) notes.push(t("today.explain.outerwear"));
+  // The rain line says "take a coat or an umbrella": with a coat already in the look it would repeat the line above.
+  if (w && w.rain_probability >= RAIN_MENTION && !coat) notes.push(t("today.explain.rain"));
   // An occasion's look follows the occasion's rules, not Shabbat's (DESIGN.md "שלב 4.5" item 2).
   if (!ctx.occasion && ctx.dayType !== "weekday") notes.push(t("today.explain.shabbat"));
   return { lead, notes };
