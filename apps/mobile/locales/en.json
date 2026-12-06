@@ -148,7 +148,7 @@
   },
   "wardrobe": {
     "title": "Wardrobe",
-    "empty": "Your wardrobe is empty. Photograph a few garments to start.",
+    "empty": "Photograph a few garments to start.",
     "all": "All",
     "noMatch": "No items match this filter",
     "type": {
