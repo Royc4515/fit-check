@@ -409,7 +409,8 @@
         "embed": "Embedding",
         "tag": "Tagging",
         "style": "Stylist",
-        "receipt": "Receipts"
+        "receipt": "Receipts",
+        "thumb": "Thumbnails"
       }
     }
   },

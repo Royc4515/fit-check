@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-06 (Thumbnails for the items that had none)
+
+- What: a one-off Edge Function, `thumb-backfill`, gives a 400 px thumbnail to every item with a cutout and none (39, all redraws). The wardrobe grid then loads about 50-100 KB for each instead of the full 0.4-1.8 MB cutout.
+- Money: free. Cloudflare Images transformations, logged under the cutout model so the cap in code counts them. The AI cost table names the new task "Thumbnails".
+- Not yet: deployed and run (the Supabase deploy token on this environment is no longer valid). Redraws still save no thumbnail; that is its own fix.
+
 ## 2026-12-06 (Merged: the design pass)
 
 - What: PR #88 (the design pass, D1-D16 in `docs/TASKS.md`) merged to `main` on Roy's go ("מזג וסגור מה שצריך"); Vercel deployed it to production. PR #82 closed: #86 had already fixed the old address's home page (it answers 307 to the new one).
