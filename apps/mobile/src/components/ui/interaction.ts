@@ -84,17 +84,23 @@ const PRESSED_SCALE = 0.97;
  * Press feedback shared by every pressable in ui/: scale 1 → 0.97 over 120ms on press-in (feedback starts on
  * touch, not on release), and a 0..1 `lift` progress for components that fade in `shadow.lift` beneath themselves.
  * Shared values only: a fast tap never re-renders. Reduced motion: no scale, a short opacity dip instead.
+ *
+ * A mouse pointer resting on the element (web) raises the same lift without the scale, so a desktop grid answers
+ * before the click (DESIGN.md section 5). Touch never hovers: react-native-web drops the hover a touch emulates.
  * @returns handlers for Pressable and two animated styles (`pressStyle` for the moving element, `liftStyle` for the
- * shadow layer).
+ * shadow layer). The hover handlers only matter to components that draw the lift.
  */
 export function usePressFeedback() {
   const reduce = useReducedMotion();
   const p = useSharedValue(0);
+  const h = useSharedValue(0);
   const onPressIn = () => p.set(withTiming(1, timing(motion.pressMs)));
   const onPressOut = () => p.set(withTiming(0, timing(motion.pressMs)));
+  const onHoverIn = () => h.set(withTiming(1, timing(motion.pressMs)));
+  const onHoverOut = () => h.set(withTiming(0, timing(motion.pressMs)));
   const pressStyle = useAnimatedStyle(() =>
     reduce ? { opacity: 1 - (1 - REDUCED_PRESS_OPACITY) * p.get() } : { transform: [{ scale: 1 - (1 - PRESSED_SCALE) * p.get() }] }
   );
-  const liftStyle = useAnimatedStyle(() => ({ opacity: p.get() }));
-  return { onPressIn, onPressOut, pressStyle, liftStyle };
+  const liftStyle = useAnimatedStyle(() => ({ opacity: Math.max(p.get(), h.get()) }));
+  return { onPressIn, onPressOut, onHoverIn, onHoverOut, pressStyle, liftStyle };
 }
