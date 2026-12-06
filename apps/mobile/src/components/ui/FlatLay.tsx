@@ -1,6 +1,6 @@
 import type { Slot } from "@fit-check/schema";
 import { Image, type ImageContentPosition, type ImageLoadEventData } from "expo-image";
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type ComponentRef } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from "react";
 import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -221,13 +221,16 @@ export function FlatLay({
     return () => clearTimeout(t);
   }, [arrival.key, arrival.pending]);
   const ready = !arrival.pending || cappedKey === arrival.key;
-  // The numbers fade in once, with the first arrival; a later swap hides only the swapped garment's own number
-  // (its shape is unknown until its photo loads), so the others never blink.
-  const numbers = useSharedValue(0);
-  useEffect(() => {
-    if (ready) numbers.set(withTiming(1, timing(motion.stateMs)));
-  }, [ready, numbers]);
-  const numbersStyle = useAnimatedStyle(() => ({ opacity: numbers.get() }));
+  // The garments whose set has arrived: only they have a number. Without it a new outfit's numbers were drawn as each
+  // photo's shape came in, ahead of garments still held back (independent check, 2026-12-06: numbers alone on an empty
+  // table for 600 ms after a skip). `wave` counts the arrivals that share no garment with the set before them (a first
+  // load, a skip, a day tab): those fade their numbers in with the garments, while a swap keeps the others' numbers
+  // still. Derived during render so the numbers and the garments start in the same commit.
+  const [arrived, setArrived] = useState<{ key: string | null; ids: ReadonlySet<string>; wave: number }>(NOTHING_ARRIVED);
+  if (ready && arrived.key !== arrival.key) {
+    const ids = ordered.map((p) => p.item.id);
+    setArrived({ key: arrival.key, ids: new Set(ids), wave: arrived.wave + (ids.some((id) => arrived.ids.has(id)) ? 0 : 1) });
+  }
   const [measured, setMeasured] = useState(false);
   const onLayout = (e: LayoutChangeEvent) => {
     setWidth(e.nativeEvent.layout.width);
@@ -300,7 +303,9 @@ export function FlatLay({
               focusable={pieceFocusable}
               onAspect={onAspect}
               onSettled={onSettled}
-              ready={ready}
+              // After the cap a garment still waits for its own photo: it then fades in late instead of popping, and
+              // in a swap the old garment is never faded out into an empty slot.
+              ready={ready && (p.item.cutout_path === null || settled.has(p.item.id))}
               rise={rise}
               zIndex={emptySlots ? 2 * Z_ORDER.indexOf(p.slot) + 1 : undefined}
               // Until the photo's shape is known its box stands in; a flight then starts slightly off the cloth.
@@ -310,9 +315,9 @@ export function FlatLay({
           ) : null;
         })}
         {/* One layer for the numbers, so they come in with the outfit's first arrival instead of one per photo. */}
-        <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }, numbersStyle]}>
+        <Numbers key={arrived.wave}>
           {ordered.map((p) => {
-            if (!numbered) return null;
+            if (!numbered || !arrived.ids.has(p.item.id)) return null;
             const place = placementOf(four, p.slot);
             const aspect = p.item.cutout_path ? aspects[p.item.id] : DRAWING_ASPECT;
             // Hidden until the photo's shape is known, so a number never jumps from the box corner to the cloth.
@@ -332,9 +337,26 @@ export function FlatLay({
               </Text>
             );
           })}
-        </Animated.View>
+        </Numbers>
       </Animated.View>
     </View>
+  );
+}
+
+/**
+ * The layer the 01-04 numbers are drawn on. Mounted afresh (keyed) for every arrival of a whole new outfit, so it
+ * starts invisible in the very commit the numbers appear in and fades in beside the garments, 180ms.
+ */
+function Numbers({ children }: { children: ReactNode }) {
+  const o = useSharedValue(0);
+  useEffect(() => {
+    o.set(withTiming(1, timing(motion.stateMs)));
+  }, [o]);
+  const style = useAnimatedStyle(() => ({ opacity: o.get() }));
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }, style]}>
+      {children}
+    </Animated.View>
   );
 }
 
@@ -470,6 +492,7 @@ function GarmentImage({
 }
 
 const NONE_SETTLED: ReadonlySet<string> = new Set();
+const NOTHING_ARRIVED = { key: null, ids: NONE_SETTLED, wave: 0 } as const;
 
 type Key = string | number | undefined;
 /** `still`: the last change came with a new fadeKey, so it cross-fades without the rise. */
@@ -498,7 +521,7 @@ function Piece({
   focusable: boolean;
   onAspect: (id: string, aspect: number) => void;
   onSettled: (id: string) => void;
-  /** Every photo of the outfit is in (or the cap ran out): the garment may enter. Until then the old one stays. */
+  /** The outfit's photos are in (or the cap ran out) and so is this garment's own: it may enter. Until then the old one stays. */
   ready: boolean;
   /** Where the garment is drawn inside the box; with `onNode`, an invisible node is laid there for the flight. */
   drawn?: Percents | null;

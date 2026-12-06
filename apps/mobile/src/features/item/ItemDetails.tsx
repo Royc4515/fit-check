@@ -226,8 +226,9 @@ export function ItemDetails({ item, items, pairWeights, onAvailability, edits, i
           {item.name}
         </Display>
       )}
-      {/* Editable with a brand, the row is the pencil's 44 box with the text centred in it: its own air above. */}
-      <View className={edits && item.brand ? undefined : edits ? "mt-2" : "mt-1"}>
+      {/* Editable with a brand, the row is the pencil's 44 box with the text centred in it: its own air above. While
+          a field is open (the name's save row above, or the brand's own framed field) the air has to be real. */}
+      <View className={!edits ? "mt-1" : item.brand && !writing.open ? undefined : "mt-2"}>
         {edits ? (
           <InlineText
             field="brand"
