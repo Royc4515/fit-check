@@ -49,6 +49,20 @@
 - Desktop: a mouse pointer resting on an item tile or an outfit tile raises the lift shadow (no scale). DESIGN.md section 1 now names hover as a raised state.
 - Look at: `/outfits` on a slow connection (tiles appear whole); the first tap on each tab after a reload; an item's top block; hovering the wardrobe grid at desktop width. Screens: `design/screens/2026-12-06-*`. Not verified: native Android and iOS.
 
+## 2026-12-06 (mcp function deployed: style vectors and fresh looks)
+
+- What: the `mcp` Edge Function went from version 19 to version 20, built from `main` at the merge of PR #92 (it carries PRs #90 and #91: style-vector scoring and today's answered looks left out of `outfit_today`). Roy approved the deploy. Claude's `outfit_today` now ranks with the same engine as the app.
+- How: `supabase functions deploy mcp --use-api --no-verify-jwt --import-map supabase/functions/deno.json`, from a cloud session with Roy's Supabase access token saved as a network secret on a separate `fit-check` environment (not the Default).
+- Checked: an unauthenticated request answers 401 with `WWW-Authenticate` pointing to `/.well-known/oauth-protected-resource`, which answers 200. Not checked: a signed-in call from Claude.
+- Look at: ask Claude for today's outfit twice, skipping the first: the second list has no look with the same top and trousers.
+
+## 2026-12-06 (Merged: any-garment swap, style vectors, fresh looks)
+
+- What: PRs #89, #90 and #91 merged to `main` in that order, on Roy's go ("מזג והמשך"); Vercel deployed the web app. The `mcp` Edge Function, which also changed (style-vector scoring and today's answered looks), is NOT deployed: the session has no Supabase CLI token, and earlier deploys of it were done on Roy's explicit approval. Until it is, Claude's `outfit_today` runs the previous engine.
+- Data: "Asics Cream Grey Suede Mesh Sneakers" material `mixed` -> `suede` (suede and mesh, neither takes rain), so the rain gate now keeps them out of rainy days.
+- Not done: the independent browser check and screenshots of the piece sheet (the read-only preview stopped answering on 2026-11-25, so the screen needs a signed-in look).
+- Look at: Today on the live site: tap a garment for the full list; skip a few times; a rainy forecast with no Asics.
+
 ## 2026-12-06 (More looks the same day; a skipped look does not come back)
 
 - Why: Roy wants more looks for the day when he does not like one, and a look he passed on must not come back the same day. It did: a skip records the look on screen, so after a swap the look before the swap stayed open and returned; and since the engine returned at most 8 candidates and the app filtered them afterwards, 8 skips left the day empty.
