@@ -92,8 +92,6 @@ export function ProfileView() {
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 32 }}>
         <ScreenColumn>
           <ScreenHeader title={t("profile.title")} safeArea={!desktop} />
-          {/* This month's usage (Roy, 2026-11-25): the user's own bar, or the whole account's for Roy. */}
-          <UsageSection />
           <View className="mt-8 border-t border-hairline">
             {/* First row (DESIGN.md "שלב 5.2" item 1): Insights left the bar for the outfits and lives here now. */}
             <ListRow label={t("profile.insights")} onPress={() => router.push("/insights")} />
@@ -134,6 +132,11 @@ export function ProfileView() {
             <ListRow label={t("profile.archive")} value={archived === null ? undefined : String(archived)} onPress={() => router.push("/archive")} />
             <ListRow label={t("profile.invite")} onPress={() => router.push("/invite")} />
             <ListRow label={t("profile.contact")} onPress={() => router.push("/contact")} />
+          </View>
+          {/* This month's usage (Roy, 2026-11-25): the user's own bar, or the whole account's for Roy. After the
+              settings since 2026-12-06: the profile opened on three meters, a ledger before anything personal. */}
+          <View className="mt-4">
+            <UsageSection />
           </View>
           {/* flex-1 spacer: credits and sign-out sit at the bottom of the screen, not right after the rows. */}
           <View className="flex-1" style={{ minHeight: 48 }} />
