@@ -19,6 +19,8 @@ export const motion = {
   staggerMax: 8,
   /** One full skeleton pulse (1 → 0.55 → 1). */
   skeletonMs: 1200,
+  /** The longest an outfit waits for all its photos before showing the ones it has (FlatLay). */
+  arrivalCapMs: 800,
   spring: { damping: 36, stiffness: 320, mass: 1 },
 } as const;
 

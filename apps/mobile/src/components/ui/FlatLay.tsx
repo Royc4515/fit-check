@@ -1,12 +1,13 @@
 import type { Slot } from "@fit-check/schema";
 import { Image, type ImageContentPosition, type ImageLoadEventData } from "expo-image";
-import { useCallback, useEffect, useState, type ComponentProps, type ComponentRef } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type ComponentRef } from "react";
 import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { ItemArt, useCutoutSource } from "../item-art/ItemArt";
 import { tileTone } from "../../theme/tileTone";
 import { colors, motion } from "../../theme/tokens";
+import { arrivalOf } from "./flatLayArrival";
 import { Icon } from "./Icon";
 import { focusRingProps, timing, usePressFeedback, useRtl } from "./interaction";
 import { useOriginVisibility } from "./originVisibility";
@@ -175,6 +176,10 @@ export function flatLayTone(pieces: readonly Pick<FlatLayPiece, "item">[]): "til
  *
  * When one garment changes (a swap) the old one fades out while the new one fades in and rises 8px, 180ms.
  * Reduced motion: opacity only. A garment without a photo shows its drawing (ItemArt).
+ *
+ * The garments arrive together: an outfit is one picture, so nothing enters until every photo of the set has loaded
+ * (or failed), and what was there before stays until then. After motion.arrivalCapMs the ones that have loaded
+ * enter anyway, so one slow photo never leaves the table empty.
  */
 export function FlatLay({
   pieces,
@@ -201,6 +206,28 @@ export function FlatLay({
   const onAspect = useCallback((id: string, aspect: number) => {
     setAspects((cur) => (cur[id] === aspect ? cur : { ...cur, [id]: aspect }));
   }, []);
+  // Item ids whose photo has loaded or failed. Never cleared: a garment that comes back is still in the image cache.
+  const [settled, setSettled] = useState<ReadonlySet<string>>(NONE_SETTLED);
+  const onSettled = useCallback((id: string) => {
+    setSettled((cur) => (cur.has(id) ? cur : new Set(cur).add(id)));
+  }, []);
+  const arrival = arrivalOf(ordered, settled);
+  // The set the cap ran out for. Keyed on the whole set, not on what is still missing, so the wait is one cap from
+  // the moment the outfit arrived, however many photos trickle in meanwhile.
+  const [cappedKey, setCappedKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!arrival.pending) return;
+    const t = setTimeout(() => setCappedKey(arrival.key), motion.arrivalCapMs);
+    return () => clearTimeout(t);
+  }, [arrival.key, arrival.pending]);
+  const ready = !arrival.pending || cappedKey === arrival.key;
+  // The numbers fade in once, with the first arrival; a later swap hides only the swapped garment's own number
+  // (its shape is unknown until its photo loads), so the others never blink.
+  const numbers = useSharedValue(0);
+  useEffect(() => {
+    if (ready) numbers.set(withTiming(1, timing(motion.stateMs)));
+  }, [ready, numbers]);
+  const numbersStyle = useAnimatedStyle(() => ({ opacity: numbers.get() }));
   const [measured, setMeasured] = useState(false);
   const onLayout = (e: LayoutChangeEvent) => {
     setWidth(e.nativeEvent.layout.width);
@@ -272,6 +299,8 @@ export function FlatLay({
               onPress={onPressPiece}
               focusable={pieceFocusable}
               onAspect={onAspect}
+              onSettled={onSettled}
+              ready={ready}
               rise={rise}
               zIndex={emptySlots ? 2 * Z_ORDER.indexOf(p.slot) + 1 : undefined}
               // Until the photo's shape is known its box stands in; a flight then starts slightly off the cloth.
@@ -280,27 +309,30 @@ export function FlatLay({
             />
           ) : null;
         })}
-        {ordered.map((p) => {
-          if (!numbered) return null;
-          const place = placementOf(four, p.slot);
-          const aspect = p.item.cutout_path ? aspects[p.item.id] : DRAWING_ASPECT;
-          // Hidden until the photo's shape is known, so a number never jumps from the box corner to the cloth.
-          if (!place || aspect === undefined) return null;
-          const at = numberPosition(place, aspect, frameWidth, !p.item.cutout_path);
-          return (
-            <Text
-              key={`n-${p.slot}`}
-              // Numbers are a legend, not targets; the garment and its caption row are the buttons.
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-              className="font-mono text-num-sm text-ink-soft"
-              style={{ position: "absolute", start: `${at.start}%`, top: `${at.top}%` }}
-            >
-              {p.index}
-            </Text>
-          );
-        })}
+        {/* One layer for the numbers, so they come in with the outfit's first arrival instead of one per photo. */}
+        <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }, numbersStyle]}>
+          {ordered.map((p) => {
+            if (!numbered) return null;
+            const place = placementOf(four, p.slot);
+            const aspect = p.item.cutout_path ? aspects[p.item.id] : DRAWING_ASPECT;
+            // Hidden until the photo's shape is known, so a number never jumps from the box corner to the cloth.
+            if (!place || aspect === undefined) return null;
+            const at = numberPosition(place, aspect, frameWidth, !p.item.cutout_path);
+            return (
+              <Text
+                key={`n-${p.slot}`}
+                // Numbers are a legend, not targets; the garment and its caption row are the buttons.
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+                className="font-mono text-num-sm text-ink-soft"
+                style={{ position: "absolute", start: `${at.start}%`, top: `${at.top}%` }}
+              >
+                {p.index}
+              </Text>
+            );
+          })}
+        </Animated.View>
       </Animated.View>
     </View>
   );
@@ -397,7 +429,18 @@ function contentPosition(place: FlatLayPlacement, rtl: boolean): ImageContentPos
   return { top: v, left: x };
 }
 
-function GarmentImage({ item, place, onAspect }: { item: TileItem; place: FlatLayPlacement; onAspect?: (id: string, aspect: number) => void }) {
+function GarmentImage({
+  item,
+  place,
+  onAspect,
+  onSettled,
+}: {
+  item: TileItem;
+  place: FlatLayPlacement;
+  onAspect?: (id: string, aspect: number) => void;
+  /** The photo has loaded or failed: it no longer holds the outfit's arrival back. */
+  onSettled?: (id: string) => void;
+}) {
   const rtl = useRtl();
   const source = useCutoutSource(item.cutout_path);
   if (!source.uri) return <ItemArt tags={item.tags} />;
@@ -405,7 +448,12 @@ function GarmentImage({ item, place, onAspect }: { item: TileItem; place: FlatLa
     <Image
       // don't touch / the full cutout, not a thumbnail: the hero is up to 560 wide at 2-3x density.
       source={{ uri: source.uri }}
-      onError={source.onError}
+      onError={() => {
+        source.onError();
+        // A failure settles too, even when a fallback address is tried next: a broken photo must not hold the
+        // other garments back for the whole cap.
+        onSettled?.(item.id);
+      }}
       contentFit="contain"
       contentPosition={contentPosition(place, rtl)}
       cachePolicy="memory-disk"
@@ -413,12 +461,15 @@ function GarmentImage({ item, place, onAspect }: { item: TileItem; place: FlatLa
       onLoad={(e: ImageLoadEventData) => {
         const { width, height } = e.source;
         if (width > 0 && height > 0) onAspect?.(item.id, height / width);
+        onSettled?.(item.id);
       }}
       style={{ width: "100%", height: "100%" }}
       accessibilityIgnoresInvertColors
     />
   );
 }
+
+const NONE_SETTLED: ReadonlySet<string> = new Set();
 
 type Key = string | number | undefined;
 /** `still`: the last change came with a new fadeKey, so it cross-fades without the rise. */
@@ -432,6 +483,8 @@ function Piece({
   onPress,
   focusable,
   onAspect,
+  onSettled,
+  ready,
   drawn,
   onNode,
   rise: riseOn = true,
@@ -444,6 +497,9 @@ function Piece({
   onPress?: (slot: Slot) => void;
   focusable: boolean;
   onAspect: (id: string, aspect: number) => void;
+  onSettled: (id: string) => void;
+  /** Every photo of the outfit is in (or the cap ran out): the garment may enter. Until then the old one stays. */
+  ready: boolean;
   /** Where the garment is drawn inside the box; with `onNode`, an invisible node is laid there for the flight. */
   drawn?: Percents | null;
   onNode?: (node: ComponentRef<typeof View> | null) => void;
@@ -471,7 +527,17 @@ function Piece({
   const curId = layers.cur.id;
   // Without the rise every arrival is a still cross-fade, exactly like a tab change (instant under reduced motion).
   const still = layers.still || !riseOn;
+  // The garment whose entrance has started. `ready` drops again whenever another garment of the outfit is replaced,
+  // and that must not replay this one's entrance.
+  const entered = useRef<string | null>(null);
   useEffect(() => {
+    if (entered.current === curId) return;
+    // Held at 0: the incoming garment is invisible and the outgoing one (opacity 1 - p) stays whole until the set is in.
+    if (!ready) {
+      p.set(0);
+      return;
+    }
+    entered.current = curId;
     const clear = () => setLayers((l) => (l.prev ? { ...l, prev: null } : l));
     // Reduced motion: a tab change replaces the outfit at once (DESIGN.md "שלב 4.1" item 3).
     if (reduce && still) {
@@ -487,12 +553,12 @@ function Piece({
         if (finished) scheduleOnRN(clear);
       })
     );
-    // don't touch / runs once per arriving garment (curId), never again when the outgoing layer is cleared (prevId) or
-    // `still` flips: re-running then restarted the fade from 0, so a tab change read as a fade out and a second fade in
-    // (about 440 ms, independent verification 19.11) instead of one 180 ms cross-fade. `still` and `reduce` are read
-    // as they are when the garment arrives.
+    // don't touch / runs once per arriving garment (curId, guarded by `entered`), never again when the outgoing layer
+    // is cleared (prevId) or `still` flips: re-running then restarted the fade from 0, so a tab change read as a fade
+    // out and a second fade in (about 440 ms, independent verification 19.11) instead of one 180 ms cross-fade.
+    // `still` and `reduce` are read as they are when the garment enters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p, rise, curId]);
+  }, [p, rise, curId, ready]);
 
   const enter = useAnimatedStyle(() => ({
     opacity: p.get(),
@@ -520,7 +586,7 @@ function Piece({
         </Animated.View>
       ) : null}
       <Animated.View style={[fill, enter]}>
-        <GarmentImage item={layers.cur} place={place} onAspect={onAspect} />
+        <GarmentImage item={layers.cur} place={place} onAspect={onAspect} onSettled={onSettled} />
       </Animated.View>
       {onNode && drawn ? (
         <View
