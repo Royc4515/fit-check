@@ -23,6 +23,7 @@ export { ScreenColumn } from "./ScreenColumn";
 export { ScreenHeader } from "./ScreenHeader";
 export { SearchField } from "./SearchField";
 export { PhotoTile } from "./PhotoTile";
+export { PickerGrid, usePickerTileWidth, type PickerTile } from "./PickerGrid";
 export { Segmented, type Segment } from "./Segmented";
 export { Sheet } from "./Sheet";
 export { Skeleton } from "./Skeleton";
