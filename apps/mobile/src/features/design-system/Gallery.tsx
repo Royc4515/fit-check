@@ -542,16 +542,33 @@ export function Gallery() {
                     pieces={pieces}
                     title={n === 0 ? pieces.map((p) => t(`item.subcategory.${p.item.tags.subcategory}`)).join(" · ") : t("ds.outfitTile.name")}
                     meta={n === 0 ? t("outfits.neverWorn") : t("outfits.wornWithDate", { worn: t("outfits.worn", { count: 3, n: ltr(3) }), date: ltr("12.11") })}
-                    favorite={n === 0 ? false : outfitFav}
                     onPress={noop}
-                    onToggleFavorite={n === 0 ? noop : () => setOutfitFav((f) => !f)}
                     accessibilityLabel={t(n === 0 ? "ds.outfitTile.plain" : "ds.outfitTile.favorite")}
-                    favoriteLabel={t(n === 1 && outfitFav ? "outfits.favoriteRemove" : "outfits.favoriteAdd")}
+                    favorite={{
+                      on: n === 0 ? false : outfitFav,
+                      onToggle: n === 0 ? noop : () => setOutfitFav((f) => !f),
+                      label: t(n === 1 && outfitFav ? "outfits.favoriteRemove" : "outfits.favoriteAdd"),
+                    }}
                   />
                 </View>
               </Demo>
             ) : null
           )}
+          {flatLays[0] ? (
+            // Today's "all looks" sheet (DESIGN.md "שלב 5.8"): no heart, the look shown now ringed.
+            <Demo label={t("ds.outfitTile.chooser")}>
+              <View style={{ width: tileW }}>
+                <OutfitTile
+                  pieces={flatLays[0]}
+                  title={flatLays[0].map((p) => t(`item.subcategory.${p.item.tags.subcategory}`)).join(" · ")}
+                  meta={t("today.looks.current")}
+                  onPress={noop}
+                  selected
+                  accessibilityLabel={t("ds.outfitTile.chooser")}
+                />
+              </View>
+            </Demo>
+          ) : null}
           <Demo label={t("ds.outfitTile.loading")}>
             <View style={{ width: tileW }}>
               <OutfitTileSkeleton />

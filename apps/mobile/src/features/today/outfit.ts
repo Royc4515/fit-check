@@ -138,6 +138,12 @@ export type TodayPlan =
       candidates: CandidateOutfit[];
       /** True when `outfit` is the stylist's pick (and was not swapped since), so its explanation applies. */
       styled: boolean;
+      /**
+       * Where `outfit` sits among today's open looks when browsing them (DESIGN.md "שלב 5.8"): the stylist's pick
+       * first, then the engine's order. `looks` is that order (the "all looks" sheet draws it); `prevId` / `nextId`
+       * wrap around, both null when there is only one look.
+       */
+      browse: { index: number; count: number; prevId: string | null; nextId: string | null; looks: CandidateOutfit[] };
     }
   /** Every candidate was skipped, or the filters left nothing. */
   | { kind: "empty"; lastSkip: TodayRecord | null; req: StylingRequest };
@@ -160,8 +166,13 @@ export function planToday(args: {
   swaps?: Swaps;
   /** The AI stylist's choice among `candidates`; ignored when it is no longer open (skipped, filtered out). */
   preferredId?: string | null;
+  /**
+   * The look the user browsed to (an `outfit_id`), shown instead of the first while it is still open. Browsing
+   * records nothing: it is not a skip, and the look stays offered (DESIGN.md "שלב 5.8").
+   */
+  viewId?: string | null;
 }): TodayPlan {
-  const { items, pairWeights, day, history, adjustment = NO_ADJUSTMENT, swaps = {}, preferredId = null } = args;
+  const { items, pairWeights, day, history, adjustment = NO_ADJUSTMENT, swaps = {}, preferredId = null, viewId = null } = args;
   const req = adjustRequest(request(day, { recent_wears: history.recent }), adjustment);
   const byId = new Map(items.map((i) => [i.id, i]));
 
@@ -178,8 +189,19 @@ export function planToday(args: {
   const lastSkip = [...history.today].reverse().find((r) => r.feedback !== "worn") ?? null;
   const open = generateCandidates(items, req, pairWeights, answered);
   const preferred = preferredId ? open.find((c) => c.outfit_id === preferredId) : undefined;
-  const next = preferred ?? open[0];
+  const order = preferred ? [preferred, ...open.filter((c) => c !== preferred)] : open;
+  // A browsed-to look that is gone (skipped, filtered out by a nudge) falls back to the first, never to nothing.
+  const next = (viewId ? order.find((c) => c.outfit_id === viewId) : undefined) ?? order[0];
   if (!next) return { kind: "empty", lastSkip, req };
+  const index = order.indexOf(next);
+  const count = order.length;
+  const browse = {
+    index,
+    count,
+    prevId: count > 1 ? order[(index - 1 + count) % count]!.outfit_id : null,
+    nextId: count > 1 ? order[(index + 1) % count]!.outfit_id : null,
+    looks: order,
+  };
 
   let picked = next.items.flatMap((i) => byId.get(i.id) ?? []);
   let swapped = false;
@@ -198,8 +220,19 @@ export function planToday(args: {
     req,
     lastSkip,
     candidates: open,
-    styled: preferred !== undefined && !swapped,
+    styled: preferred !== undefined && next === preferred && !swapped,
+    browse,
   };
+}
+
+/**
+ * The id the engine gives the look made of these garments (its `outfit_id`: the ids sorted, joined with "+"), so a
+ * look restored by undoing its skip can be shown again by id. A swapped look has no engine id of its own; its id then
+ * matches nothing open and Today falls back to the first look.
+ */
+export function lookIdOf(itemIds: readonly string[]): string {
+  // don't touch / mirrors the engine's private outfitId() in candidates.ts; browse.test.ts holds the two together.
+  return [...itemIds].sort().join("+");
 }
 
 /**

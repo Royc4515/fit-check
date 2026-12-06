@@ -103,11 +103,9 @@ export function OutfitsView({ userId }: Props) {
           pieces={pieces}
           title={caption.text}
           meta={meta}
-          favorite={o.isFavorite}
           onPress={() => router.push({ pathname: "/outfit/[id]", params: { id: o.id } })}
-          onToggleFavorite={() => toggle(o, !o.isFavorite)}
           accessibilityLabel={spoken(meta === "" ? t("outfits.tileLabelNoMeta", { title: caption.text, pieces: pieces.map((p) => p.item.name).join(", ") }) : t("outfits.tileLabel", { title: caption.text, pieces: pieces.map((p) => p.item.name).join(", "), meta }))}
-          favoriteLabel={t(o.isFavorite ? "outfits.favoriteRemove" : "outfits.favoriteAdd")}
+          favorite={{ on: o.isFavorite, onToggle: () => toggle(o, !o.isFavorite), label: t(o.isFavorite ? "outfits.favoriteRemove" : "outfits.favoriteAdd") }}
         />
       </View>
     );
