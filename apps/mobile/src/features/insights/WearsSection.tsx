@@ -296,13 +296,19 @@ function OutfitRow({
         style={({ pressed }) => ({ minHeight: layout.hit, backgroundColor: pressed ? colors["ivory-deep"] : undefined })}
         testID={`outfit-row-${outfit.wearId}`}
       >
-        <View className="flex-row py-4" style={{ gap: 16 }}>
+        {/* The picture leads and the words sit beside it, like a look-book index. The picture used to trail at the
+            far end, a column of air away from its own date. */}
+        <View className="flex-row items-center py-4" style={{ gap: 16 }}>
+          <View className="w-24" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
+            <FlatLay pieces={pieces} numbered={false} radius="md" pieceFocusable={false} accessibilityLabel={label} />
+          </View>
           <View className="flex-1 items-start">
             <Text className="font-mono text-num text-ink">{shortDate(outfit.date, locale)}</Text>
             <Text className="font-body text-body-sm text-ink-soft">{weekday(outfit.date, locale)}</Text>
-          </View>
-          <View className="w-24" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
-            <FlatLay pieces={pieces} numbered={false} radius="md" pieceFocusable={false} accessibilityLabel={label} />
+            {/* What was worn, as the outfits' tiles name an unnamed outfit: the garment types. */}
+            <Meta numberOfLines={1} style={{ marginTop: 8, maxWidth: "100%", textTransform: "none" }}>
+              {outfit.items.map((i) => t(`item.subcategory.${i.tags.subcategory}`)).join(" · ")}
+            </Meta>
           </View>
         </View>
       </Pressable>
@@ -339,13 +345,13 @@ function WearsSkeleton() {
       </View>
       <View className="mt-12" style={{ gap: 16 }}>
         {[0, 1, 2].map((n) => (
-          <View key={n} className="flex-row" style={{ gap: 16 }}>
+          <View key={n} className="flex-row items-center" style={{ gap: 16 }}>
+            <View className="w-24">
+              <Skeleton aspect={1.25} />
+            </View>
             <View className="flex-1" style={{ gap: 4 }}>
               <Skeleton height={22} width={64} radius="sm" />
               <Skeleton height={18} width={96} radius="sm" />
-            </View>
-            <View className="w-24">
-              <Skeleton aspect={1.25} />
             </View>
           </View>
         ))}
