@@ -11,10 +11,13 @@ const ROW_MIN_HEIGHT = 52;
  * Label / value rows on hairlines: an item's tags read as a spec sheet (SSENSE, Kith: attributes as lines, not
  * fills), not as a run-on line of words. The label is `meta` at the start; the value is text or the screen's own
  * controls (chips), start-aligned in the rest of the line and free to wrap.
+ *
+ * No rule above the first row: the table opens under a control that ends in its own rule (the item screen's
+ * availability), and a second line a few pixels below it read as a stray one.
  */
 export function SpecTable({ rows }: { rows: SpecRow[] }) {
   return (
-    <View className="border-t border-hairline">
+    <View>
       {rows.map((r) => (
         <View key={r.key ?? r.label} className="flex-row items-center border-b border-hairline py-2" style={{ gap: 16, minHeight: ROW_MIN_HEIGHT }}>
           <View style={{ width: "28%" }}>

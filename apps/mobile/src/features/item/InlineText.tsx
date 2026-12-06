@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 import { Button, Chip, EditField, StatusLine } from "../../components/ui";
+import { layout } from "../../theme/tokens";
 import { headingProps, useTypeTracking, type HeadingLevel } from "../../components/ui/Type";
 import { spoken } from "./a11y";
 import type { Writing } from "./useTextWriting";
@@ -106,8 +107,11 @@ export function InlineText({
     // screen readers (DESIGN.md "פוקוס אחרי כישלון"), and the text stays plain (heading) text for them.
     // don't touch / `tabIndex={-1}`: `focusable={false}` alone still left a tab stop with no name on web
     // (independent check, 2026-11-19). No role: read as the text it holds.
+    // A one-line small text is centred in the pencil's 44 box, so the two sit on one line; a heading is as tall as the
+    // box already, and a paragraph (notes) keeps its pencil elsewhere.
+    const beside = size === "body-sm" && !pencilElsewhere ? ({ minHeight: layout.hit, justifyContent: "center" } as const) : null;
     const text = (
-      <Pressable onPress={begin} focusable={false} tabIndex={-1} accessible={false} style={{ flexShrink: 1, flexGrow: 1 }}>
+      <Pressable onPress={begin} focusable={false} tabIndex={-1} accessible={false} style={[{ flexShrink: 1, flexGrow: 1 }, beside]}>
         {children}
       </Pressable>
     );

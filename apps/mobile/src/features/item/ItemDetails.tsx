@@ -226,7 +226,8 @@ export function ItemDetails({ item, items, pairWeights, onAvailability, edits, i
           {item.name}
         </Display>
       )}
-      <View className="mt-1">
+      {/* Editable with a brand, the row is the pencil's 44 box with the text centred in it: its own air above. */}
+      <View className={edits && item.brand ? undefined : edits ? "mt-2" : "mt-1"}>
         {edits ? (
           <InlineText
             field="brand"
@@ -246,7 +247,7 @@ export function ItemDetails({ item, items, pairWeights, onAvailability, edits, i
         ) : null}
       </View>
 
-      <View className="mt-12">
+      <View className="mt-8">
         <Meta>{t("item.where")}</Meta>
         <View className="mt-2">
           <Segmented
@@ -261,7 +262,7 @@ export function ItemDetails({ item, items, pairWeights, onAvailability, edits, i
         {failed("availability", t("item.availabilityFailed"))}
       </View>
 
-      <View className="mt-8">
+      <View className="mt-2">
         <SpecTable rows={rows} />
       </View>
 
