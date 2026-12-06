@@ -142,14 +142,14 @@ export type TodayPlan =
   /** Every candidate was skipped, or the filters left nothing. */
   | { kind: "empty"; lastSkip: TodayRecord | null; req: StylingRequest };
 
-const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
-
 /**
  * Everything Today shows, from the wardrobe, the day, what the user already answered today, and the session's
  * nudges and swaps. Pure, so the screen and the tests agree on what "today" is.
  *
- * Skipped and disliked outfits are removed from today's candidates, so skipping reveals the next one; recent worn
- * outfits feed the engine's freshness penalty.
+ * A look skipped or disliked today is not offered again that day, nor anything that is the same look to the eye
+ * (engine `isSameLook`: the same top and trousers, or one piece apart, which covers the look shown before a swap that
+ * was then skipped). The engine leaves them out before it picks, so each skip reveals a fresh set of candidates for as
+ * long as the wardrobe has other combinations. Recent worn outfits feed the engine's freshness penalty.
  */
 export function planToday(args: {
   items: Item[];
@@ -176,9 +176,7 @@ export function planToday(args: {
 
   const answered = history.today.filter((r) => r.feedback !== "worn").map((r) => r.itemIds);
   const lastSkip = [...history.today].reverse().find((r) => r.feedback !== "worn") ?? null;
-  const open = generateCandidates(items, req, pairWeights).filter(
-    (c) => !answered.some((ids) => sameSet(ids, c.items.map((i) => i.id)))
-  );
+  const open = generateCandidates(items, req, pairWeights, answered);
   const preferred = preferredId ? open.find((c) => c.outfit_id === preferredId) : undefined;
   const next = preferred ?? open[0];
   if (!next) return { kind: "empty", lastSkip, req };

@@ -371,13 +371,13 @@ export async function outfitToday(args: unknown, ctx: ToolContext, deps: OutfitD
     // A holiday for someone who does not keep it starts one "dressier" step up, as the app's defaultAdjustment.
     { temp_steps: 0, formality_steps: plan.festive ? FESTIVE_FORMALITY_STEPS : 0 },
   );
-  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
   const byId = new Map(wardrobe.items.map((i) => [i.id, i]));
   // don't touch / the saved bonus goes into the weights the engine SCORES with, never into pair_weights (it would be
   // banked as wears); an absent or empty list returns the same weights, so nothing changes without saved outfits.
   const scoring = withSavedPairs(wardrobe.weights, saved ?? undefined);
-  const candidates = generateCandidates(wardrobe.items, req, scoring)
-    .filter((c) => !history.answeredToday.some((ids) => same(ids, c.items.map((i) => i.id))))
+  // Today's answered looks go into the engine, as in the app's planToday: not only the exact sets but anything that is
+  // the same look to the eye is left out before the pick, so the list is full again after every answer.
+  const candidates = generateCandidates(wardrobe.items, req, scoring, history.answeredToday)
     .slice(0, MAX_CANDIDATES)
     .map((c) => ({
       outfit_id: c.outfit_id,

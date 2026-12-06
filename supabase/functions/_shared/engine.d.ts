@@ -30,7 +30,7 @@ export declare const FESTIVE_FORMALITY_STEPS: number;
 export declare const RECENT_WEARS_DAYS: number;
 export declare function withSavedPairs(weights: PairWeights, saved: readonly SavedOutfitSignal[] | undefined): PairWeights;
 export declare function adjustRequest(req: StylingRequest, adj: DayAdjustment): StylingRequest;
-export declare function generateCandidates(items: Item[], req: StylingRequest, weights: PairWeights): CandidateOutfit[];
+export declare function generateCandidates(items: Item[], req: StylingRequest, weights: PairWeights, avoid?: readonly (readonly string[])[]): CandidateOutfit[];
 /** A wardrobe's garment vectors and pair comparisons, remembered (packages/engine/src/scoring.ts). Opaque here. */
 export type StyleModel = { readonly taste: unknown };
 export declare function buildStyleModel(wardrobe: readonly Item[], weights: PairWeights): StyleModel;
