@@ -18,6 +18,41 @@ export const timing = (duration: number) => ({ duration, easing: easeOut });
  */
 export const focusRingProps: object = Platform.OS === "web" ? { dataSet: { focusring: "" } } : {};
 
+/**
+ * What a control does under a resting mouse pointer (DESIGN.md section 4): `wash` = an `ivory-deep` background
+ * (outlined and bare controls, rows), `dim` = opacity 0.88 (filled and text buttons), `ink` = its text turns `ink`
+ * (navigation words, tabs, segments, links).
+ */
+export type HoverKind = "wash" | "dim" | "ink";
+
+const NO_HOVER: object = {};
+// Built once per kind, so a control's props keep their identity between renders.
+const hoverSet = (extra: object): Record<HoverKind, object> => ({
+  wash: { dataSet: { ...extra, hover: "wash" } },
+  dim: { dataSet: { ...extra, hover: "dim" } },
+  ink: { dataSet: { ...extra, hover: "ink" } },
+});
+const HOVER = hoverSet({});
+const HOVER_WITH_RING = hoverSet({ focusring: "" });
+
+/**
+ * Spread onto the element that should answer a resting mouse pointer: on web it adds `data-hover="<kind>"`, which
+ * global.css styles inside `@media (hover: hover) and (pointer: fine)`, so a touch screen never hovers and no
+ * React state or handler is involved. The stylesheet also keeps a disabled control (or anything inside one) still.
+ *
+ * Put it on an element whose changed property is not set inline (a `style` prop or a Reanimated style wins over a
+ * stylesheet rule): `wash` on the box that owns the frame, `dim` and `ink` on the pressable itself.
+ * @param kind which answer; `null` for none (a selected chip, the current tab), so call sites stay one spread.
+ * @param withFocusRing pass true INSTEAD of also spreading {@link focusRingProps}: both write `dataSet`, and of
+ * two spreads the later one would replace the earlier, silently dropping the focus ring or the hover.
+ * @returns props for a View or Pressable; an empty object on native, where nothing hovers.
+ */
+export function hoverProps(kind: HoverKind | null, withFocusRing = false): object {
+  if (Platform.OS !== "web") return NO_HOVER;
+  if (kind === null) return withFocusRing ? focusRingProps : NO_HOVER;
+  return (withFocusRing ? HOVER_WITH_RING : HOVER)[kind];
+}
+
 /** The state of a pressable that screen readers must hear: one of the pairs the helper below knows how to say. */
 export type A11yState = {
   /** Tabs, list choices. Role tab / option. */

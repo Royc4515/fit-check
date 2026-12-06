@@ -15,3 +15,37 @@
   outline: 2px solid theme("colors.ink");
   outline-offset: 2px;
 }
+
+/* Mouse hover for src/components/ui (DESIGN.md section 4 "ריחוף"). Opt-in via `hoverProps` (data-hover), three
+   kinds: wash (ivory-deep ground), dim (opacity 0.88), ink (the words turn ink).
+   - Inside (hover: hover) and (pointer: fine) because a touch screen leaves :hover stuck on the last thing tapped;
+     the transitions are inside too, so a phone is byte-for-byte as before.
+   - Each rule outweighs one class on purpose: react-native-web and NativeWind both write single-class rules, in an
+     order we do not control. An inline style still wins, so the attribute sits where the property is not inline.
+   - Each kind transitions only the property it changes. A wider list would also catch the opacity Reanimated
+     writes every frame on the underline inside a tab and smear that fade.
+   - The :not() list: a disabled control never answers, whether the attribute is on the pressable itself or on a
+     box inside it. react-native-web marks a disabled pressable with aria-disabled, and a <button> with disabled.
+   - `ink` reaches the descendants because the colour is a class on the Text inside the pressable, not inherited. */
+@media (hover: hover) and (pointer: fine) {
+  /* 120ms and the curve are motion.pressMs and motion.easeOut (src/theme/tokens.ts): the press's own timing. */
+  [data-hover="wash"] {
+    transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  [data-hover="dim"] {
+    transition: opacity 120ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  [data-hover="ink"] * {
+    transition: color 120ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  [data-hover="wash"]:hover:not([aria-disabled="true"], [disabled], [aria-disabled="true"] *, [disabled] *) {
+    background-color: theme("colors.ivory-deep");
+  }
+  [data-hover="dim"]:hover:not([aria-disabled="true"], [disabled], [aria-disabled="true"] *, [disabled] *) {
+    opacity: 0.88;
+  }
+  [data-hover="ink"]:hover:not([aria-disabled="true"], [disabled], [aria-disabled="true"] *, [disabled] *) * {
+    color: theme("colors.ink");
+  }
+}

@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { layout } from "../../theme/tokens";
 import { Icon } from "./Icon";
-import { focusRingProps, selectionHaptic, usePressFeedback, webStateProps } from "./interaction";
+import { focusRingProps, hoverProps, selectionHaptic, usePressFeedback, webStateProps } from "./interaction";
 import { Swatch } from "./Swatch";
 
 type Props = {
@@ -46,7 +46,8 @@ const LONG_PRESS_MS = 350;
  * Semantics: every chip is a toggle button, so `selected` is `aria-pressed` on the web (also for chips in a
  * single-choice row: the row is a group of buttons, not a radiogroup, so one model holds everywhere). A removable
  * chip is an action, not a toggle, and carries no pressed state. The hit box is a real 44×44 minimum on every
- * platform (react-native-web ignores `hitSlop`).
+ * platform (react-native-web ignores `hitSlop`). Under a resting mouse pointer an unselected chip takes an
+ * ivory-deep wash; a selected one stays as it is.
  */
 export function Chip({
   label,
@@ -107,7 +108,13 @@ export function Chip({
       }}
     >
       <Animated.View style={pressStyle}>
-        <View className={`flex-row items-center rounded border px-3 ${frame} ${stretch ? "justify-center" : ""}`} style={{ height: layout.chip }}>
+        {/* Hover lives on the visible 36 box, not on the 44 pressable: the wash must stop at the rounded frame.
+            None while selected: ivory-deep under the ivory label of an ink chip would erase it. */}
+        <View
+          {...hoverProps(selected ? null : "wash")}
+          className={`flex-row items-center rounded border px-3 ${frame} ${stretch ? "justify-center" : ""}`}
+          style={{ height: layout.chip }}
+        >
           {swatch ? (
             <View className="me-2">
               <Swatch color={swatch} size={12} accessibilityLabel={label} />

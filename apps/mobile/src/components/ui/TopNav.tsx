@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { colors, layout } from "../../theme/tokens";
 import { Button } from "./Button";
-import { focusRingProps, webStateProps } from "./interaction";
+import { hoverProps, webStateProps } from "./interaction";
 import type { NavProps } from "./TabBar";
 
 const INDICATOR = 2;
@@ -11,8 +11,8 @@ const TAB_PAD = 16;
 
 /**
  * Desktop navigation (DESIGN.md section 3 "שלד", 900px and up): a thin 64 bar on ivory with a hairline below. Brand
- * mark at the start, the destinations as body-sm text in the middle (selected = ink with a 2px underline), Add as
- * an ink button at the end. Same props as TabBar plus the brand, so the shell can swap one for the other by width.
+ * mark at the start, the destinations as body-sm text in the middle (selected = ink with a 2px underline; the others
+ * turn ink under a resting mouse pointer), Add as an ink button at the end. Same props as TabBar plus the brand, so the shell can swap one for the other by width.
  */
 export function TopNav<K extends string>({ items, activeKey, onSelect, add, brand }: NavProps<K> & { brand: ReactNode }) {
   return (
@@ -27,7 +27,7 @@ export function TopNav<K extends string>({ items, activeKey, onSelect, add, bran
             const active = item.key === activeKey;
             return (
               <Pressable
-                {...focusRingProps}
+                {...hoverProps(active ? null : "ink", true)}
                 key={item.key}
                 onPress={() => onSelect(item.key)}
                 accessibilityRole="tab"
