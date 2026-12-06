@@ -2,7 +2,7 @@ import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { layout, type ColorToken } from "../../theme/tokens";
 import { Icon, type IconName } from "./Icon";
-import { focusRingProps, usePressFeedback, webStateProps } from "./interaction";
+import { hoverProps, usePressFeedback, webStateProps } from "./interaction";
 
 type Common = {
   onPress: () => void;
@@ -69,14 +69,21 @@ const DOT = 8;
  * - `outline`: hairline frame, secondary.
  * - `text`: ink text over a hairline underline, 44 hit area.
  * - `icon`: 44×44, glyph only, label required; `outlined` makes it a 48 hairline square to sit beside a button.
- * Press = scale 0.97 in 120ms; disabled = 0.4 and inert. Web shows the keyboard focus ring.
+ * Press = scale 0.97 in 120ms; disabled = 0.4 and inert. Web shows the keyboard focus ring, and under a resting
+ * mouse pointer `outline` and `icon` take an ivory-deep wash while `primary`, `ink` and `text` dim to 0.88.
  */
 export function Button(props: ButtonProps) {
   const { onPressIn, onPressOut, pressStyle } = usePressFeedback();
   const disabled = props.disabled ?? false;
   const expanded = props.expanded;
+  // `outline` hovers on its framed box further down, not here: the wash has to end at the rounded frame and shrink
+  // with it on press, and the pressable is a square that does neither.
+  const pressableHover = props.variant === "outline" ? null : props.variant === "icon" ? "wash" : "dim";
+  // don't touch / opacity goes inline only while disabled: an inline `opacity: 1` would beat the stylesheet's hover
+  // dim on every enabled button (global.css, data-hover="dim").
+  const inert = disabled ? { opacity: DISABLED_OPACITY } : null;
   const common = {
-    ...focusRingProps,
+    ...hoverProps(pressableHover, true),
     ...webStateProps({ expanded }),
     onPress: props.onPress,
     onPressIn,
@@ -96,7 +103,7 @@ export function Button(props: ButtonProps) {
         accessibilityState={{ disabled, selected, expanded }}
         {...webStateProps({ pressed: props.selected, expanded })}
         className={`items-center justify-center rounded ${props.outlined ? `border ${selected ? "border-ink" : "border-hairline"}` : ""} ${props.surface ? "bg-ivory" : ""}`}
-        style={{ width: side, height: side, opacity: disabled ? DISABLED_OPACITY : 1 }}
+        style={{ width: side, height: side, ...inert }}
       >
         <Animated.View style={pressStyle}>
           {/* mirrorInRtl is safe for every icon: Icon only flips the directional ones. */}
@@ -125,7 +132,7 @@ export function Button(props: ButtonProps) {
         className={`justify-center ${width}`}
         // minWidth: a one-word text button ("Skip") is narrower than 44, and react-native-web has no hitSlop. The
         // label stays at the start (alignSelf below), so the extra width is invisible.
-        style={{ minHeight: layout.hit, minWidth: layout.hit, opacity: disabled ? DISABLED_OPACITY : 1 }}
+        style={{ minHeight: layout.hit, minWidth: layout.hit, ...inert }}
       >
         {/* Underline is a bordered wrapper: RN cannot offset or colour text-decoration. */}
         <Animated.View style={[pressStyle, { alignSelf: "flex-start" }]}>
@@ -149,12 +156,16 @@ export function Button(props: ButtonProps) {
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       accessibilityState={{ disabled, expanded }}
       className={width}
-      style={{ opacity: disabled ? DISABLED_OPACITY : 1 }}
+      style={inert}
     >
       {/* The animated layer carries only the transform; colours sit on a plain View because NativeWind ignores
           className on Reanimated views. */}
       <Animated.View style={pressStyle}>
-        <View className={`flex-row items-center justify-center rounded px-6 ${s.box}`} style={{ height: layout.control }}>
+        <View
+          {...hoverProps(variant === "outline" ? "wash" : null)}
+          className={`flex-row items-center justify-center rounded px-6 ${s.box}`}
+          style={{ height: layout.control }}
+        >
           {props.icon ? (
             <View className="me-2">
               <Icon name={props.icon} color={s.icon} mirrorInRtl />

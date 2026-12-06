@@ -9,6 +9,56 @@
 - `outfit.ts`: `planToday({ viewId })` returns `browse` (index, count, prevId, nextId, looks); `lookIdOf`. `plans.ts`: `planDays({ views })`. Tests: `browse.test.ts`.
 - Look at: Today: swipe both ways and back to the first look; open "כל ההצעות", pick the third; skip, then "ביטול".
 
+## 2026-12-06 (design pass, fifth round: the layout the second check left open, and the frozen tap)
+
+- The swap sheet no longer reshuffles its tiles while it closes: it keeps showing what it showed when you picked.
+- Today with an empty wardrobe on desktop: the empty state's heading is level with the page title.
+- Insights on desktop is two columns: the numbers, the 30-day strip and the AI cost at the start, the recent outfits beside them from the same line. It was one 720 column with the rest of the page empty. The phone is unchanged.
+- Skip and swap: the engine plans the next look about six times faster (a weekday plan 993 → about 150 ms in node; in the app, tap to the worst frame about 220 → 110-140 ms). Same results, to the bit; 5 new tests hold that.
+- Desktop: the wardrobe's colour swatches and the words in the AI redraw composer answer a resting mouse pointer, like every other control.
+- Look at: Insights at 1280 in both languages; Today → skip a few times, and swap a garment. Hover a colour in the wardrobe's row. `design/screens/2026-12-06-insights-1280-he.png`, `…-insights-1280-en.png`, `…-today-empty-1280-he.png`.
+
+## 2026-12-06 (design pass, fourth round: what the second independent check found)
+
+- A second pick while the first one's photo was loading emptied the slot for about 1.5 s and then popped the abandoned garment. The garment that stands now stays whole through any number of picks and cross-fades once, to the last one (89 empty frames → 0). This was there before the pass too; my earlier "never an empty slot" was wrong.
+- The flat-lay's ground follows the garment that stands, so it turns with the garment and not 600 ms ahead of it.
+- Each number has its own fade, mounted with its garment: no blink on a day tab, no number ahead of a late garment, no pop in the builder.
+- A photo that is in neither store is replaced by the garment's drawing, with its number, instead of a hole.
+- A skip to a look that keeps a garment (common since the fresh-looks change) replaces the whole picture: the kept garment leaves and enters with the others. It had stood alone, without its number, until the new photos came.
+- Insights: the garment types under a date read top · bottom · shoes · layer (they were in the database's order) and take two lines (every English row at 390 was cut).
+- Today, empty wardrobe: "חולצות, מכנסיים ונעליים" / "tops, trousers and shoes" (was "and … and"). Desktop Today no longer scrolls by 26 px at 1280x900.
+- Look at: Today → open a garment's alternatives and pick two quickly on a slow connection; Insights in English on a phone. `design/screens/2026-12-06-today-photo-lost-390-he.png`, `…-today-empty-390-*`, `…-insights-rows-390-en.png`.
+- Still open: see `docs/TASKS.md`, "Open, not built".
+
+## 2026-12-06 (design pass, third round: what the checker left open in `FlatLay`, three small ones)
+
+- A swap no longer shows a one-frame hole: the outgoing garment keeps its node and its loaded photo (layers keyed by garment).
+- A number stays with the garment that stands in its slot. During a swap or a day-tab change the old garment kept standing while its number had already left; on a skip the old garments leave at once and so do the numbers.
+- The 800 ms cap counts from the outfit's first photo, not from the mount: on the web a photo outside the viewport is not requested, so tiles far down a grid had used the cap up and assembled garment by garment once scrolled to. Fast fling on a slow connection: 10 of 16 tiles partial → 2.
+- The fade starts on the frame after the commit. A swap to a cached garment popped (0 → 0.95 in 17 ms, the commit ate the animation); it now plays the full 180 ms.
+- Item screen: a brand that wraps keeps 13 px under the name, pencil on its first line. Outfit tile: the lift stays while the pointer is on the heart. Chip: the whole 44 box answers the pointer.
+- Hover also on the insight rows (outfits and the garments in their sheet), Today's weather and place line, and `Stepper`'s side buttons.
+- Empty account: Today, wardrobe, outfits, insights and archive checked in both languages. The empty wardrobe's body repeated its title ("הארון ריק" twice); it now only says what to do.
+- Look at: Today → swap a garment twice (the second is cached); `/outfits` with many saved looks, flung fast. Cost: a first load with one very late photo waits about 240 ms longer for the others.
+
+## 2026-12-06 (design pass, second round: profile order, insight rows, hover on every control, the checker's fixes)
+
+- Profile: the settings come first and this month's usage follows them (Roy approved). The screen used to open on three meters.
+- Insights: each recent outfit row starts with its picture, then the date, the weekday and one line of garment types; the picture used to sit at the far end, a column of air away from its date.
+- Desktop: buttons, chips, rows, tabs and navigation answer a resting mouse pointer in 120 ms (`hoverProps` + `global.css`; DESIGN.md section 4 "ריחוף"). Touch is unchanged. Faint text inside a washed row steps up to `ink-soft`.
+- Web: selected text is ink on hairline, and the desktop scrollbar is thin and hairline (DESIGN.md section 4 "הדפדפן עצמו").
+- From the independent check of the first round: an outfit's 01-04 numbers no longer appear before its garments after a skip or a day-tab change; a garment that arrives after the 800 ms cap fades in instead of popping; an open name or brand field keeps 8 px from its neighbour.
+- Look at: `/profile`, `/insights`, Today on a slow connection after "skip", any button under a mouse. Screens: `design/screens/2026-12-06-profile-*`, `-insights-*`, `-control-hover-*`. Not verified: native, Safari and Firefox, an empty account; the scrollbar by computed style only. Still open: `docs/TASKS.md`, "Design pass".
+
+## 2026-12-06 (design pass: screens open at once, outfits arrive whole, item spacing, desktop hover)
+
+- Why: Roy asked for a full review of the app and the site, "pretty and smooth". The still screens were already consistent; what was not smooth was time: empty frames after a tap and outfits assembling garment by garment.
+- Web: every screen is in the first bundle (`app.json`, `asyncRoutes.web: false`). The first visit to a tab painted about 380 ms of empty page while its bundle came down; now 94-122 ms. The bundle grew by 270 KB (3.25 → 3.52 MB before compression).
+- `FlatLay`: an outfit's garments enter together once all its photos are in (or failed), with the 01-04 numbers; a swapped garment's predecessor stays until the new photo is in. After 800 ms (`motion.arrivalCapMs`) what has loaded enters anyway.
+- Item screen: the brand's pencil sits on the brand's line; 28 px less dead space above "איפה הפריט"; the tag table no longer draws a second rule 32 px under the availability control's.
+- Desktop: a mouse pointer resting on an item tile or an outfit tile raises the lift shadow (no scale). DESIGN.md section 1 now names hover as a raised state.
+- Look at: `/outfits` on a slow connection (tiles appear whole); the first tap on each tab after a reload; an item's top block; hovering the wardrobe grid at desktop width. Screens: `design/screens/2026-12-06-*`. Not verified: native Android and iOS.
+
 ## 2026-12-06 (mcp function deployed: style vectors and fresh looks)
 
 - What: the `mcp` Edge Function went from version 19 to version 20, built from `main` at the merge of PR #92 (it carries PRs #90 and #91: style-vector scoring and today's answered looks left out of `outfit_today`). Roy approved the deploy. Claude's `outfit_today` now ranks with the same engine as the app.

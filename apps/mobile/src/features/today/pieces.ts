@@ -4,6 +4,18 @@ import type { CandidateOutfit, Item } from "@fit-check/schema";
 export const SLOT_ORDER = ["top", "bottom", "shoes", "layer"] as const;
 
 /**
+ * A list as a sentence says it: "a", "a and b", "a, b and c". The words used to be joined with "and" alone, which
+ * read "tops and trousers and shoes" on an empty wardrobe (independent check, 2026-12-06). Not `Intl.ListFormat`:
+ * Hermes does not ship it.
+ * @param comma - between all but the last two (`today.comma`).
+ * @param and - before the last, with its own spaces (`today.and`: " ו" joins the next word in Hebrew).
+ */
+export function wordList(words: readonly string[], comma: string, and: string): string {
+  if (words.length <= 1) return words[0] ?? "";
+  return `${words.slice(0, -1).join(comma)}${and}${words[words.length - 1]}`;
+}
+
+/**
  * "01".."04" for an item by reading order, so a garment's number on the flat-lay and its caption always agree.
  * @returns "00" when the id is not in the outfit (a caller bug, visible rather than thrown).
  */

@@ -1,15 +1,18 @@
 import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { colors } from "../../theme/tokens";
+import { colors, shadow } from "../../theme/tokens";
 import { Button } from "./Button";
-import { FlatLay, type FlatLayPiece } from "./FlatLay";
+import { FlatLay, flatLayTone, type FlatLayPiece } from "./FlatLay";
 import { Icon } from "./Icon";
-import { focusRingProps, usePressFeedback } from "./interaction";
+import { focusRingProps, hoverAreaProps, usePressFeedback } from "./interaction";
 import { Skeleton } from "./Skeleton";
 import { Meta } from "./Type";
 
 /** Space under the flat-lay: 8 gap + body-sm line (22) + meta line (18), the same as a wardrobe tile's caption. */
 export const OUTFIT_TILE_CAPTION_HEIGHT = 8 + 22 + 18;
+
+/** The flat-lay's `md` radius: the lift layer under it has the picture's own shape. */
+const PICTURE_RADIUS = 6;
 
 type Props = {
   /** The garments, placed by slot; numbers are not drawn on a tile. A deleted garment is simply not in the list. */
@@ -44,12 +47,14 @@ const RING = 2;
  * under it the name (or the garment types) in body-sm and a meta line. The whole tile is one button that opens the
  * outfit; the favourite heart at its top-end corner is a separate 44 button beside it in the tree (never a button
  * inside a button), filled = favourite, outline = not, with its state announced, so the meaning never rests on
- * colour. Press = the library's scale 0.97, no shadow at rest.
+ * colour. Press = the library's scale 0.97 with the lift under the picture; a resting mouse pointer raises the lift
+ * alone, like an item tile. No shadow at rest.
  */
 export function OutfitTile({ pieces, title, meta, onPress, accessibilityLabel, favorite, selected = false }: Props) {
-  const { onPressIn, onPressOut, pressStyle } = usePressFeedback();
+  const { onPressIn, onPressOut, onHoverIn, onHoverOut, pressStyle, liftStyle } = usePressFeedback();
   return (
-    <View>
+    // Hover is the whole tile's, heart included: see hoverAreaProps.
+    <View {...hoverAreaProps(onHoverIn, onHoverOut)}>
       <Pressable
         {...focusRingProps}
         onPress={onPress}
@@ -62,13 +67,16 @@ export function OutfitTile({ pieces, title, meta, onPress, accessibilityLabel, f
         <Animated.View style={pressStyle}>
           {/* A picture here: the button already says what it shows, and the garments are far under 44. */}
           <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
+            {/* Shadow layer under the picture, the picture's own shape; invisible at rest (DESIGN.md section 1). */}
+            <Animated.View
+              style={[{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0, borderRadius: PICTURE_RADIUS, backgroundColor: colors[flatLayTone(pieces)] }, shadow.lift, liftStyle]}
+            />
             <FlatLay pieces={pieces} numbered={false} radius="md" pieceFocusable={false} accessibilityLabel={accessibilityLabel} />
             {selected ? (
               <>
                 <View
                   pointerEvents="none"
-                  // 6: the tile's FlatLay radius "md".
-                  style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0, borderRadius: 6, borderWidth: RING, borderColor: colors.ink }}
+                  style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0, borderRadius: PICTURE_RADIUS, borderWidth: RING, borderColor: colors.ink }}
                 />
                 <View pointerEvents="none" className="absolute end-2 top-2 items-center justify-center rounded-sm bg-ink" style={{ width: 24, height: 24 }}>
                   <Icon name="check" color="ivory" />

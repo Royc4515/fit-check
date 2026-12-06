@@ -1,6 +1,6 @@
 import { Pressable, View } from "react-native";
 import { layout } from "../../theme/tokens";
-import { focusRingProps, selectionHaptic, webStateProps } from "./interaction";
+import { hoverProps, selectionHaptic, webStateProps } from "./interaction";
 
 /** Visible swatch sizes: 24 in the wardrobe colour row, 12 inside a chip (DESIGN.md section 4). */
 export type SwatchSize = 12 | 24;
@@ -46,7 +46,10 @@ export function Swatch({ color, size = 24, accessibilityLabel, selected = false,
   const side = (box - outer) / 2;
   return (
     <Pressable
-      {...focusRingProps}
+      // A pointer anywhere on the 44 box washes the ring box inside it (as a chip does): the 2px gap around the colour
+      // turns ivory-deep, and the colour itself never changes, since it is the garment's. A selected swatch stays still
+      // (DESIGN.md section 4: a selected control does not answer).
+      {...hoverProps(selected ? null : "host", true)}
       onPress={() => {
         selectionHaptic();
         onPress();
@@ -60,6 +63,7 @@ export function Swatch({ color, size = 24, accessibilityLabel, selected = false,
       style={{ width: box, height: box, marginHorizontal: -side, opacity: disabled ? 0.4 : 1 }}
     >
       <View
+        {...hoverProps("wash")}
         className={`items-center justify-center rounded ${selected ? "border-ink" : "border-transparent"}`}
         style={{ width: outer, height: outer, borderWidth: RING }}
       >

@@ -564,7 +564,22 @@ function pairTaste(model, a, b) {
 var clamp013 = (n) => Math.max(0, Math.min(1, n));
 function buildStyleModel(wardrobe, weights) {
   const vectors = /* @__PURE__ */ new Map();
-  const pairs = /* @__PURE__ */ new Map();
+  const cells = /* @__PURE__ */ new Map();
+  const cellOf = (x, y) => {
+    const lo = x < y ? x : y;
+    const hi = x < y ? y : x;
+    let row = cells.get(lo);
+    if (!row) {
+      row = /* @__PURE__ */ new Map();
+      cells.set(lo, row);
+    }
+    let cell = row.get(hi);
+    if (!cell) {
+      cell = {};
+      row.set(hi, cell);
+    }
+    return cell;
+  };
   const vector = (item) => {
     let v = vectors.get(item.id);
     if (!v) {
@@ -574,19 +589,25 @@ function buildStyleModel(wardrobe, weights) {
     return v;
   };
   const pair = (a, b) => {
-    const key = pairKey(a.id, b.id);
-    let reading = pairs.get(key);
+    const cell = cellOf(a.id, b.id);
+    let reading = cell.reading;
     if (reading === void 0) {
       const va = vector(a);
       const vb = vector(b);
       const fit = pairFit(va, vb);
       const score = pairHarmony(va, vb, fit);
       reading = score === null ? null : { fit, score };
-      pairs.set(key, reading);
+      cell.reading = reading;
     }
     return reading;
   };
-  return { vector, pair, taste: buildTaste(wardrobe, weights) };
+  const taste = buildTaste(wardrobe, weights);
+  const tasteOfPair = (a, b) => {
+    const cell = cellOf(a.id, b.id);
+    if (cell.taste === void 0) cell.taste = pairTaste(taste, a, b);
+    return cell.taste;
+  };
+  return { vector, pair, pairTaste: tasteOfPair, taste };
 }
 function pairings(items, model) {
   const layer = items.find((i) => slotOf(i) === "layer");
@@ -675,13 +696,40 @@ function daysBetween(a, b) {
   const [by, bm, bd] = b.split("-").map(Number);
   return Math.round((Date.UTC(ay, am - 1, ad) - Date.UTC(by, bm - 1, bd)) / 864e5);
 }
+var WEAR_INDEX = /* @__PURE__ */ new WeakMap();
+function wearIndex(req) {
+  const hit = WEAR_INDEX.get(req.recent_wears);
+  if (hit && hit.today === req.today && hit.length === req.recent_wears.length) return hit;
+  const ages = req.recent_wears.map((wear) => daysBetween(req.today, wear.date));
+  const byItem = /* @__PURE__ */ new Map();
+  req.recent_wears.forEach((wear, w) => {
+    for (const id of wear.item_ids) {
+      const list = byItem.get(id);
+      if (list) list.push(w);
+      else byItem.set(id, [w]);
+    }
+  });
+  const index = { today: req.today, length: req.recent_wears.length, ages, byItem };
+  WEAR_INDEX.set(req.recent_wears, index);
+  return index;
+}
 function recencyPenalty(items, req) {
   let penalty = 0;
   const ids = new Set(items.map((i) => i.id));
-  for (const wear of req.recent_wears) {
-    const age = daysBetween(req.today, wear.date);
+  const { ages, byItem } = wearIndex(req);
+  const hits = [];
+  for (const id of ids) {
+    const list = byItem.get(id);
+    if (list) for (const w of list) hits.push(w);
+  }
+  hits.sort((a, b) => a - b);
+  const visit = ids.size === 0 ? req.recent_wears.map((_, w) => w) : hits.filter((w, k) => k === 0 || hits[k - 1] !== w);
+  for (const w of visit) {
+    const wear = req.recent_wears[w];
+    const age = ages[w];
     if (age < 0) continue;
-    const overlap = wear.item_ids.filter((id) => ids.has(id)).length;
+    let overlap = 0;
+    for (const id of wear.item_ids) if (ids.has(id)) overlap++;
     if (age <= RECENCY.item_window_days) penalty -= overlap * RECENCY.item_penalty;
     const sameOutfit = overlap === ids.size && wear.item_ids.length === ids.size;
     if (sameOutfit && age <= RECENCY.outfit_window_days) penalty -= RECENCY.outfit_penalty;
@@ -689,12 +737,15 @@ function recencyPenalty(items, req) {
   return penalty;
 }
 function tasteScore(items, taste) {
+  return tasteOver(items, (a, b) => pairTaste(taste, a, b));
+}
+function tasteOver(items, pairOf) {
   let total = 0;
   let pairs = 0;
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
       pairs++;
-      total += pairTaste(taste, items[i], items[j]);
+      total += pairOf(items[i], items[j]);
     }
   }
   return pairs === 0 ? 0 : Math.tanh(TASTE.gain * total / pairs);
@@ -737,7 +788,7 @@ function outfitVector(items, req, weights, model = buildStyleModel(items, weight
     formality: weightedMean(ps, (p) => p.reading.fit.formality),
     context: contextFit(items, req),
     weather: weatherFit(items, req, model),
-    taste: tasteScore(items, model.taste)
+    taste: tasteOver(items, model.pairTaste)
   };
 }
 function scoreOutfit(items, req, weights, model = buildStyleModel(items, weights)) {
@@ -794,33 +845,58 @@ function preRank(items, req, limit) {
 function outfitId(items) {
   return items.map((i) => i.id).sort().join("+");
 }
+var tagSlot = (i) => i.tags.category;
+function candidateOf(s) {
+  return {
+    outfit_id: s.id,
+    items: s.combo.map((i) => ({
+      id: i.id,
+      slot: tagSlot(i),
+      name: i.name,
+      subcategory: i.tags.subcategory,
+      color_name: i.tags.color_name,
+      formality: i.tags.formality
+    })),
+    score: s.score,
+    breakdown: s.breakdown
+  };
+}
 function selectDiverse(scored, count) {
-  const topBottom = (s) => s.candidate.items.filter((i) => i.slot === "top" || i.slot === "bottom").map((i) => i.id).sort().join("+");
-  const best = scored[0]?.candidate.score ?? 0;
+  const keys = /* @__PURE__ */ new Map();
+  const topBottom = (s) => {
+    let key = keys.get(s);
+    if (key === void 0) {
+      key = s.combo.filter((i) => tagSlot(i) === "top" || tagSlot(i) === "bottom").map((i) => i.id).sort().join("+");
+      keys.set(s, key);
+    }
+    return key;
+  };
+  const best = scored[0]?.score ?? 0;
   const pick = (windowed, capped, chosen2) => {
     const uses = /* @__PURE__ */ new Map();
     const pairKeys = /* @__PURE__ */ new Set();
     for (const c of chosen2) {
       pairKeys.add(topBottom(c));
-      for (const i of c.candidate.items) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
+      for (const i of c.combo) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
     }
     const out = [...chosen2];
-    const pool = scored.filter((s) => !chosen2.includes(s) && (!windowed || s.candidate.score >= best - DIVERSITY.score_window));
+    const pool = scored.filter((s) => !chosen2.includes(s) && (!windowed || s.score >= best - DIVERSITY.score_window));
     while (out.length < count) {
       let bestIdx = -1;
       let bestValue = -Infinity;
       for (let i = 0; i < pool.length; i++) {
         const s = pool[i];
+        if (s.score <= bestValue) break;
         if (pairKeys.has(topBottom(s))) continue;
         let cost = 0;
         let over = false;
-        for (const item of s.candidate.items) {
+        for (const item of s.combo) {
           const n = uses.get(item.id) ?? 0;
-          if (capped && n >= DIVERSITY.max_uses[item.slot]) over = true;
-          cost += n * DIVERSITY.reuse_penalty * DIVERSITY.slot_weight[item.slot];
+          if (capped && n >= DIVERSITY.max_uses[tagSlot(item)]) over = true;
+          cost += n * DIVERSITY.reuse_penalty * DIVERSITY.slot_weight[tagSlot(item)];
         }
         if (over) continue;
-        const value = s.candidate.score - cost;
+        const value = s.score - cost;
         if (value > bestValue) {
           bestValue = value;
           bestIdx = i;
@@ -830,14 +906,14 @@ function selectDiverse(scored, count) {
       const [p] = pool.splice(bestIdx, 1);
       out.push(p);
       pairKeys.add(topBottom(p));
-      for (const i of p.candidate.items) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
+      for (const i of p.combo) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
     }
     return out;
   };
   let chosen = pick(true, true, []);
   if (chosen.length < count) chosen = pick(false, true, chosen);
   if (chosen.length < count) chosen = pick(false, false, chosen);
-  return chosen.map((c) => c.candidate);
+  return chosen.map(candidateOf);
 }
 function noRepeatOutfits(req) {
   if (!req.context.no_repeat_with_key) return /* @__PURE__ */ new Set();
@@ -884,7 +960,8 @@ function generateCandidates(items, req, weights, avoid = []) {
       for (const s of shoes) {
         for (const l of layers) {
           const combo = [t, b, s, l].filter((i) => i !== null);
-          if (blocked.has(outfitId(combo))) continue;
+          const id = outfitId(combo);
+          if (blocked.has(id)) continue;
           const f = outfitFormality(combo);
           if (f < lo - OUTFIT_FORMALITY_TOLERANCE || f > hi + OUTFIT_FORMALITY_TOLERANCE) continue;
           if (avoid.length > 0) {
@@ -892,27 +969,12 @@ function generateCandidates(items, req, weights, avoid = []) {
             if (avoid.some((ids) => isSameLook(look, ids, slotById))) continue;
           }
           const { score, ...breakdown } = scoreOutfit(combo, req, weights, model);
-          scored.push({
-            combo,
-            candidate: {
-              outfit_id: outfitId(combo),
-              items: combo.map((i) => ({
-                id: i.id,
-                slot: i.tags.category,
-                name: i.name,
-                subcategory: i.tags.subcategory,
-                color_name: i.tags.color_name,
-                formality: i.tags.formality
-              })),
-              score,
-              breakdown
-            }
-          });
+          scored.push({ combo, id, score, breakdown });
         }
       }
     }
   }
-  scored.sort((a, b) => b.candidate.score - a.candidate.score || a.candidate.outfit_id.localeCompare(b.candidate.outfit_id));
+  scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   return selectDiverse(scored, req.max_candidates);
 }
 

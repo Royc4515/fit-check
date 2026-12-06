@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { layout } from "../../theme/tokens";
-import { focusRingProps, selectionHaptic, usePressFeedback } from "./interaction";
+import { hoverProps, selectionHaptic, usePressFeedback } from "./interaction";
 
 type Side = { label: string; onPress: () => void };
 
@@ -25,7 +25,7 @@ function SideButton({ side, disabled, align }: { side: Side; disabled: boolean; 
   const { onPressIn, onPressOut, pressStyle } = usePressFeedback();
   return (
     <Pressable
-      {...focusRingProps}
+      {...hoverProps("dim", true)}
       onPress={() => {
         selectionHaptic();
         side.onPress();
@@ -37,7 +37,8 @@ function SideButton({ side, disabled, align }: { side: Side; disabled: boolean; 
       accessibilityLabel={side.label}
       accessibilityState={{ disabled }}
       className="flex-1 justify-center"
-      style={{ minHeight: layout.hit, alignItems: align === "start" ? "flex-start" : "flex-end", opacity: disabled ? 0.4 : 1 }}
+      // don't touch / opacity is inline only while disabled: an inline 1 would beat the stylesheet's hover dim.
+      style={{ minHeight: layout.hit, alignItems: align === "start" ? "flex-start" : "flex-end", ...(disabled ? { opacity: 0.4 } : null) }}
     >
       <Animated.View style={pressStyle}>
         <Text className="font-body text-body-sm text-ink" numberOfLines={1}>

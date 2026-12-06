@@ -1,11 +1,12 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, View } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, ScreenColumn, ScreenHeader } from "../../components/ui";
 import { fetchMonthSpend, fetchWornOutfits, summarizeSpend, summarizeWears, wearsToday, type AiCallRow, type WornOutfit } from "../../data/insights";
 import { useWardrobe } from "../../data/WardrobeProvider";
+import { layout } from "../../theme/tokens";
 import { refreshOutfits } from "../outfits/store";
 import { useBookmark } from "../today/useBookmark";
 import { SpendSection, type SpendState } from "./SpendSection";
@@ -68,6 +69,8 @@ export function InsightsView({ onBack, userId }: { onBack: () => void; userId: s
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Desktop: two columns (DESIGN.md section 3: more columns, not a stretched phone), the cost under the wears' numbers.
+  const desktop = useWindowDimensions().width >= layout.desktopMin;
   const wardrobe = useWardrobe();
 
   const bookmark = useBookmark(userId);
@@ -104,7 +107,7 @@ export function InsightsView({ onBack, userId }: { onBack: () => void; userId: s
   return (
     <View className="flex-1 bg-ivory">
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 48 }}>
-        <ScreenColumn>
+        <ScreenColumn wide={desktop}>
           <View style={{ paddingTop: insets.top + 8 }}>
             {/* The glyph sits 10px inside its 44 box; pulling the box out by 8 lines the arrow up with the title's edge. */}
             <View style={{ alignSelf: "flex-start", marginStart: -8 }}>
@@ -113,11 +116,19 @@ export function InsightsView({ onBack, userId }: { onBack: () => void; userId: s
             <ScreenHeader title={t("insights.title")} safeArea={false} />
           </View>
           <View className="mt-8">
-            <WearsSection state={wears} onOpenItem={openItem} onEmptyAction={() => router.navigate("/")} bookmark={bookmark} />
+            <WearsSection
+              state={wears}
+              onOpenItem={openItem}
+              onEmptyAction={() => router.navigate("/")}
+              bookmark={bookmark}
+              aside={desktop ? <SpendSection state={spendState} /> : undefined}
+            />
           </View>
-          <View className="mt-12">
-            <SpendSection state={spendState} />
-          </View>
+          {desktop ? null : (
+            <View className="mt-12">
+              <SpendSection state={spendState} />
+            </View>
+          )}
         </ScreenColumn>
       </ScrollView>
     </View>

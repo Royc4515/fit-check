@@ -41,6 +41,8 @@ export type StyleModel = {
   vector: (item: Item) => GarmentVector;
   /** null when the two share a slot or one has none (outerwear, accessories). */
   pair: (a: Item, b: Item) => PairReading | null;
+  /** `pairTaste` of the two, remembered. */
+  pairTaste: (a: Item, b: Item) => number;
   taste: TasteModel;
 };
 
@@ -51,7 +53,25 @@ export type StyleModel = {
  */
 export function buildStyleModel(wardrobe: readonly Item[], weights: PairWeights): StyleModel {
   const vectors = new Map<string, GarmentVector>();
-  const pairs = new Map<string, PairReading | null>();
+  // One cell per unordered pair, found by the two ids in two maps: no key string is built per lookup. Building
+  // `pairKey` strings for the reading and again for the taste, for every pair of thousands of outfits, was a fifth of a
+  // plan's time (2026-12-06). A cell keeps what the first call worked out, as the string-keyed cache did.
+  const cells = new Map<string, Map<string, { reading?: PairReading | null; taste?: number }>>();
+  const cellOf = (x: string, y: string) => {
+    const lo = x < y ? x : y;
+    const hi = x < y ? y : x;
+    let row = cells.get(lo);
+    if (!row) {
+      row = new Map();
+      cells.set(lo, row);
+    }
+    let cell = row.get(hi);
+    if (!cell) {
+      cell = {};
+      row.set(hi, cell);
+    }
+    return cell;
+  };
   const vector = (item: Item) => {
     let v = vectors.get(item.id);
     if (!v) {
@@ -61,19 +81,26 @@ export function buildStyleModel(wardrobe: readonly Item[], weights: PairWeights)
     return v;
   };
   const pair = (a: Item, b: Item) => {
-    const key = pairKey(a.id, b.id);
-    let reading = pairs.get(key);
+    const cell = cellOf(a.id, b.id);
+    let reading = cell.reading;
     if (reading === undefined) {
       const va = vector(a);
       const vb = vector(b);
       const fit = pairFit(va, vb);
       const score = pairHarmony(va, vb, fit);
       reading = score === null ? null : { fit, score };
-      pairs.set(key, reading);
+      cell.reading = reading;
     }
     return reading;
   };
-  return { vector, pair, taste: buildTaste(wardrobe, weights) };
+  const taste = buildTaste(wardrobe, weights);
+  // Symmetric (an unordered key, and addition commutes), so one value per unordered pair is exact.
+  const tasteOfPair = (a: Item, b: Item) => {
+    const cell = cellOf(a.id, b.id);
+    if (cell.taste === undefined) cell.taste = pairTaste(taste, a, b);
+    return cell.taste;
+  };
+  return { vector, pair, pairTaste: tasteOfPair, taste };
 }
 
 /** An outfit as numbers: what `scoreOutfit` fuses. Kept apart from the score so tests and tools can read the parts. */
@@ -213,14 +240,52 @@ function daysBetween(a: string, b: string): number {
   return Math.round((Date.UTC(ay, am - 1, ad) - Date.UTC(by, bm - 1, bd)) / 86_400_000);
 }
 
+/** A request's wears, worked out once: each one's age, and for each garment the wears it is in (one entry per time). */
+type WearIndex = { today: string; length: number; ages: number[]; byItem: Map<string, number[]> };
+// Remembered per wear list. A request is scored for thousands of outfits, and parsing the same two dates for every
+// outfit and every wear, then scanning every wear for the outfit's garments, was most of a skip's time (profile,
+// 2026-12-06: 8.2 of 12 s in a benchmark of 30 plans with 60 wears). Keyed on the list itself; `today` and the length
+// are checked as well, so a list reused for another day, or grown in place, is worked out again.
+const WEAR_INDEX = new WeakMap<object, WearIndex>();
+function wearIndex(req: StylingRequest): WearIndex {
+  const hit = WEAR_INDEX.get(req.recent_wears);
+  if (hit && hit.today === req.today && hit.length === req.recent_wears.length) return hit;
+  const ages = req.recent_wears.map((wear) => daysBetween(req.today, wear.date));
+  const byItem = new Map<string, number[]>();
+  req.recent_wears.forEach((wear, w) => {
+    for (const id of wear.item_ids) {
+      const list = byItem.get(id);
+      if (list) list.push(w);
+      else byItem.set(id, [w]);
+    }
+  });
+  const index = { today: req.today, length: req.recent_wears.length, ages, byItem };
+  WEAR_INDEX.set(req.recent_wears, index);
+  return index;
+}
+
 /** Negative number: items worn recently and full outfits repeated recently. */
 export function recencyPenalty(items: Item[], req: StylingRequest): number {
   let penalty = 0;
   const ids = new Set(items.map((i) => i.id));
-  for (const wear of req.recent_wears) {
-    const age = daysBetween(req.today, wear.date);
+  const { ages, byItem } = wearIndex(req);
+  // Only the wears that share a garment with the outfit can change the penalty. Counted per entry, as the wear lists
+  // them, and visited in the list's order: the same subtractions in the same order, so the same number to the bit.
+  // One entry per shared garment, sorted: a wear's entries sit together and their count is its overlap.
+  const hits: number[] = [];
+  for (const id of ids) {
+    const list = byItem.get(id);
+    if (list) for (const w of list) hits.push(w);
+  }
+  hits.sort((a, b) => a - b);
+  // An outfit with no garments shares nothing yet is "the same outfit" as a wear with none: the plain scan keeps that.
+  const visit = ids.size === 0 ? req.recent_wears.map((_, w) => w) : hits.filter((w, k) => k === 0 || hits[k - 1] !== w);
+  for (const w of visit) {
+    const wear = req.recent_wears[w]!;
+    const age = ages[w]!;
     if (age < 0) continue;
-    const overlap = wear.item_ids.filter((id) => ids.has(id)).length;
+    let overlap = 0;
+    for (const id of wear.item_ids) if (ids.has(id)) overlap++;
     if (age <= RECENCY.item_window_days) penalty -= overlap * RECENCY.item_penalty;
     const sameOutfit = overlap === ids.size && wear.item_ids.length === ids.size;
     if (sameOutfit && age <= RECENCY.outfit_window_days) penalty -= RECENCY.outfit_penalty;
@@ -237,12 +302,17 @@ export function recencyPenalty(items: Item[], req: StylingRequest): number {
  * it both read 1, so the learned weights stopped deciding between two otherwise equal garments.
  */
 export function tasteScore(items: readonly Item[], taste: TasteModel): number {
+  return tasteOver(items, (a, b) => pairTaste(taste, a, b));
+}
+
+/** `tasteScore` with the pair's taste from anywhere (a model that remembers it). Same pairs, same order, same sum. */
+function tasteOver(items: readonly Item[], pairOf: (a: Item, b: Item) => number): number {
   let total = 0;
   let pairs = 0;
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
       pairs++;
-      total += pairTaste(taste, items[i]!, items[j]!);
+      total += pairOf(items[i]!, items[j]!);
     }
   }
   return pairs === 0 ? 0 : Math.tanh((TASTE.gain * total) / pairs);
@@ -305,7 +375,7 @@ export function outfitVector(items: readonly Item[], req: StylingRequest, weight
     formality: weightedMean(ps, (p) => p.reading.fit.formality),
     context: contextFit(items, req),
     weather: weatherFit(items, req, model),
-    taste: tasteScore(items, model.taste),
+    taste: tasteOver(items, model.pairTaste),
   };
 }
 

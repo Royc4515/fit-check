@@ -73,7 +73,7 @@ import {
 import { ltr, Masthead, PlannedForecastLine } from "./Masthead";
 import type { BookmarkApi } from "./useBookmark";
 import { defaultAdjustment, occasionInEffect, occasionMayApply, planDays } from "./plans";
-import { correctedPieces, outfitIndex, SLOT_ORDER, tapHintFit, type HintFit } from "./pieces";
+import { correctedPieces, outfitIndex, SLOT_ORDER, tapHintFit, wordList, type HintFit } from "./pieces";
 import { useSwipeToBrowse } from "./useSwipeToBrowse";
 import { LooksSheet } from "./LooksSheet";
 
@@ -1115,19 +1115,22 @@ export function TodayView({
       </>
     ) : null;
 
+  // On desktop the empty state takes the hero's column, whose top lines up with the masthead's title beside it.
+  const emptyFlush = desktop ? "top" : undefined;
   const empty =
     plan.kind === "empty" ? (
       <View>
         {lastSkip ? (
-          <EmptyState title={t("today.allSkipped")} body={t("today.allSkippedBody")} />
+          <EmptyState title={t("today.allSkipped")} body={t("today.allSkippedBody")} flush={emptyFlush} />
         ) : missing.length > 0 ? (
           <EmptyState
             title={t("today.missingTitle")}
-            body={t("today.missing", { what: missing.map((m) => t(`today.missingSlot.${m}`)).join(t("today.and")) })}
+            body={t("today.missing", { what: wordList(missing.map((m) => t(`today.missingSlot.${m}`)), t("today.comma"), t("today.and")) })}
             action={{ label: t("nav.addClothes"), onPress: () => router.push("/intake") }}
+            flush={emptyFlush}
           />
         ) : (
-          <EmptyState title={t("today.empty")} body={t("today.emptyBody")} />
+          <EmptyState title={t("today.empty")} body={t("today.emptyBody")} flush={emptyFlush} />
         )}
         <View nativeID={FOCUS_SKIP_STATUS} tabIndex={-1}>
           {statusLines}
@@ -1218,7 +1221,9 @@ export function TodayView({
       viewportHeight > 0 ? Math.min(DESKTOP_HERO_MAX, (viewportHeight - 2 * DESKTOP_HERO_PAD - tabsSpace) / FLAT_LAY_ASPECT) : DESKTOP_HERO_MAX;
     return (
       <View className="flex-1 bg-ivory" onLayout={(e) => setViewportHeight(e.nativeEvent.layout.height)}>
-        <ScrollView contentContainerStyle={{ paddingTop: insets.top + DESKTOP_HERO_PAD, paddingBottom: 64 + insets.bottom }}>
+        {/* The same 32 under the page as over it. It was 64, which made a 900-high window scroll by 26 px for nothing but
+            padding (independent check, 2026-12-06). */}
+        <ScrollView contentContainerStyle={{ paddingTop: insets.top + DESKTOP_HERO_PAD, paddingBottom: DESKTOP_HERO_PAD + insets.bottom }}>
           <View
             className="flex-row items-start"
             style={{ width: "100%", maxWidth: layout.maxContentWidthWide, alignSelf: "center", paddingHorizontal: DESKTOP_GUTTER, gap: DESKTOP_GAP }}

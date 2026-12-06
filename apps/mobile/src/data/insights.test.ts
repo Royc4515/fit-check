@@ -194,7 +194,7 @@ describe("summarizeWears", () => {
     expect(s.outfits[0]?.items).toEqual([archived]);
   });
 
-  it("places pieces by the row's slot, else by the engine's; a taken slot and an accessory stay in the list only", () => {
+  it("places pieces by the row's slot, else by the engine's; a taken slot and an accessory stay in the list only, after the placed ones", () => {
     const tee2 = item("Second tee");
     const outfit: WornOutfit = {
       wearId: "x",
@@ -214,7 +214,8 @@ describe("summarizeWears", () => {
       ["bottom", chinos.id],
       ["shoes", shoes.id],
     ]);
-    expect(s.outfits[0]?.items.map((i) => i.id)).toEqual([tee.id, tee2.id, belt.id, chinos.id, shoes.id]);
+    // Reading order: the placed garments by slot, then the rest as the row has them.
+    expect(s.outfits[0]?.items.map((i) => i.id)).toEqual([tee.id, chinos.id, shoes.id, tee2.id, belt.id]);
   });
 
   it("carries the outfit row, every garment id and the slotted pieces a save is checked against", () => {

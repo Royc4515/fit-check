@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 import { colors, layout } from "../../theme/tokens";
 import { Icon, type IconName } from "./Icon";
-import { focusRingProps } from "./interaction";
+import { hoverProps } from "./interaction";
 
 type Props = {
   /** "01".."04": ties the row to the number beside its garment in a composition. */
@@ -19,7 +19,8 @@ type Props = {
 /**
  * One line of a numbered legend under a composition, magazine-style: `01  פולו  Benetton Polo` on a hairline.
  * Everything start-aligned, the detail takes the rest of the line and truncates. Pressable rows get the ListRow
- * wash (no scale: a full-width row shrinking reads as the page jumping). Min 44 high.
+ * wash, pressed or under a resting mouse pointer (no scale: a full-width row shrinking reads as the page jumping).
+ * Min 44 high.
  */
 export function LegendRow({ index, title, detail, onPress, accessibilityLabel, trailingIcon }: Props) {
   const content = (
@@ -44,10 +45,12 @@ export function LegendRow({ index, title, detail, onPress, accessibilityLabel, t
   if (!onPress) return content;
   return (
     <Pressable
-      {...focusRingProps}
+      {...hoverProps("wash", true)}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? `${index} ${title} ${detail}`}
+      // don't touch / the unpressed colour stays undefined: the mouse-hover wash comes from the stylesheet, and an
+      // inline value here would beat it.
       style={({ pressed }) => ({ backgroundColor: pressed ? colors["ivory-deep"] : undefined })}
     >
       {content}

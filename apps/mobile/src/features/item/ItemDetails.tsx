@@ -226,7 +226,9 @@ export function ItemDetails({ item, items, pairWeights, onAvailability, edits, i
           {item.name}
         </Display>
       )}
-      <View className="mt-1">
+      {/* Editable with a brand, the row is the pencil's 44 box with the text centred in it: its own air above. While
+          a field is open (the name's save row above, or the brand's own framed field) the air has to be real. */}
+      <View className={!edits ? "mt-1" : item.brand && !writing.open ? undefined : "mt-2"}>
         {edits ? (
           <InlineText
             field="brand"
@@ -246,7 +248,7 @@ export function ItemDetails({ item, items, pairWeights, onAvailability, edits, i
         ) : null}
       </View>
 
-      <View className="mt-12">
+      <View className="mt-8">
         <Meta>{t("item.where")}</Meta>
         <View className="mt-2">
           <Segmented
@@ -261,7 +263,7 @@ export function ItemDetails({ item, items, pairWeights, onAvailability, edits, i
         {failed("availability", t("item.availabilityFailed"))}
       </View>
 
-      <View className="mt-8">
+      <View className="mt-2">
         <SpecTable rows={rows} />
       </View>
 
