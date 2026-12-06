@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-06 (A redraw makes its thumbnail)
+
+- Why: a redraw saved no thumbnail, so each one went back to loading its full 0.4-1.8 MB image in the wardrobe grid; that is how 39 items needed the backfill earlier today.
+- Now the server makes the 400 px thumbnail right after clearing the redraw's white (`_shared/ai/thumb.ts`): free (a Cloudflare Images transformation, counted under the monthly cap, logged as "Thumbnails"). If it cannot (cap, Worker down), the item shows its full image, as before.
+- The app saves it from the item page's redraw and from intake; the `mcp` server's `item_redraw` saves it too.
+- Also fixed: in intake, redrawing a garment a second time could save the first redraw's cutout with it.
+- Deploy after merge: `intake-separate` and `mcp`.
+- Look at: redraw a garment; in the wardrobe grid its tile loads the small image (`thumb_path` set on the item).
+
 ## 2026-12-06 (A top layer only when it is cold)
 
 - Why: Roy: "no top layer when it is warm". Before, any day whose minimum was under 19° got a layer in every look.

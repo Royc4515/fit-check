@@ -4,6 +4,7 @@ import { GARMENT_BUCKET, garmentStore } from "../_shared/objects.ts";
 import { IntakeSeparateInputSchema } from "@fit-check/schema/intake.ts";
 import { buildRedrawPrompt, redrawPrompt, type RedrawSpec } from "@fit-check/schema/redraw-spec.ts";
 import { detectGarments, ENHANCE_PRICE_USD, enhanceGarment } from "../_shared/ai/gemini.ts";
+import { makeThumb, thumbDeps, thumbPathOf } from "../_shared/ai/thumb.ts";
 import { whiteToTransparent } from "../_shared/whitebg.ts";
 import { MONTHLY_GOOGLE_BUDGET_USD, monthlyGoogleSpend } from "../_shared/ai/budget.ts";
 import { userAllows } from "../_shared/quota.ts";
@@ -20,7 +21,8 @@ import { countAiCalls, logAiCall } from "../_shared/ai/log.ts";
  * - enhance { cutout_path, spec | description }: on request only, the paid image model redraws one crop the app uploaded
  *   to `cutouts/{uid}/...` as a complete, clean product photo (`...-enhanced-<ts>.png`). `spec` comes from the redraw
  *   composer and the prompt is built here from it; `description` is the pre-composer free text, its white
- *   background removed on the spot (_shared/whitebg.ts; `transparent: false` when that check declined). While the project has no
+ *   background removed on the spot (_shared/whitebg.ts; `transparent: false` when that check declined), with its 400 px thumbnail
+ *   (`thumb_path`, null when not made: _shared/ai/thumb.ts). While the project has no
  *   billing it answers reason "billing_required" and the crop stays as it is.
  * - quote {}: one redraw's price and what is left of the month's Google budget, so the composer's button can say it.
  *   No AI call, no ai_calls row.
@@ -144,5 +146,8 @@ async function enhance(supabase: SupabaseClient, userId: string, cutoutPath: str
   // A new name per redraw: an item can be redrawn again later from the item page, and each result is kept.
   const out = cutoutPath.replace(/\.[^.]+$/, `-enhanced-${Date.now()}.png`);
   if (!(await store.write(out, clear ?? result.png, "image/png"))) return json(200, { ok: false, reason: "ai_failed" });
-  return json(200, { ok: true, path: out, url: store.publicUrl(out), transparent: clear !== null });
+  // A cleared redraw skips background removal, where thumbnails are made; without one the grid loads the full image.
+  // Free (the Worker's ?op=thumb, under the monthly Cloudflare cap); null leaves the item on its full image, as before.
+  const thumb = clear ? await makeThumb(clear, thumbPathOf(out), thumbDeps(userId, (path, bytes) => store.write(path, bytes, "image/png"))) : null;
+  return json(200, { ok: true, path: out, url: store.publicUrl(out), transparent: clear !== null, thumb_path: thumb });
 }

@@ -98,3 +98,40 @@ export async function cutoutCloudflare(
   const log: AiLogEntry = { ...base, latency_ms: Date.now() - started, ok: true, cost_usd: 0 };
   return { ok: true, cutout, thumb, isolated: false, log };
 }
+
+/** A 400 px thumbnail from the Worker, or why not. `quota` is a 429: the month's free transformations are used up. */
+export type ThumbResult = { ok: true; bytes: Uint8Array; latencyMs: number } | { ok: false; error: string; quota: boolean; latencyMs: number };
+
+/**
+ * One POST to the `fit-check-cutout` Worker's `?op=thumb` (worker/cloudflare): the image in, scaled to fit 400 x 400
+ * out. A 429 is the month's free transformations used up. Never throws; 25 s timeout, no retry (the next run picks up
+ * whatever failed, since only a saved thumbnail takes an item off the list).
+ */
+export async function thumbCloudflare(
+  bytes: Uint8Array,
+  mediaType: string,
+  url: string,
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+  now: () => number = Date.now,
+): Promise<ThumbResult> {
+  const started = now();
+  const took = () => now() - started;
+  try {
+    const res = await fetchImpl(`${url.replace(/\/+$/, "")}/?op=thumb`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": mediaType },
+      body: new Blob([bytes.slice()], { type: mediaType }),
+      signal: AbortSignal.timeout(25_000),
+    });
+    if (!res.ok) {
+      const text = (await res.text().catch(() => "")).slice(0, 200);
+      return { ok: false, error: `HTTP ${res.status}: ${text}`, quota: res.status === 429, latencyMs: took() };
+    }
+    const out = new Uint8Array(await res.arrayBuffer());
+    if (out.length === 0) return { ok: false, error: "empty thumb", quota: false, latencyMs: took() };
+    return { ok: true, bytes: out, latencyMs: took() };
+  } catch (error) {
+    return { ok: false, error: `network: ${String(error)}`, quota: false, latencyMs: took() };
+  }
+}

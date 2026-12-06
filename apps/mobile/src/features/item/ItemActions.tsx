@@ -177,7 +177,7 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
       if (!drawn.ok) throw new ReasonError(drawn.reason);
       await edits.save(item.id, { tags: draftTags });
       // The server usually clears the white itself; the worker is only asked when that check declined.
-      if (drawn.transparent) await edits.setImage(item.id, drawn.path, null);
+      if (drawn.transparent) await edits.setImage(item.id, drawn.path, drawn.thumb_path ?? null);
       else {
         const cut = await removeBackground(drawn.path);
         await edits.setImage(item.id, cut.ok ? cut.path : drawn.path, cut.ok ? cut.thumb_path : null);
