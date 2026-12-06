@@ -1,0 +1,1872 @@
+{
+ "_note": "The owner's rated weekday and Shabbat outfits of 2026-11 (worn, skipped, disliked, saved), anonymised: garment ids replaced, names reduced to colour and kind, brands dropped. Wears are in the order they were answered.",
+ "items": [
+  {
+   "id": "r01",
+   "name": "navy tshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "short",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "top",
+    "material": "cotton",
+    "color_hex": "#2A3060",
+    "formality": 4,
+    "color_name": "navy",
+    "style_tags": [],
+    "temp_max_c": 40,
+    "temp_min_c": 20,
+    "subcategory": "tshirt",
+    "modesty_flags": [
+     "short_sleeve"
+    ],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r02",
+   "name": "blue jeans",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "denim",
+    "seasons": [
+     "transition"
+    ],
+    "category": "bottom",
+    "material": "denim",
+    "color_hex": "#2E4A6E",
+    "formality": 4,
+    "color_name": "blue",
+    "style_tags": [],
+    "temp_max_c": 24,
+    "temp_min_c": 10,
+    "subcategory": "jeans",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r03",
+   "name": "black sneakers",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "shoes",
+    "material": "unknown",
+    "color_hex": "#1C1C1C",
+    "formality": 4,
+    "color_name": "black",
+    "style_tags": [
+     "sport",
+     "streetwear"
+    ],
+    "temp_max_c": 30,
+    "temp_min_c": 10,
+    "subcategory": "sneakers",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r04",
+   "name": "white knit",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "transition"
+    ],
+    "category": "layer",
+    "material": "cotton",
+    "color_hex": "#F4F4F0",
+    "formality": 4,
+    "color_name": "white",
+    "style_tags": [
+     "preppy"
+    ],
+    "temp_max_c": 22,
+    "temp_min_c": 10,
+    "subcategory": "knit",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r05",
+   "name": "white tshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "short",
+    "pattern": "print",
+    "seasons": [
+     "summer"
+    ],
+    "category": "top",
+    "material": "cotton",
+    "color_hex": "#F3F2EE",
+    "formality": 4,
+    "color_name": "white",
+    "style_tags": [
+     "outdoor"
+    ],
+    "temp_max_c": 40,
+    "temp_min_c": 20,
+    "subcategory": "tshirt",
+    "modesty_flags": [
+     "short_sleeve"
+    ],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r06",
+   "name": "brown trousers",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "transition",
+     "summer"
+    ],
+    "category": "bottom",
+    "material": "linen",
+    "color_hex": "#4A3830",
+    "formality": 4,
+    "color_name": "brown",
+    "style_tags": [
+     "smart_casual"
+    ],
+    "temp_max_c": 28,
+    "temp_min_c": 12,
+    "subcategory": "trousers",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r07",
+   "name": "white sneakers",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "shoes",
+    "material": "leather",
+    "color_hex": "#F2F1EC",
+    "formality": 4,
+    "color_name": "white",
+    "style_tags": [
+     "streetwear"
+    ],
+    "temp_max_c": 30,
+    "temp_min_c": 10,
+    "subcategory": "sneakers",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r08",
+   "name": "black sweatshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "winter"
+    ],
+    "category": "layer",
+    "material": "mixed",
+    "color_hex": "#151515",
+    "formality": 4,
+    "color_name": "black",
+    "style_tags": [
+     "smart_casual"
+    ],
+    "temp_max_c": 18,
+    "temp_min_c": 4,
+    "subcategory": "sweatshirt",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r09",
+   "name": "white button down",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "top",
+    "material": "linen",
+    "color_hex": "#EEEDE8",
+    "formality": 6,
+    "color_name": "white",
+    "style_tags": [
+     "smart_casual"
+    ],
+    "temp_max_c": 32,
+    "temp_min_c": 14,
+    "subcategory": "button_down",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r10",
+   "name": "navy chinos",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "transition",
+     "summer"
+    ],
+    "category": "bottom",
+    "material": "cotton",
+    "color_hex": "#1C2536",
+    "formality": 7,
+    "color_name": "navy",
+    "style_tags": [
+     "smart_casual",
+     "preppy"
+    ],
+    "temp_max_c": 28,
+    "temp_min_c": 12,
+    "subcategory": "chinos",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r11",
+   "name": "beige sandals",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "summer"
+    ],
+    "category": "shoes",
+    "material": "suede",
+    "color_hex": "#CDBFA8",
+    "formality": 2,
+    "color_name": "beige",
+    "style_tags": [
+     "resort"
+    ],
+    "temp_max_c": 40,
+    "temp_min_c": 18,
+    "subcategory": "sandals",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r12",
+   "name": "brown knit",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "transition"
+    ],
+    "category": "layer",
+    "material": "cotton",
+    "color_hex": "#4A3C36",
+    "formality": 5,
+    "color_name": "brown",
+    "style_tags": [
+     "outdoor"
+    ],
+    "temp_max_c": 22,
+    "temp_min_c": 10,
+    "subcategory": "knit",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r13",
+   "name": "white polo",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "short",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "top",
+    "material": "cotton",
+    "color_hex": "#F4F4F2",
+    "formality": 5,
+    "color_name": "white",
+    "style_tags": [
+     "preppy"
+    ],
+    "temp_max_c": 35,
+    "temp_min_c": 18,
+    "subcategory": "polo",
+    "modesty_flags": [
+     "short_sleeve"
+    ],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r14",
+   "name": "light blue jeans",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "denim",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "bottom",
+    "material": "denim",
+    "color_hex": "#9FC3DB",
+    "formality": 4,
+    "color_name": "light_blue",
+    "style_tags": [],
+    "temp_max_c": 30,
+    "temp_min_c": 12,
+    "subcategory": "jeans",
+    "modesty_flags": [
+     "short_pants"
+    ],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r15",
+   "name": "cream sneakers",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "shoes",
+    "material": "mixed",
+    "color_hex": "#EDE6D3",
+    "formality": 4,
+    "color_name": "cream",
+    "style_tags": [
+     "streetwear"
+    ],
+    "temp_max_c": 32,
+    "temp_min_c": 12,
+    "subcategory": "sneakers",
+    "modesty_flags": [],
+    "secondary_color_hex": "#BDBAB6"
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r16",
+   "name": "olive knit",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "transition",
+     "winter"
+    ],
+    "category": "layer",
+    "material": "unknown",
+    "color_hex": "#3D4A36",
+    "formality": 5,
+    "color_name": "olive",
+    "style_tags": [
+     "smart_casual"
+    ],
+    "temp_max_c": 17,
+    "temp_min_c": 4,
+    "subcategory": "knit",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r17",
+   "name": "light blue button down",
+   "brand": null,
+   "tags": {
+    "fit": "relaxed",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "top",
+    "material": "linen",
+    "color_hex": "#A9CBE8",
+    "formality": 5,
+    "color_name": "light_blue",
+    "style_tags": [
+     "resort",
+     "smart_casual"
+    ],
+    "temp_max_c": 38,
+    "temp_min_c": 20,
+    "subcategory": "button_down",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r18",
+   "name": "beige sneakers",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "shoes",
+    "material": "cotton",
+    "color_hex": "#D5CDBD",
+    "formality": 4,
+    "color_name": "beige",
+    "style_tags": [
+     "preppy"
+    ],
+    "temp_max_c": 30,
+    "temp_min_c": 12,
+    "subcategory": "sneakers",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r19",
+   "name": "grey overshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "check",
+    "seasons": [
+     "transition",
+     "winter"
+    ],
+    "category": "layer",
+    "material": "cotton",
+    "color_hex": "#6E6B66",
+    "formality": 5,
+    "color_name": "grey",
+    "style_tags": [
+     "outdoor"
+    ],
+    "temp_max_c": 20,
+    "temp_min_c": 8,
+    "subcategory": "overshirt",
+    "modesty_flags": [
+     "open_front"
+    ],
+    "secondary_color_hex": "#ECE6D2"
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r20",
+   "name": "grey tshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "short",
+    "pattern": "solid",
+    "seasons": [
+     "summer"
+    ],
+    "category": "top",
+    "material": "unknown",
+    "color_hex": "#3D4149",
+    "formality": 4,
+    "color_name": "grey",
+    "style_tags": [
+     "streetwear"
+    ],
+    "temp_max_c": 40,
+    "temp_min_c": 20,
+    "subcategory": "tshirt",
+    "modesty_flags": [
+     "short_sleeve"
+    ],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r21",
+   "name": "red button down",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "check",
+    "seasons": [
+     "transition",
+     "winter"
+    ],
+    "category": "top",
+    "material": "cotton",
+    "color_hex": "#A8323E",
+    "formality": 5,
+    "color_name": "red",
+    "style_tags": [
+     "preppy",
+     "smart_casual"
+    ],
+    "temp_max_c": 28,
+    "temp_min_c": 12,
+    "subcategory": "button_down",
+    "modesty_flags": [],
+    "secondary_color_hex": "#2B3A6B"
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r22",
+   "name": "pink button down",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "check",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "top",
+    "material": "unknown",
+    "color_hex": "#E3A7B0",
+    "formality": 6,
+    "color_name": "pink",
+    "style_tags": [
+     "preppy",
+     "smart_casual"
+    ],
+    "temp_max_c": 32,
+    "temp_min_c": 14,
+    "subcategory": "button_down",
+    "modesty_flags": [],
+    "secondary_color_hex": "#F4F1EC"
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r23",
+   "name": "grey trousers",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition",
+     "winter"
+    ],
+    "category": "bottom",
+    "material": "synthetic",
+    "color_hex": "#3C3D42",
+    "formality": 2,
+    "color_name": "grey",
+    "style_tags": [
+     "outdoor",
+     "sport"
+    ],
+    "temp_max_c": 28,
+    "temp_min_c": 0,
+    "subcategory": "trousers",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r24",
+   "name": "brown knit",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "melange",
+    "seasons": [
+     "winter",
+     "transition"
+    ],
+    "category": "layer",
+    "material": "mixed",
+    "color_hex": "#5A4A40",
+    "formality": 5,
+    "color_name": "brown",
+    "style_tags": [
+     "smart_casual"
+    ],
+    "temp_max_c": 16,
+    "temp_min_c": 2,
+    "subcategory": "knit",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r25",
+   "name": "white button down",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "top",
+    "material": "cotton",
+    "color_hex": "#F2F0EA",
+    "formality": 6,
+    "color_name": "white",
+    "style_tags": [
+     "preppy",
+     "smart_casual"
+    ],
+    "temp_max_c": 32,
+    "temp_min_c": 14,
+    "subcategory": "button_down",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r26",
+   "name": "olive overshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "transition"
+    ],
+    "category": "layer",
+    "material": "unknown",
+    "color_hex": "#6B6B3A",
+    "formality": 5,
+    "color_name": "olive",
+    "style_tags": [
+     "smart_casual"
+    ],
+    "temp_max_c": 26,
+    "temp_min_c": 16,
+    "subcategory": "overshirt",
+    "modesty_flags": [
+     "open_front"
+    ],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r27",
+   "name": "beige tshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "short",
+    "pattern": "melange",
+    "seasons": [
+     "summer"
+    ],
+    "category": "top",
+    "material": "unknown",
+    "color_hex": "#C9B99A",
+    "formality": 4,
+    "color_name": "beige",
+    "style_tags": [],
+    "temp_max_c": 40,
+    "temp_min_c": 20,
+    "subcategory": "tshirt",
+    "modesty_flags": [
+     "short_sleeve"
+    ],
+    "secondary_color_hex": "#8E8E8C"
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r28",
+   "name": "navy jeans",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "denim",
+    "seasons": [
+     "transition",
+     "winter"
+    ],
+    "category": "bottom",
+    "material": "denim",
+    "color_hex": "#1E2A3F",
+    "formality": 4,
+    "color_name": "navy",
+    "style_tags": [],
+    "temp_max_c": 20,
+    "temp_min_c": 5,
+    "subcategory": "jeans",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r29",
+   "name": "light blue sweatshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "transition"
+    ],
+    "category": "layer",
+    "material": "unknown",
+    "color_hex": "#A8CBD4",
+    "formality": 3,
+    "color_name": "light_blue",
+    "style_tags": [
+     "streetwear"
+    ],
+    "temp_max_c": 22,
+    "temp_min_c": 10,
+    "subcategory": "sweatshirt",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r30",
+   "name": "white tshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "summer"
+    ],
+    "category": "top",
+    "material": "cotton",
+    "color_hex": "#F3F2EE",
+    "formality": 4,
+    "color_name": "white",
+    "style_tags": [
+     "preppy"
+    ],
+    "temp_max_c": 40,
+    "temp_min_c": 20,
+    "subcategory": "tshirt",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r31",
+   "name": "navy knit",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "transition",
+     "winter"
+    ],
+    "category": "layer",
+    "material": "cotton",
+    "color_hex": "#2A4A70",
+    "formality": 4,
+    "color_name": "navy",
+    "style_tags": [
+     "smart_casual"
+    ],
+    "temp_max_c": 22,
+    "temp_min_c": 8,
+    "subcategory": "knit",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r32",
+   "name": "black tshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "short",
+    "pattern": "solid",
+    "seasons": [
+     "transition"
+    ],
+    "category": "top",
+    "material": "cotton",
+    "color_hex": "#2B2B2E",
+    "formality": 5,
+    "color_name": "black",
+    "style_tags": [],
+    "temp_max_c": 22,
+    "temp_min_c": 10,
+    "subcategory": "tshirt",
+    "modesty_flags": [
+     "short_sleeve"
+    ],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r33",
+   "name": "brown dress shoes",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition",
+     "winter"
+    ],
+    "category": "shoes",
+    "material": "leather",
+    "color_hex": "#4A2A1E",
+    "formality": 9,
+    "color_name": "brown",
+    "style_tags": [
+     "formal"
+    ],
+    "temp_max_c": 38,
+    "temp_min_c": 0,
+    "subcategory": "dress_shoes",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r34",
+   "name": "blue tshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "short",
+    "pattern": "solid",
+    "seasons": [
+     "summer"
+    ],
+    "category": "top",
+    "material": "cotton",
+    "color_hex": "#56687D",
+    "formality": 4,
+    "color_name": "blue",
+    "style_tags": [
+     "streetwear"
+    ],
+    "temp_max_c": 40,
+    "temp_min_c": 20,
+    "subcategory": "tshirt",
+    "modesty_flags": [
+     "short_sleeve"
+    ],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r35",
+   "name": "white chinos",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "bottom",
+    "material": "cotton",
+    "color_hex": "#F4F1EA",
+    "formality": 7,
+    "color_name": "white",
+    "style_tags": [
+     "smart_casual",
+     "preppy"
+    ],
+    "temp_max_c": 30,
+    "temp_min_c": 12,
+    "subcategory": "chinos",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r36",
+   "name": "navy tshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "short",
+    "pattern": "solid",
+    "seasons": [
+     "summer"
+    ],
+    "category": "top",
+    "material": "cotton",
+    "color_hex": "#2A3566",
+    "formality": 4,
+    "color_name": "navy",
+    "style_tags": [
+     "preppy"
+    ],
+    "temp_max_c": 40,
+    "temp_min_c": 20,
+    "subcategory": "tshirt",
+    "modesty_flags": [
+     "short_sleeve"
+    ],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r37",
+   "name": "light blue sweatshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "print",
+    "seasons": [
+     "transition",
+     "winter"
+    ],
+    "category": "layer",
+    "material": "cotton",
+    "color_hex": "#4F86C6",
+    "formality": 2,
+    "color_name": "light_blue",
+    "style_tags": [
+     "streetwear"
+    ],
+    "temp_max_c": 22,
+    "temp_min_c": 8,
+    "subcategory": "sweatshirt",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r38",
+   "name": "blue tshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "short",
+    "pattern": "stripes",
+    "seasons": [
+     "summer"
+    ],
+    "category": "top",
+    "material": "cotton",
+    "color_hex": "#2D4A8C",
+    "formality": 4,
+    "color_name": "blue",
+    "style_tags": [
+     "preppy"
+    ],
+    "temp_max_c": 40,
+    "temp_min_c": 20,
+    "subcategory": "tshirt",
+    "modesty_flags": [
+     "short_sleeve"
+    ],
+    "secondary_color_hex": "#F2F2F2"
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r39",
+   "name": "white shorts",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "bottom",
+    "material": "cotton",
+    "color_hex": "#E6E4DC",
+    "formality": 6,
+    "color_name": "white",
+    "style_tags": [
+     "smart_casual"
+    ],
+    "temp_max_c": 32,
+    "temp_min_c": 15,
+    "subcategory": "shorts",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r40",
+   "name": "light blue tshirt",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "short",
+    "pattern": "solid",
+    "seasons": [
+     "summer"
+    ],
+    "category": "top",
+    "material": "unknown",
+    "color_hex": "#9DB4D0",
+    "formality": 4,
+    "color_name": "light_blue",
+    "style_tags": [],
+    "temp_max_c": 40,
+    "temp_min_c": 20,
+    "subcategory": "tshirt",
+    "modesty_flags": [
+     "short_sleeve"
+    ],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r41",
+   "name": "white button down",
+   "brand": null,
+   "tags": {
+    "fit": "slim",
+    "sleeve": "long",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "top",
+    "material": "unknown",
+    "color_hex": "#F2F2EF",
+    "formality": 7,
+    "color_name": "white",
+    "style_tags": [
+     "formal",
+     "smart_casual"
+    ],
+    "temp_max_c": 32,
+    "temp_min_c": 14,
+    "subcategory": "button_down",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r42",
+   "name": "navy trousers",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "melange",
+    "seasons": [
+     "summer",
+     "transition",
+     "winter"
+    ],
+    "category": "bottom",
+    "material": "mixed",
+    "color_hex": "#1C2238",
+    "formality": 8,
+    "color_name": "navy",
+    "style_tags": [
+     "formal",
+     "smart_casual"
+    ],
+    "temp_max_c": 32,
+    "temp_min_c": 2,
+    "subcategory": "trousers",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r43",
+   "name": "brown dress shoes",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "na",
+    "pattern": "solid",
+    "seasons": [
+     "summer",
+     "transition"
+    ],
+    "category": "shoes",
+    "material": "suede",
+    "color_hex": "#4B3324",
+    "formality": 8,
+    "color_name": "brown",
+    "style_tags": [
+     "smart_casual",
+     "formal"
+    ],
+    "temp_max_c": 34,
+    "temp_min_c": 8,
+    "subcategory": "dress_shoes",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  },
+  {
+   "id": "r44",
+   "name": "grey knit",
+   "brand": null,
+   "tags": {
+    "fit": "regular",
+    "sleeve": "long",
+    "pattern": "melange",
+    "seasons": [
+     "transition",
+     "winter"
+    ],
+    "category": "layer",
+    "material": "mixed",
+    "color_hex": "#9A9A9A",
+    "formality": 6,
+    "color_name": "grey",
+    "style_tags": [
+     "smart_casual",
+     "preppy"
+    ],
+    "temp_max_c": 18,
+    "temp_min_c": 5,
+    "subcategory": "knit",
+    "modesty_flags": [],
+    "secondary_color_hex": null
+   },
+   "status": "active",
+   "availability": "home",
+   "source": "photo",
+   "price": null,
+   "currency": null,
+   "purchased_at": null,
+   "cutout_path": null,
+   "notes": null
+  }
+ ],
+ "answers": [
+  {
+   "kind": "wear",
+   "feedback": "skipped",
+   "source": "daily",
+   "item_ids": [
+    "r01",
+    "r02",
+    "r03",
+    "r04"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "worn",
+   "source": "swap",
+   "item_ids": [
+    "r05",
+    "r06",
+    "r07",
+    "r08"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "worn",
+   "source": "manual",
+   "item_ids": [
+    "r09",
+    "r10",
+    "r11",
+    "r12"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "disliked",
+   "source": "daily",
+   "item_ids": [
+    "r13",
+    "r14",
+    "r15",
+    "r16"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "disliked",
+   "source": "daily",
+   "item_ids": [
+    "r17",
+    "r02",
+    "r18",
+    "r16"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "skipped",
+   "source": "daily",
+   "item_ids": [
+    "r13",
+    "r14",
+    "r03",
+    "r16"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "skipped",
+   "source": "daily",
+   "item_ids": [
+    "r17",
+    "r14",
+    "r15",
+    "r19"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "worn",
+   "source": "daily",
+   "item_ids": [
+    "r20",
+    "r02",
+    "r03",
+    "r04"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "skipped",
+   "source": "daily",
+   "item_ids": [
+    "r17",
+    "r14",
+    "r15",
+    "r19"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "skipped",
+   "source": "daily",
+   "item_ids": [
+    "r21",
+    "r06",
+    "r07",
+    "r16"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "disliked",
+   "source": "daily",
+   "item_ids": [
+    "r22",
+    "r23",
+    "r18",
+    "r24"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "disliked",
+   "source": "daily",
+   "item_ids": [
+    "r25",
+    "r23",
+    "r18",
+    "r26"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "disliked",
+   "source": "daily",
+   "item_ids": [
+    "r13",
+    "r14",
+    "r07",
+    "r24"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "disliked",
+   "source": "daily",
+   "item_ids": [
+    "r13",
+    "r14",
+    "r07",
+    "r16"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "disliked",
+   "source": "daily",
+   "item_ids": [
+    "r21",
+    "r06",
+    "r07",
+    "r19"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "worn",
+   "source": "manual",
+   "item_ids": [
+    "r27",
+    "r28",
+    "r18",
+    "r29"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "worn",
+   "source": "swap",
+   "item_ids": [
+    "r18",
+    "r30",
+    "r06",
+    "r31"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "wear",
+   "feedback": "worn",
+   "source": "swap",
+   "item_ids": [
+    "r32",
+    "r28",
+    "r03",
+    "r19"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "saved",
+   "favorite": true,
+   "item_ids": [
+    "r09",
+    "r10",
+    "r33",
+    "r24"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "saved",
+   "favorite": true,
+   "item_ids": [
+    "r09",
+    "r10",
+    "r11",
+    "r12"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "saved",
+   "favorite": false,
+   "item_ids": [
+    "r34",
+    "r35",
+    "r18",
+    "r12"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "saved",
+   "favorite": false,
+   "item_ids": [
+    "r36",
+    "r14",
+    "r15",
+    "r37"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "saved",
+   "favorite": false,
+   "item_ids": [
+    "r38",
+    "r39",
+    "r11"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "saved",
+   "favorite": false,
+   "item_ids": [
+    "r40",
+    "r02",
+    "r07",
+    "r08"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "saved",
+   "favorite": false,
+   "item_ids": [
+    "r27",
+    "r28",
+    "r18",
+    "r29"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "saved",
+   "favorite": false,
+   "item_ids": [
+    "r18",
+    "r30",
+    "r06",
+    "r31"
+   ],
+   "context_type": "weekday"
+  },
+  {
+   "kind": "saved",
+   "favorite": false,
+   "item_ids": [
+    "r41",
+    "r42",
+    "r43",
+    "r44"
+   ],
+   "context_type": "shabbat"
+  }
+ ]
+}

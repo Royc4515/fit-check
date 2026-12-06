@@ -128,11 +128,13 @@ describe("pickerItems", () => {
 
   it("orders by compatibility with the other chosen slots once one is chosen, never with the slot's own garment", () => {
     // Orange trousers: green (90 degrees) clashes, white and navy are neutral; the formal 9 sits far from 4 and 3.
+    // Both mismatches rank below both well-matched tops; which mismatch is worse is the model's call (since
+    // 2026-12-06 the colour clash, a two-saturated-colours look, scores lower than the formality gap).
     const orange = item("b-o", "chinos", { color_name: "orange", color_hex: "#E07020" });
     const draft = withPiece(withPiece(emptyDraft(), "bottom", orange), "shoes", sneakers);
     const order = pickerItems(wardrobe, "top", "", draft, new Map()).map((i) => i.id);
-    expect(order.indexOf("t-a")).toBeGreaterThan(order.indexOf("t-b"));
-    expect(order[order.length - 1]).toBe("t-c");
+    expect(order.slice(0, 2).sort()).toEqual(["t-away", "t-b"]);
+    expect(order.slice(2).sort()).toEqual(["t-a", "t-c"]);
     // Choosing a top does not reorder the tops themselves.
     const withTop = withPiece(emptyDraft(), "top", polo);
     expect(pickerItems(wardrobe, "top", "", withTop, new Map()).map((i) => i.id)).toEqual(["t-a", "t-away", "t-b", "t-c"]);

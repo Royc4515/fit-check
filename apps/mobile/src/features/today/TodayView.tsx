@@ -1122,7 +1122,7 @@ export function TodayView({
             const corrected = correctedPieces(shownItems, piece.item.id, o);
             const record = plan.record;
             void actions
-              .correct(record, asCandidate(corrected, plan.req, scoringWeights), "swap", effective, { date: record.date, dayType: contextTypeOf(days[sel]!) })
+              .correct(record, asCandidate(corrected, plan.req, scoringWeights, selected.pool), "swap", effective, { date: record.date, dayType: contextTypeOf(days[sel]!) })
               .then(() => requestFocus("wear"));
             return;
           }

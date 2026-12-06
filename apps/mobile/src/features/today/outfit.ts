@@ -1,5 +1,6 @@
 import {
   adjustRequest,
+  buildStyleModel,
   DEFAULT_CONTEXT_RULES,
   YOM_KIPPUR_RULES,
   fitsWeather,
@@ -95,9 +96,13 @@ export function rulesStillFit(args: { outfit: readonly Item[]; day: DayInput; ad
   return args.outfit.every((item) => passesContextRules(item, req.context));
 }
 
-/** Scores a hand-assembled outfit (worn, or swapped) exactly like the engine scores its own candidates. */
-export function asCandidate(items: Item[], req: StylingRequest, pairWeights: PairWeights): CandidateOutfit {
-  const { score, ...breakdown } = scoreOutfit(items, req, pairWeights);
+/**
+ * Scores a hand-assembled outfit (worn, or swapped) exactly like the engine scores its own candidates.
+ * @param wardrobe - the garments the candidates were drawn from: taste generalises over them (engine taste.ts), so
+ * without it the same outfit would score a little differently from the engine's own candidate.
+ */
+export function asCandidate(items: Item[], req: StylingRequest, pairWeights: PairWeights, wardrobe: readonly Item[] = items): CandidateOutfit {
+  const { score, ...breakdown } = scoreOutfit(items, req, pairWeights, buildStyleModel(wardrobe, pairWeights));
   return {
     outfit_id: items
       .map((i) => i.id)
@@ -166,7 +171,7 @@ export function planToday(args: {
   if (worn) {
     // An item deleted since (archived, gone) simply drops out of the picture rather than blanking it.
     const wornItems = worn.itemIds.flatMap((id) => byId.get(id) ?? []);
-    if (wornItems.length > 0) return { kind: "worn", outfit: asCandidate(wornItems, req, pairWeights), record: worn, req };
+    if (wornItems.length > 0) return { kind: "worn", outfit: asCandidate(wornItems, req, pairWeights, items), record: worn, req };
   }
 
   const answered = history.today.filter((r) => r.feedback !== "worn").map((r) => r.itemIds);
@@ -186,7 +191,7 @@ export function planToday(args: {
     picked = picked.map((i) => (slotOf(i) === slot ? replacement : i));
     swapped = true;
   }
-  const outfit = swapped ? asCandidate(picked, req, pairWeights) : next;
+  const outfit = swapped ? asCandidate(picked, req, pairWeights, items) : next;
   return {
     kind: "suggestion",
     outfit,

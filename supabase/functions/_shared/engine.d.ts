@@ -31,7 +31,10 @@ export declare const RECENT_WEARS_DAYS: number;
 export declare function withSavedPairs(weights: PairWeights, saved: readonly SavedOutfitSignal[] | undefined): PairWeights;
 export declare function adjustRequest(req: StylingRequest, adj: DayAdjustment): StylingRequest;
 export declare function generateCandidates(items: Item[], req: StylingRequest, weights: PairWeights): CandidateOutfit[];
-export declare function scoreOutfit(items: Item[], req: StylingRequest, weights: PairWeights): CandidateOutfit["breakdown"] & { score: number };
+/** A wardrobe's garment vectors and pair comparisons, remembered (packages/engine/src/scoring.ts). Opaque here. */
+export type StyleModel = { readonly taste: unknown };
+export declare function buildStyleModel(wardrobe: readonly Item[], weights: PairWeights): StyleModel;
+export declare function scoreOutfit(items: Item[], req: StylingRequest, weights: PairWeights, model?: StyleModel): CandidateOutfit["breakdown"] & { score: number };
 export declare function pairKey(a: string, b: string): string;
 export declare function summarizeDay(forecast: OpenMeteoHourly, date: string): DayWeather | null;
 export declare function feedbackUpdates(itemIds: readonly string[], feedback: Feedback, weights: PairWeights, sign?: 1 | -1): PairUpdate[];

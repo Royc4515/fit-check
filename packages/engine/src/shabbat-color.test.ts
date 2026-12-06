@@ -72,8 +72,13 @@ describe("Shabbat ranking", () => {
     expect(first.items.find((i) => i.slot === "top")?.id).toBe("401");
   });
 
-  it("weekday scoring is unchanged: the twins tie", () => {
+  it("weekday scoring has no Shabbat term: the twins differ on Shabbat by exactly that term more than on a weekday", () => {
+    // The twins differ in colour, so their harmony differs on any day; only the Shabbat term is context-bound.
     const wk = request("weekday");
-    expect(scoreOutfit([white, bottom, shoes], wk, weights)).toEqual(scoreOutfit([navy, bottom, shoes], wk, weights));
+    expect(shabbatColor([white, bottom, shoes], wk)).toBe(0);
+    expect(shabbatColor([navy, bottom, shoes], wk)).toBe(0);
+    const gap = (r: typeof req) => scoreOutfit([white, bottom, shoes], r, weights).score - scoreOutfit([navy, bottom, shoes], r, weights).score;
+    const term = shabbatColor([white, bottom, shoes], req) - shabbatColor([navy, bottom, shoes], req);
+    expect(gap(req) - gap(wk)).toBeCloseTo(term, 6);
   });
 });

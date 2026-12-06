@@ -48,13 +48,30 @@ describe("fitsWeather", () => {
     expect(fitsWeather(outfit, wardrobe, request(WARM))).toBe(false);
   });
 
-  it("a mild day's layered outfit still fits a much colder day: the layer and the slack cover it", () => {
-    const outfit = itemsOf(request(MILD));
+  it("a mild day's layered outfit of all-season pieces still fits a much colder day: the layer and the slack cover it", () => {
+    // The first such candidate, not simply the first: a sneaker rated from 14C is rightly out on a 7C day.
+    const base = (o: Item[]) => o.filter((i) => slotOf(i) !== "layer");
+    const outfit = generateCandidates(wardrobe, request(MILD), NONE)
+      .map((c) => c.items.map((p) => byId.get(p.id)!))
+      .find((o) => base(o).every((i) => i.tags.temp_min_c <= COLD_RAIN.temp_min_c + 4))!;
     expect(outfit.some((i) => slotOf(i) === "layer")).toBe(true);
     expect(fitsWeather(outfit, wardrobe, request(COLD_RAIN))).toBe(true);
   });
 
-  it("rain alone is not a hard rule: the same temperatures with rain keep the outfit valid", () => {
+  it("rain rules out shoes that cannot take it, only when the pool has one that can", () => {
+    const outfit = itemsOf(request(MILD));
+    const shoe = outfit.find((i) => slotOf(i) === "shoes")!;
+    const canvas = ItemSchema.parse({ ...shoe, id: "canvas", tags: { ...shoe.tags, material: "cotton" } });
+    const withCanvas = outfit.map((i) => (i === shoe ? canvas : i));
+    const pool = [...wardrobe, canvas];
+    expect(fitsWeather(withCanvas, pool, request({ ...MILD, rain_probability: 0.3 }))).toBe(true);
+    expect(fitsWeather(withCanvas, pool, request({ ...MILD, rain_probability: 0.9 }))).toBe(false);
+    // With no other shoe in the pool, the rule is waived (hardFilter never empties the slot for it).
+    const onlyCanvas = pool.filter((i) => slotOf(i) !== "shoes" || i.id === "canvas");
+    expect(fitsWeather(withCanvas, onlyCanvas, request({ ...MILD, rain_probability: 0.9 }))).toBe(true);
+  });
+
+  it("rain does not touch shoes that take it: the same temperatures with rain keep the outfit valid", () => {
     const outfit = itemsOf(request(MILD));
     expect(fitsWeather(outfit, wardrobe, request({ ...MILD, rain_probability: 1 }))).toBe(true);
   });

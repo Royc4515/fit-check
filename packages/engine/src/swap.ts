@@ -2,7 +2,7 @@ import type { Item, Slot, StylingRequest } from "@fit-check/schema";
 import { OUTFIT_FORMALITY_TOLERANCE } from "./config";
 import { outfitFormality } from "./candidates";
 import { hardFilter, slotOf } from "./filters";
-import { scoreOutfit, type PairWeights } from "./scoring";
+import { buildStyleModel, scoreOutfit, type PairWeights } from "./scoring";
 
 /** One garment the user could put in a slot instead of the one there, and whether today's rules would offer it. */
 export type SwapChoice = {
@@ -31,6 +31,7 @@ export function swapChoices(items: Item[], req: StylingRequest, weights: PairWei
   const currentIds = new Set(current.map((i) => i.id));
   const [lo, hi] = req.context.formality_range;
   const allowed = new Set(hardFilter(items, req)[slot].map((i) => i.id));
+  const model = buildStyleModel(items, weights);
 
   const scored: Array<SwapChoice & { score: number }> = [];
   for (const item of items) {
@@ -42,7 +43,7 @@ export function swapChoices(items: Item[], req: StylingRequest, weights: PairWei
     const combo = [...rest, item];
     const f = outfitFormality(combo);
     const inBand = f >= lo - OUTFIT_FORMALITY_TOLERANCE && f <= hi + OUTFIT_FORMALITY_TOLERANCE;
-    scored.push({ item, fits: passes && inBand, score: scoreOutfit(combo, req, weights).score });
+    scored.push({ item, fits: passes && inBand, score: scoreOutfit(combo, req, weights, model).score });
   }
   scored.sort((a, b) => Number(b.fits) - Number(a.fits) || b.score - a.score || a.item.id.localeCompare(b.item.id));
   return scored.map(({ item, fits }) => ({ item, fits }));

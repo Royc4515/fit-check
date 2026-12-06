@@ -1,6 +1,6 @@
 import type { ContextRules, Item, SlotRule, StylingRequest } from "@fit-check/schema";
 import type { Slot } from "@fit-check/schema";
-import { FORMALITY_SLACK, LAYER_THRESHOLD_C, WARM_DAY_ONLY_MIN_C, WEATHER_SLACK } from "./config";
+import { FORMALITY_SLACK, LAYER_THRESHOLD_C, RAIN, WARM_DAY_ONLY_MIN_C, WEATHER_SLACK, WET_BY_MATERIAL, WET_OPEN_SHOE } from "./config";
 
 /**
  * Stage 1: hard filters. Pure, no scoring. Whatever survives here is allowed to be
@@ -51,6 +51,22 @@ function passesWeather(item: Item, slot: Slot, req: StylingRequest, layered: boo
   const coolEnoughForAfternoon = itemMax + WEATHER_SLACK.warm_c >= dayMax;
   if (slot === "top" && layered) return coolEnoughForAfternoon;
   return warmEnoughForMorning && coolEnoughForAfternoon;
+}
+
+/** How a shoe takes a wet day, 0..1 (config WET_BY_MATERIAL; the same number vector.ts gives the score). */
+export function shoeWetness(item: Item): number {
+  return item.tags.subcategory === "sandals" ? WET_OPEN_SHOE : WET_BY_MATERIAL[item.tags.material];
+}
+
+/**
+ * Rain as a hard rule (PRD 5.1): on a day whose rain probability reaches RAIN.gate, shoes that cannot take it (suede,
+ * canvas, open shoes) are not offered. Never empties the slot: when no shoe would be left, the rule is dropped for
+ * the day and the score's rain term still ranks the least bad first.
+ */
+function rainGate(shoes: Item[], req: StylingRequest): Item[] {
+  if (req.weather.rain_probability < RAIN.gate) return shoes;
+  const dry = shoes.filter((s) => shoeWetness(s) > RAIN.gate_max_wet);
+  return dry.length > 0 ? dry : shoes;
 }
 
 /**
@@ -106,6 +122,9 @@ export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Ite
     if (!passesContextRules(item, req.context)) continue;
     out[slot].push(item);
   }
+  // don't touch / after the loop, not inside it: the rule is waived when it would leave no shoe, which needs the
+  // whole slot. Yom Kippur's non-leather shoes are mostly canvas; on a rainy Yom Kippur this keeps them.
+  out.shoes = rainGate(out.shoes, req);
   return out;
 }
 
@@ -116,9 +135,9 @@ export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Ite
  * Pure. Used by Today to decide whether a forecast that arrived after the outfit was drawn makes that outfit wrong
  * (say so) or only differently ranked (keep it quietly): a score change is never a reason to touch an outfit on screen.
  *
- * Only temperature is judged, because only temperature is a hard rule in the engine: rain probability changes the
- * explanation, not which garments are allowed. Status, availability and the context's rules are not weather and are
- * not re-checked here.
+ * Temperature is judged, and rain for the shoes: on a day past RAIN.gate, a suede, canvas or open shoe makes the outfit
+ * wrong when the pool has a shoe that takes rain (the hard filter's own rule). Status, availability and the context's
+ * rules are not weather and are not re-checked here.
  *
  * @param outfit the garments on screen (pieces with no slot, outerwear and accessories, are ignored).
  * @param pool the garments the day may offer, used only to know whether a layer exists for a cold day.
@@ -138,5 +157,10 @@ export function fitsWeather(outfit: readonly Item[], pool: readonly Item[], req:
     if (!passesWeather(item, slot, req, needsLayer)) return false;
   }
   if (needsLayer && !hasLayer && hardFilter([...pool], req).layer.length > 0) return false;
+  const shoe = outfit.find((i) => slotOf(i) === "shoes");
+  if (shoe && req.weather.rain_probability >= RAIN.gate && shoeWetness(shoe) <= RAIN.gate_max_wet) {
+    const pass = hardFilter([...pool, shoe], req).shoes;
+    if (!pass.some((s) => s.id === shoe.id)) return false;
+  }
   return true;
 }

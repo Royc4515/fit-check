@@ -2,11 +2,121 @@
 // @ts-self-types="./engine.d.ts"
 
 // packages/engine/src/config.ts
-var SCORING_WEIGHTS = {
-  color_harmony: 0.3,
-  formality_consistency: 0.25,
-  context_fit: 0.25,
-  pair_weight: 0.2
+var FUSION_WEIGHTS = {
+  harmony: 0.46,
+  context: 0.1,
+  weather: 0.14,
+  taste: 0.3
+};
+var WEAKEST_PAIR_SHARE = 0.35;
+var PAIR_DIMENSION_WEIGHTS = {
+  "bottom|top": { colour: 0.4, formality: 0.2, style: 0.25, structure: 0, pattern: 0.1, season: 0.05 },
+  "layer|top": { colour: 0.2, formality: 0.05, style: 0.1, structure: 0.5, pattern: 0.15, season: 0 },
+  "bottom|layer": { colour: 0.35, formality: 0.2, style: 0.25, structure: 0, pattern: 0.1, season: 0.1 },
+  "bottom|shoes": { colour: 0.2, formality: 0.25, style: 0.25, structure: 0.25, pattern: 0, season: 0.05 },
+  "shoes|top": { colour: 0.2, formality: 0.3, style: 0.5, structure: 0, pattern: 0, season: 0 },
+  "layer|shoes": { colour: 0.2, formality: 0.3, style: 0.5, structure: 0, pattern: 0, season: 0 }
+};
+var PAIR_IMPORTANCE = {
+  "bottom|top": 0.5,
+  "layer|top": 0.3,
+  "bottom|layer": 0.4,
+  "bottom|shoes": 0.3,
+  "shoes|top": 0.15,
+  "layer|shoes": 0.15
+};
+var TOP_SHOWS_UNDER = { overshirt: 0.7, knit: 0.3, sweatshirt: 0.25 };
+var NEUTRAL_COLORS = {
+  white: 1,
+  cream: 1,
+  black: 1,
+  grey: 1,
+  navy: 1,
+  beige: 0.95,
+  brown: 0.9,
+  olive: 0.85
+};
+var DENIM_NEUTRALITY = 0.95;
+var CHROMA_NEUTRAL = { full: 8, none: 30 };
+var COLOUR_FIT = {
+  flat_floor: 0.72,
+  chromatic_low: -0.9,
+  chromatic_high: 0.7,
+  accent_free: 1,
+  accent_penalty: 0.15,
+  /** Two accents closer than this many degrees of hue are one family (two blues). */
+  accent_family_deg: 40
+};
+var FORMALITY_GAP_FIT = [1, 1, 0.92, 0.7, 0.45, 0.25, 0.1, 0.04, 0, 0];
+var SHOE_FORMALITY_LEEWAY = 1;
+var STYLE_AFFINITY = {
+  preppy: { smart_casual: 0.9, streetwear: 0.6, outdoor: 0.4, sport: 0.3, formal: 0.65, resort: 0.7 },
+  smart_casual: { streetwear: 0.7, outdoor: 0.45, sport: 0.3, formal: 0.75, resort: 0.75 },
+  streetwear: { outdoor: 0.65, sport: 0.8, formal: 0.25, resort: 0.6 },
+  outdoor: { sport: 0.8, formal: 0.1, resort: 0.45 },
+  sport: { formal: 0.05, resort: 0.4 },
+  formal: { resort: 0.3 }
+};
+var STYLE_PRIOR = {
+  tshirt: { streetwear: 0.5, smart_casual: 0.5 },
+  polo: { preppy: 0.6, smart_casual: 0.4 },
+  button_down: { smart_casual: 0.6, preppy: 0.4 },
+  knit: { smart_casual: 0.6, preppy: 0.4 },
+  sweatshirt: { streetwear: 0.7, sport: 0.3 },
+  overshirt: { smart_casual: 0.5, outdoor: 0.3, streetwear: 0.2 },
+  jeans: { streetwear: 0.4, smart_casual: 0.4, preppy: 0.2 },
+  chinos: { smart_casual: 0.5, preppy: 0.5 },
+  trousers: { smart_casual: 0.6, formal: 0.4 },
+  shorts: { resort: 0.4, streetwear: 0.3, smart_casual: 0.3 },
+  sneakers: { streetwear: 0.6, smart_casual: 0.2, sport: 0.2 },
+  boots: { smart_casual: 0.5, outdoor: 0.5 },
+  dress_shoes: { formal: 0.6, smart_casual: 0.4 },
+  sandals: { resort: 0.8, streetwear: 0.2 }
+};
+var STYLE_DEFAULT = { smart_casual: 1 };
+var LAYER_OVER_TOP = {
+  knit: { tshirt: 1, button_down: 0.95, polo: 0.4 },
+  sweatshirt: { tshirt: 1, button_down: 0.4, polo: 0.3 },
+  overshirt: { tshirt: 1, button_down: 0.3, polo: 0.4 }
+};
+var SHOES_UNDER_BOTTOM = {
+  shorts: { dress_shoes: 0.15, boots: 0.3 },
+  trousers: { sandals: 0.5 },
+  chinos: { sandals: 0.7 },
+  jeans: { sandals: 0.7 }
+};
+var PATTERN_LOUDNESS = { solid: 0, denim: 0.05, melange: 0.15, stripes: 0.6, check: 0.75, print: 0.85 };
+var PATTERN_FIT = { loud_from: 0.5, mixed: 0.55, same: 0.3 };
+var SEASON_FIT = { free: 0.45, floor: 0.4 };
+var WARMTH_SCALE = { hot_c: 30, cold_c: 8 };
+var WET_BY_MATERIAL = {
+  suede: 0,
+  linen: 0.3,
+  // A cotton shoe is canvas: it soaks through in the first puddle.
+  cotton: 0.15,
+  wool: 0.5,
+  mixed: 0.55,
+  unknown: 0.6,
+  denim: 0.7,
+  leather: 0.8,
+  synthetic: 0.9
+};
+var WET_OPEN_SHOE = 0.05;
+var WET_LIGHT_BOTTOM = { lightness: 78, factor: 0.5 };
+var RAIN = { from: 0.3, full: 0.7, gate: 0.6, gate_max_wet: 0.15 };
+var COMFORT = { cold_edge_loss: 0.4, warm_edge_loss: 0.5 };
+var TASTE = {
+  kind_prior: 2,
+  kind_share: 0.6,
+  item_prior: 2,
+  item_share: 0.4,
+  gain: 5
+};
+var DIVERSITY = {
+  reuse_penalty: 0.12,
+  slot_weight: { top: 1, layer: 0.9, bottom: 0.7, shoes: 0.35 },
+  max_uses: { top: 2, layer: 2, bottom: 3, shoes: 4 },
+  score_window: 0.12
 };
 var SHABBAT_COLOR = {
   contexts: ["shabbat", "holiday"],
@@ -42,10 +152,11 @@ var FEEDBACK = {
   saved_pair_delta: 0.1,
   /**
    * The same pair inside a favourite outfit, instead of `saved_pair_delta` (never both): four wears' worth, "a few
-   * wears". A whole favourite outfit adds 0.2 * 0.5 * pair_weight 0.2 = 0.02 to its score, far under one garment worn
-   * yesterday (RECENCY.item_penalty * 0.25 = 0.125), so "worn recently" still wins. Small, but candidate scores are
-   * often bunched, so between near-equal candidates it decides: a valid saved outfit is often the suggestion. It also
-   * cancels two dislikes on a pair (disliked_pair_delta -0.1), a plain save one.
+   * wears". A whole favourite outfit with no other answers reads taste tanh(TASTE.gain * 0.2) = 0.76, which adds
+   * 0.76 / 2 * FUSION_WEIGHTS.taste 0.3 = 0.11 to its score: under one garment worn yesterday
+   * (RECENCY.item_penalty * 0.25 = 0.125), so "worn recently" still wins. Between near-equal candidates it decides:
+   * a valid saved outfit is often the suggestion. It also cancels two dislikes on a pair (disliked_pair_delta -0.1),
+   * a plain save one.
    */
   favorite_pair_delta: 0.2,
   /**
@@ -71,13 +182,12 @@ var LAUNDRY_AFTER_WEARS = {
 var RECENT_WEARS_DAYS = 30;
 var PERSONAL_ADJUSTMENT = { min_samples: 5, majority: 0.5, max_steps: 1 };
 var LAYER_THRESHOLD_C = 19;
-var PER_SLOT_LIMIT = { top: 10, bottom: 8, shoes: 6, layer: 6 };
+var PER_SLOT_LIMIT = { top: 18, bottom: 10, shoes: 8, layer: 14 };
 var FORMALITY_SLACK = { top: 1, bottom: 1, shoes: 3, layer: 1 };
 var SLOT_FORMALITY_WEIGHT = { top: 0.35, bottom: 0.35, shoes: 0.2, layer: 0.1 };
 var OUTFIT_FORMALITY_TOLERANCE = 0.5;
 var WEATHER_SLACK = { cold_c: 4, warm_c: 2 };
 var WARM_DAY_ONLY_MIN_C = { shorts: 18, sandals: 18 };
-var MMR_LAMBDA = 0.7;
 var DEFAULT_CONTEXT_RULES = {
   weekday: {
     type: "weekday",
@@ -200,6 +310,14 @@ function passesWeather(item, slot, req, layered) {
   if (slot === "top" && layered) return coolEnoughForAfternoon;
   return warmEnoughForMorning && coolEnoughForAfternoon;
 }
+function shoeWetness(item) {
+  return item.tags.subcategory === "sandals" ? WET_OPEN_SHOE : WET_BY_MATERIAL[item.tags.material];
+}
+function rainGate(shoes, req) {
+  if (req.weather.rain_probability < RAIN.gate) return shoes;
+  const dry = shoes.filter((s) => shoeWetness(s) > RAIN.gate_max_wet);
+  return dry.length > 0 ? dry : shoes;
+}
 function passesFormality(item, slot, context) {
   const [lo, hi] = context.formality_range;
   const floor = (slot === "layer" ? void 0 : context[slot].min_formality) ?? lo - FORMALITY_SLACK[slot];
@@ -224,6 +342,7 @@ function hardFilter(items, req) {
     if (!passesContextRules(item, req.context)) continue;
     out[slot].push(item);
   }
+  out.shoes = rainGate(out.shoes, req);
   return out;
 }
 function fitsWeather(outfit, pool, req) {
@@ -239,74 +358,317 @@ function fitsWeather(outfit, pool, req) {
     if (!passesWeather(item, slot, req, needsLayer)) return false;
   }
   if (needsLayer && !hasLayer && hardFilter([...pool], req).layer.length > 0) return false;
+  const shoe = outfit.find((i) => slotOf(i) === "shoes");
+  if (shoe && req.weather.rain_probability >= RAIN.gate && shoeWetness(shoe) <= RAIN.gate_max_wet) {
+    const pass = hardFilter([...pool, shoe], req).shoes;
+    if (!pass.some((s) => s.id === shoe.id)) return false;
+  }
   return true;
 }
 
-// packages/engine/src/scoring.ts
+// packages/engine/src/color.ts
+var D65 = { x: 0.95047, y: 1, z: 1.08883 };
+function srgbToLinear(v) {
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+}
+function labF(t) {
+  return t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116;
+}
+function hexToLab(hex) {
+  const r = srgbToLinear(parseInt(hex.slice(1, 3), 16) / 255);
+  const g = srgbToLinear(parseInt(hex.slice(3, 5), 16) / 255);
+  const bl = srgbToLinear(parseInt(hex.slice(5, 7), 16) / 255);
+  const fx = labF((0.4124564 * r + 0.3575761 * g + 0.1804375 * bl) / D65.x);
+  const fy = labF((0.2126729 * r + 0.7151522 * g + 0.072175 * bl) / D65.y);
+  const fz = labF((0.0193339 * r + 0.119192 * g + 0.9503041 * bl) / D65.z);
+  const L = 116 * fy - 16;
+  const a = 500 * (fx - fy);
+  const b = 200 * (fy - fz);
+  const C = Math.hypot(a, b);
+  const h = (Math.atan2(b, a) * 180 / Math.PI + 360) % 360;
+  return { L, a, b, C, h };
+}
+var rad = (deg) => deg * Math.PI / 180;
+function hueTerm(c) {
+  const eC = 0.5 + 0.5 * Math.tanh(-2 + 0.5 * c.C);
+  const hS = -0.08 - 0.14 * Math.sin(rad(c.h + 50)) - 0.07 * Math.sin(rad(2 * c.h + 90));
+  const x = (90 - c.h) / 10;
+  const eY = (0.22 * c.L - 12.8) / 10 * Math.exp(x - Math.exp(x));
+  return eC * (hS + eY);
+}
+function harmonyParts(p, q) {
+  const dC = p.C - q.C;
+  const dH2 = Math.max(0, (p.a - q.a) ** 2 + (p.b - q.b) ** 2 - dC ** 2);
+  const deltaC = Math.sqrt(dH2 + (dC / 1.46) ** 2);
+  return {
+    chroma: 0.04 + 0.53 * Math.tanh(0.8 - 0.045 * deltaC),
+    lightnessGap: 0.14 + 0.15 * Math.tanh(-2 + 0.2 * Math.abs(p.L - q.L)),
+    lightnessSum: 0.28 + 0.54 * Math.tanh(-3.88 + 0.029 * (p.L + q.L)),
+    hue: hueTerm(p) + hueTerm(q)
+  };
+}
+
+// packages/engine/src/vector.ts
+import { STYLE_TAGS } from "@fit-check/schema";
+var clamp01 = (n) => Math.max(0, Math.min(1, n));
+function neutrality(item, lab) {
+  const byName = NEUTRAL_COLORS[item.tags.color_name] ?? 0;
+  const denim = item.tags.pattern === "denim" || item.tags.material === "denim" ? DENIM_NEUTRALITY : 0;
+  const byChroma = clamp01((CHROMA_NEUTRAL.none - lab.C) / (CHROMA_NEUTRAL.none - CHROMA_NEUTRAL.full));
+  return Math.max(byName, denim, byChroma);
+}
+function styleVector(item) {
+  const weights = {};
+  if (item.tags.style_tags.length > 0) for (const tag of item.tags.style_tags) weights[tag] = 1;
+  else Object.assign(weights, STYLE_PRIOR[item.tags.subcategory] ?? STYLE_DEFAULT);
+  const raw = STYLE_TAGS.map((tag) => weights[tag] ?? 0);
+  const sum = raw.reduce((a, b) => a + b, 0);
+  return raw.map((w) => w / sum);
+}
+function wetness(item, slot, lab) {
+  if (slot === "shoes") return shoeWetness(item);
+  if (slot === "bottom") return lab.L > WET_LIGHT_BOTTOM.lightness ? WET_LIGHT_BOTTOM.factor : 1;
+  return 1;
+}
+function vectorOf(item) {
+  const lab = hexToLab(item.tags.color_hex);
+  const slot = slotOf(item);
+  const mid = (item.tags.temp_min_c + item.tags.temp_max_c) / 2;
+  return {
+    id: item.id,
+    slot,
+    subcategory: item.tags.subcategory,
+    lab,
+    neutral: neutrality(item, lab),
+    formality: item.tags.formality,
+    warmth: clamp01((WARMTH_SCALE.hot_c - mid) / (WARMTH_SCALE.hot_c - WARMTH_SCALE.cold_c)),
+    loudness: PATTERN_LOUDNESS[item.tags.pattern],
+    pattern: item.tags.pattern,
+    style: styleVector(item),
+    wet: wetness(item, slot, lab)
+  };
+}
+var AFFINITY = STYLE_TAGS.map(
+  (a) => STYLE_TAGS.map((b) => a === b ? 1 : STYLE_AFFINITY[a]?.[b] ?? STYLE_AFFINITY[b]?.[a] ?? 0.5)
+);
+function styleAffinity(a, b) {
+  let total = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === 0) continue;
+    for (let j = 0; j < b.length; j++) total += a[i] * b[j] * AFFINITY[i][j];
+  }
+  return total;
+}
+
+// packages/engine/src/pairing.ts
+var clamp012 = (n) => Math.max(0, Math.min(1, n));
+function slotPair(a, b) {
+  if (a === b) return null;
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+function colourFit(a, b) {
+  const parts = harmonyParts(a.lab, b.lab);
+  const apart = clamp012((parts.lightnessGap + 0.01) / 0.3);
+  const withNeutral = COLOUR_FIT.flat_floor + (1 - COLOUR_FIT.flat_floor) * apart;
+  const raw = parts.chroma + parts.hue + parts.lightnessGap;
+  const chromatic = clamp012((raw - COLOUR_FIT.chromatic_low) / (COLOUR_FIT.chromatic_high - COLOUR_FIT.chromatic_low));
+  const neutral = Math.max(a.neutral, b.neutral);
+  return neutral * withNeutral + (1 - neutral) * chromatic;
+}
+function formalityFit(a, b) {
+  const leeway = a.slot === "shoes" || b.slot === "shoes" ? SHOE_FORMALITY_LEEWAY : 0;
+  const gap = Math.max(0, Math.abs(a.formality - b.formality) - leeway);
+  return FORMALITY_GAP_FIT[Math.min(gap, FORMALITY_GAP_FIT.length - 1)];
+}
+function structureFit(a, b) {
+  const by = (slot) => a.slot === slot ? a : b.slot === slot ? b : null;
+  const layer = by("layer");
+  const top = by("top");
+  if (layer && top) return LAYER_OVER_TOP[layer.subcategory]?.[top.subcategory] ?? 1;
+  const bottom = by("bottom");
+  const shoes = by("shoes");
+  if (bottom && shoes) return SHOES_UNDER_BOTTOM[bottom.subcategory]?.[shoes.subcategory] ?? 1;
+  return 1;
+}
+function patternFit(a, b) {
+  if (a.loudness < PATTERN_FIT.loud_from || b.loudness < PATTERN_FIT.loud_from) return 1;
+  return a.pattern === b.pattern ? PATTERN_FIT.same : PATTERN_FIT.mixed;
+}
+function seasonFit(a, b) {
+  const over = Math.abs(a.warmth - b.warmth) - SEASON_FIT.free;
+  if (over <= 0) return 1;
+  return 1 - (1 - SEASON_FIT.floor) * clamp012(over / (1 - SEASON_FIT.free));
+}
+function pairFit(a, b) {
+  return {
+    colour: colourFit(a, b),
+    formality: formalityFit(a, b),
+    style: styleAffinity(a.style, b.style),
+    structure: structureFit(a, b),
+    pattern: patternFit(a, b),
+    season: seasonFit(a, b)
+  };
+}
+function pairHarmony(a, b, fit = pairFit(a, b)) {
+  if (!a.slot || !b.slot) return null;
+  const key = slotPair(a.slot, b.slot);
+  if (!key) return null;
+  const weights = PAIR_DIMENSION_WEIGHTS[key];
+  let log = 0;
+  for (const dim of Object.keys(weights)) {
+    if (weights[dim] === 0) continue;
+    log += weights[dim] * Math.log(Math.max(0.02, fit[dim]));
+  }
+  return Math.exp(log);
+}
+
+// packages/engine/src/taste.ts
 function pairKey(a, b) {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
-function hexToHsl(hex) {
-  const r = parseInt(hex.slice(1, 3), 16) / 255;
-  const g = parseInt(hex.slice(3, 5), 16) / 255;
-  const b = parseInt(hex.slice(5, 7), 16) / 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  if (max === min) return { h: 0, s: 0, l };
-  const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  let h = 0;
-  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
-  else if (max === g) h = ((b - r) / d + 2) * 60;
-  else h = ((r - g) / d + 4) * 60;
-  return { h, s, l };
+var kindOf = (item) => item.tags.subcategory;
+function kindKey(a, b) {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
-var NEUTRAL_NAMES = /* @__PURE__ */ new Set(["navy", "white", "black", "grey", "beige", "brown", "cream"]);
-function isNeutral(item) {
-  if (NEUTRAL_NAMES.has(item.tags.color_name)) return true;
-  const { s, l } = hexToHsl(item.tags.color_hex);
-  return s < 0.25 || l < 0.15 || l > 0.9;
+function buildTaste(wardrobe, weights) {
+  const byId = new Map(wardrobe.map((i) => [i.id, i]));
+  const kindSum = /* @__PURE__ */ new Map();
+  const itemSum = /* @__PURE__ */ new Map();
+  const add = (map, key, w) => {
+    const cell = map.get(key) ?? { sum: 0, n: 0 };
+    cell.sum += w;
+    cell.n += 1;
+    map.set(key, cell);
+  };
+  for (const [key, w] of [...weights.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+    const [idA, idB] = key.split("|");
+    const a = byId.get(idA);
+    const b = byId.get(idB);
+    if (!a || !b) continue;
+    add(itemSum, idA, w);
+    add(itemSum, idB, w);
+    add(kindSum, kindKey(kindOf(a), kindOf(b)), w);
+  }
+  const shrink = (map, prior) => new Map([...map.entries()].map(([key, { sum, n }]) => [key, sum / (n + prior)]));
+  return { pairs: weights, kinds: shrink(kindSum, TASTE.kind_prior), items: shrink(itemSum, TASTE.item_prior) };
 }
-function colorHarmony(items) {
-  let total = 0;
-  let pairs = 0;
+function pairTaste(model, a, b) {
+  const exact = model.pairs.get(pairKey(a.id, b.id));
+  if (exact !== void 0) return exact;
+  const kind = model.kinds.get(kindKey(kindOf(a), kindOf(b))) ?? 0;
+  const items = ((model.items.get(a.id) ?? 0) + (model.items.get(b.id) ?? 0)) / 2;
+  return TASTE.kind_share * kind + TASTE.item_share * items;
+}
+
+// packages/engine/src/scoring.ts
+var clamp013 = (n) => Math.max(0, Math.min(1, n));
+function buildStyleModel(wardrobe, weights) {
+  const vectors = /* @__PURE__ */ new Map();
+  const pairs = /* @__PURE__ */ new Map();
+  const vector = (item) => {
+    let v = vectors.get(item.id);
+    if (!v) {
+      v = vectorOf(item);
+      vectors.set(item.id, v);
+    }
+    return v;
+  };
+  const pair = (a, b) => {
+    const key = pairKey(a.id, b.id);
+    let reading = pairs.get(key);
+    if (reading === void 0) {
+      const va = vector(a);
+      const vb = vector(b);
+      const fit = pairFit(va, vb);
+      const score = pairHarmony(va, vb, fit);
+      reading = score === null ? null : { fit, score };
+      pairs.set(key, reading);
+    }
+    return reading;
+  };
+  return { vector, pair, taste: buildTaste(wardrobe, weights) };
+}
+function pairings(items, model) {
+  const layer = items.find((i) => slotOf(i) === "layer");
+  const topShows = layer ? TOP_SHOWS_UNDER[layer.tags.subcategory] ?? 1 : 1;
+  const out = [];
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
-      pairs++;
       const a = items[i];
       const b = items[j];
-      if (isNeutral(a) || isNeutral(b)) {
-        total += 1;
-        continue;
-      }
-      const dh = Math.abs(hexToHsl(a.tags.color_hex).h - hexToHsl(b.tags.color_hex).h);
-      const dist = Math.min(dh, 360 - dh);
-      total += dist < 40 ? 1 : dist > 150 ? 0.8 : dist < 70 ? 0.6 : 0.3;
+      const reading = model.pair(a, b);
+      const sa = slotOf(a);
+      const sb = slotOf(b);
+      if (!reading || !sa || !sb) continue;
+      const key = slotPair(sa, sb);
+      if (!key) continue;
+      const shows = (sa === "top" || sb === "top") && sa !== "layer" && sb !== "layer" ? topShows : 1;
+      out.push({ a, b, reading, importance: PAIR_IMPORTANCE[key] * shows, shows });
     }
   }
-  return pairs === 0 ? 1 : total / pairs;
+  return out;
 }
-function formalityConsistency(items) {
-  const f = items.map((i) => i.tags.formality);
-  const mean = f.reduce((a, b) => a + b, 0) / f.length;
-  const variance = f.reduce((a, b) => a + (b - mean) ** 2, 0) / f.length;
-  const sd = Math.sqrt(variance);
-  return Math.max(0, 1 - sd / 3);
+function accentFactor(items, model) {
+  const hues = [];
+  for (const item of items) {
+    const v = model.vector(item);
+    if (v.neutral >= 0.5) continue;
+    const known = hues.some((h) => {
+      const d = Math.abs(h - v.lab.h);
+      return Math.min(d, 360 - d) < COLOUR_FIT.accent_family_deg;
+    });
+    if (!known) hues.push(v.lab.h);
+  }
+  return 1 - COLOUR_FIT.accent_penalty * Math.max(0, hues.length - COLOUR_FIT.accent_free);
 }
-function contextFit(items, req) {
-  const [lo, hi] = req.context.formality_range;
-  const center = (lo + hi) / 2;
-  const half = Math.max(0.5, (hi - lo) / 2);
+function weightedMean(ps, value) {
+  let total = 0;
+  let weight = 0;
+  for (const p of ps) {
+    total += p.importance * value(p);
+    weight += p.importance;
+  }
+  return weight === 0 ? 1 : total / weight;
+}
+function outfitFormality(items) {
   let total = 0;
   let weight = 0;
   for (const item of items) {
-    const w = SLOT_FORMALITY_WEIGHT[item.tags.category] ?? 0;
-    total += w * item.tags.formality;
-    weight += w;
+    const slot = slotOf(item);
+    if (!slot) continue;
+    total += SLOT_FORMALITY_WEIGHT[slot] * item.tags.formality;
+    weight += SLOT_FORMALITY_WEIGHT[slot];
   }
-  const mean = weight === 0 ? center : total / weight;
-  return Math.max(0, 1 - Math.abs(mean - center) / (half + 1));
+  return weight === 0 ? 0 : total / weight;
+}
+function colorHarmony(items, model = buildStyleModel(items, /* @__PURE__ */ new Map())) {
+  return weightedMean(pairings(items, model), (p) => p.reading.fit.colour) * accentFactor(items, model);
+}
+function formalityConsistency(items, model = buildStyleModel(items, /* @__PURE__ */ new Map())) {
+  return weightedMean(pairings(items, model), (p) => p.reading.fit.formality);
+}
+function contextFit(items, req) {
+  const [lo, hi] = req.context.formality_range;
+  const f = outfitFormality(items);
+  const outside = f < lo ? lo - f : f > hi ? f - hi : 0;
+  return clamp013(1 - outside / (3 * OUTFIT_FORMALITY_TOLERANCE));
+}
+function weatherFit(items, req, model = buildStyleModel(items, /* @__PURE__ */ new Map())) {
+  const { temp_min_c: dayMin, temp_max_c: dayMax, rain_probability: rain } = req.weather;
+  const layered = items.some((i) => slotOf(i) === "layer");
+  let comfort = 1;
+  let wet = 1;
+  for (const item of items) {
+    const slot = slotOf(item);
+    if (!slot) continue;
+    const v = model.vector(item);
+    wet = Math.min(wet, v.wet);
+    const coldSide = slot === "layer" || slot === "top" && layered ? 0 : clamp013((item.tags.temp_min_c - dayMin) / WEATHER_SLACK.cold_c);
+    const warmSide = slot === "layer" ? 0 : clamp013((dayMax - item.tags.temp_max_c) / WEATHER_SLACK.warm_c);
+    comfort = Math.min(comfort, 1 - COMFORT.cold_edge_loss * coldSide - COMFORT.warm_edge_loss * warmSide);
+  }
+  const exposure = clamp013((rain - RAIN.from) / (RAIN.full - RAIN.from));
+  return clamp013(comfort) * (1 - exposure * (1 - wet));
 }
 function daysBetween(a, b) {
   const [ay, am, ad] = a.split("-").map(Number);
@@ -326,6 +688,17 @@ function recencyPenalty(items, req) {
   }
   return penalty;
 }
+function tasteScore(items, taste) {
+  let total = 0;
+  let pairs = 0;
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      pairs++;
+      total += pairTaste(taste, items[i], items[j]);
+    }
+  }
+  return pairs === 0 ? 0 : Math.tanh(TASTE.gain * total / pairs);
+}
 function pairScore(items, weights) {
   let total = 0;
   let pairs = 0;
@@ -337,26 +710,47 @@ function pairScore(items, weights) {
   }
   return pairs === 0 ? 0 : Math.max(-1, Math.min(1, total / pairs));
 }
+function hslLightness(hex) {
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  return (Math.max(r, g, b) + Math.min(r, g, b)) / 2;
+}
 function shabbatColor(items, req) {
   if (!SHABBAT_COLOR.contexts.includes(req.context.type)) return 0;
   const top = items.find((i) => i.tags.category === "top");
   if (!top) return 0;
   let term = 0;
   if (top.tags.color_name === "white") term += SHABBAT_COLOR.white_top;
-  else if (hexToHsl(top.tags.color_hex).l < SHABBAT_COLOR.dark_lightness) term += SHABBAT_COLOR.dark_top;
+  else if (hslLightness(top.tags.color_hex) < SHABBAT_COLOR.dark_lightness) term += SHABBAT_COLOR.dark_top;
   if (SHABBAT_COLOR.loud_patterns.includes(top.tags.pattern)) term += SHABBAT_COLOR.loud_top;
   return term;
 }
-function scoreOutfit(items, req, weights) {
-  const breakdown = {
-    color_harmony: colorHarmony(items),
-    formality_consistency: formalityConsistency(items),
-    context_fit: contextFit(items, req),
-    recency_penalty: recencyPenalty(items, req),
-    pair_weight: pairScore(items, weights)
+function outfitVector(items, req, weights, model = buildStyleModel(items, weights)) {
+  const ps = pairings(items, model);
+  const accents = accentFactor(items, model);
+  const mean = weightedMean(ps, (p) => p.reading.score);
+  const worst = ps.reduce((m, p) => Math.min(m, 1 - p.shows * (1 - p.reading.score)), 1);
+  return {
+    harmony: ((1 - WEAKEST_PAIR_SHARE) * mean + WEAKEST_PAIR_SHARE * worst) * accents,
+    colour: weightedMean(ps, (p) => p.reading.fit.colour) * accents,
+    formality: weightedMean(ps, (p) => p.reading.fit.formality),
+    context: contextFit(items, req),
+    weather: weatherFit(items, req, model),
+    taste: tasteScore(items, model.taste)
   };
-  const weighted = breakdown.color_harmony * SCORING_WEIGHTS.color_harmony + breakdown.formality_consistency * SCORING_WEIGHTS.formality_consistency + breakdown.context_fit * SCORING_WEIGHTS.context_fit + (breakdown.pair_weight + 1) / 2 * SCORING_WEIGHTS.pair_weight;
-  const score = Math.max(0, Math.min(1, weighted + breakdown.recency_penalty * 0.25 + shabbatColor(items, req)));
+}
+function scoreOutfit(items, req, weights, model = buildStyleModel(items, weights)) {
+  const v = outfitVector(items, req, weights, model);
+  const breakdown = {
+    color_harmony: v.colour,
+    formality_consistency: v.formality,
+    context_fit: v.context,
+    recency_penalty: recencyPenalty(items, req),
+    pair_weight: v.taste
+  };
+  const weighted = v.harmony * FUSION_WEIGHTS.harmony + v.context * FUSION_WEIGHTS.context + v.weather * FUSION_WEIGHTS.weather + (v.taste + 1) / 2 * FUSION_WEIGHTS.taste;
+  const score = clamp013(weighted + breakdown.recency_penalty * 0.25 + shabbatColor(items, req));
   return { ...breakdown, score };
 }
 
@@ -400,50 +794,49 @@ function preRank(items, req, limit) {
 function outfitId(items) {
   return items.map((i) => i.id).sort().join("+");
 }
-function outfitFormality(items) {
-  let total = 0;
-  let weight = 0;
-  for (const item of items) {
-    const slot = slotOf(item);
-    if (!slot) continue;
-    total += SLOT_FORMALITY_WEIGHT[slot] * item.tags.formality;
-    weight += SLOT_FORMALITY_WEIGHT[slot];
-  }
-  return weight === 0 ? 0 : total / weight;
-}
-function similarity(a, b) {
-  let sim = 0;
-  for (const item of a) {
-    const slot = slotOf(item);
-    if (slot && b.some((o) => o.id === item.id)) sim += SLOT_FORMALITY_WEIGHT[slot];
-  }
-  const palette = (o) => o.map((i) => i.tags.color_name).sort().join(",");
-  if (palette(a) === palette(b)) sim += 0.3;
-  return sim;
-}
 function selectDiverse(scored, count) {
-  const chosen = [];
-  const pairKeys = /* @__PURE__ */ new Set();
   const topBottom = (s) => s.candidate.items.filter((i) => i.slot === "top" || i.slot === "bottom").map((i) => i.id).sort().join("+");
-  const pool = [...scored];
-  while (chosen.length < count && pool.length > 0) {
-    let bestIdx = -1;
-    let best = -Infinity;
-    for (let i = 0; i < pool.length; i++) {
-      const s = pool[i];
-      if (pairKeys.has(topBottom(s))) continue;
-      const maxSim = chosen.reduce((m, c) => Math.max(m, similarity(s.combo, c.combo)), 0);
-      const mmr = MMR_LAMBDA * s.candidate.score - (1 - MMR_LAMBDA) * maxSim;
-      if (mmr > best || mmr === best && bestIdx >= 0 && s.candidate.outfit_id < pool[bestIdx].candidate.outfit_id) {
-        best = mmr;
-        bestIdx = i;
-      }
+  const best = scored[0]?.candidate.score ?? 0;
+  const pick = (windowed, capped, chosen2) => {
+    const uses = /* @__PURE__ */ new Map();
+    const pairKeys = /* @__PURE__ */ new Set();
+    for (const c of chosen2) {
+      pairKeys.add(topBottom(c));
+      for (const i of c.candidate.items) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
     }
-    if (bestIdx === -1) break;
-    const [pick] = pool.splice(bestIdx, 1);
-    chosen.push(pick);
-    pairKeys.add(topBottom(pick));
-  }
+    const out = [...chosen2];
+    const pool = scored.filter((s) => !chosen2.includes(s) && (!windowed || s.candidate.score >= best - DIVERSITY.score_window));
+    while (out.length < count) {
+      let bestIdx = -1;
+      let bestValue = -Infinity;
+      for (let i = 0; i < pool.length; i++) {
+        const s = pool[i];
+        if (pairKeys.has(topBottom(s))) continue;
+        let cost = 0;
+        let over = false;
+        for (const item of s.candidate.items) {
+          const n = uses.get(item.id) ?? 0;
+          if (capped && n >= DIVERSITY.max_uses[item.slot]) over = true;
+          cost += n * DIVERSITY.reuse_penalty * DIVERSITY.slot_weight[item.slot];
+        }
+        if (over) continue;
+        const value = s.candidate.score - cost;
+        if (value > bestValue) {
+          bestValue = value;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx === -1) break;
+      const [p] = pool.splice(bestIdx, 1);
+      out.push(p);
+      pairKeys.add(topBottom(p));
+      for (const i of p.candidate.items) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
+    }
+    return out;
+  };
+  let chosen = pick(true, true, []);
+  if (chosen.length < count) chosen = pick(false, true, chosen);
+  if (chosen.length < count) chosen = pick(false, false, chosen);
   return chosen.map((c) => c.candidate);
 }
 function noRepeatOutfits(req) {
@@ -454,6 +847,7 @@ function noRepeatOutfits(req) {
 }
 function generateCandidates(items, req, weights) {
   const blocked = noRepeatOutfits(req);
+  const model = buildStyleModel(items, weights);
   const bySlot = hardFilter(items, req);
   let tops = preRank(bySlot.top, req, PER_SLOT_LIMIT.top);
   if (req.anchor_item_id) {
@@ -479,7 +873,7 @@ function generateCandidates(items, req, weights) {
           if (blocked.has(outfitId(combo))) continue;
           const f = outfitFormality(combo);
           if (f < lo - OUTFIT_FORMALITY_TOLERANCE || f > hi + OUTFIT_FORMALITY_TOLERANCE) continue;
-          const { score, ...breakdown } = scoreOutfit(combo, req, weights);
+          const { score, ...breakdown } = scoreOutfit(combo, req, weights, model);
           scored.push({
             combo,
             candidate: {
@@ -624,6 +1018,7 @@ function swapChoices(items, req, weights, current, slot) {
   const currentIds = new Set(current.map((i) => i.id));
   const [lo, hi] = req.context.formality_range;
   const allowed = new Set(hardFilter(items, req)[slot].map((i) => i.id));
+  const model = buildStyleModel(items, weights);
   const scored = [];
   for (const item of items) {
     if (slotOf(item) !== slot || currentIds.has(item.id)) continue;
@@ -632,7 +1027,7 @@ function swapChoices(items, req, weights, current, slot) {
     const combo = [...rest, item];
     const f = outfitFormality(combo);
     const inBand = f >= lo - OUTFIT_FORMALITY_TOLERANCE && f <= hi + OUTFIT_FORMALITY_TOLERANCE;
-    scored.push({ item, fits: passes && inBand, score: scoreOutfit(combo, req, weights).score });
+    scored.push({ item, fits: passes && inBand, score: scoreOutfit(combo, req, weights, model).score });
   }
   scored.sort((a, b) => Number(b.fits) - Number(a.fits) || b.score - a.score || a.item.id.localeCompare(b.item.id));
   return scored.map(({ item, fits }) => ({ item, fits }));
@@ -771,17 +1166,24 @@ function withTags(spec, tags, name) {
 }
 
 // packages/engine/src/compatibility.ts
-function compatibilityScore(candidate, chosen, weights) {
+import { StylingRequestSchema } from "@fit-check/schema";
+var NO_DAY = StylingRequestSchema.parse({
+  today: "2000-01-01",
+  context: DEFAULT_CONTEXT_RULES.weekday,
+  weather: { temp_min_c: 15, temp_max_c: 20, rain_probability: 0 },
+  recent_wears: []
+});
+function compatibilityScore(candidate, chosen, weights, model) {
   if (chosen.length === 0) return 0.5;
   const outfit = [...chosen, candidate];
-  const w = SCORING_WEIGHTS;
-  const total = w.color_harmony + w.formality_consistency + w.pair_weight;
-  const weighted = colorHarmony(outfit) * w.color_harmony + formalityConsistency(outfit) * w.formality_consistency + (pairScore(outfit, weights) + 1) / 2 * w.pair_weight;
-  return weighted / total;
+  const v = outfitVector(outfit, NO_DAY, weights, model ?? buildStyleModel(outfit, weights));
+  const w = FUSION_WEIGHTS;
+  return (v.harmony * w.harmony + (v.taste + 1) / 2 * w.taste) / (w.harmony + w.taste);
 }
 function orderByCompatibility(candidates, chosen, weights) {
   if (chosen.length === 0) return [...candidates];
-  return candidates.map((item, index) => ({ item, index, score: compatibilityScore(item, chosen, weights) })).sort((a, b) => b.score - a.score || a.index - b.index).map((s) => s.item);
+  const model = buildStyleModel([...candidates, ...chosen], weights);
+  return candidates.map((item, index) => ({ item, index, score: compatibilityScore(item, chosen, weights, model) })).sort((a, b) => b.score - a.score || a.index - b.index).map((s) => s.item);
 }
 
 // packages/engine/src/saved.ts
@@ -811,31 +1213,57 @@ function withSavedPairs(weights, saved) {
 }
 export {
   ADJUST_STEP,
+  CHROMA_NEUTRAL,
+  COLOUR_FIT,
+  COMFORT,
   DEFAULT_CONTEXT_RULES,
+  DENIM_NEUTRALITY,
+  DIVERSITY,
   FEEDBACK,
   FESTIVE_FORMALITY_STEPS,
+  FORMALITY_GAP_FIT,
   FORMALITY_SLACK,
   FREE_REPEAT_THRESHOLD,
+  FUSION_WEIGHTS,
   LAUNDRY_AFTER_WEARS,
+  LAYER_OVER_TOP,
   LAYER_THRESHOLD_C,
-  MMR_LAMBDA,
+  NEUTRAL_COLORS,
   NO_ADJUSTMENT,
   NO_REPEAT_LAST_WEARS,
   OUTFIT_FORMALITY_TOLERANCE,
+  PAIR_DIMENSION_WEIGHTS,
+  PAIR_IMPORTANCE,
+  PATTERN_FIT,
+  PATTERN_LOUDNESS,
   PERSONAL_ADJUSTMENT,
   PER_SLOT_LIMIT,
+  RAIN,
   RECENCY,
   RECENT_WEARS_DAYS,
-  SCORING_WEIGHTS,
+  SEASON_FIT,
   SHABBAT_COLOR,
+  SHOES_UNDER_BOTTOM,
+  SHOE_FORMALITY_LEEWAY,
   SLOT_FORMALITY_WEIGHT,
+  STYLE_AFFINITY,
+  STYLE_DEFAULT,
+  STYLE_PRIOR,
+  TASTE,
+  TOP_SHOWS_UNDER,
+  WARMTH_SCALE,
   WARM_DAY_ONLY_MIN_C,
+  WEAKEST_PAIR_SHARE,
   WEATHER_SLACK,
   WEEKDAY_WINDOW,
+  WET_BY_MATERIAL,
+  WET_LIGHT_BOTTOM,
+  WET_OPEN_SHOE,
   YOM_KIPPUR_DENIED_SHOE_MATERIALS,
   YOM_KIPPUR_RULES,
   adjustRequest,
   applyPairUpdates,
+  buildStyleModel,
   colorHarmony,
   combineAdjustments,
   compatibilityScore,
@@ -852,6 +1280,7 @@ export {
   noRepeatOutfits,
   orderByCompatibility,
   outfitFormality,
+  outfitVector,
   pairKey,
   pairScore,
   passesContextRules,
@@ -860,14 +1289,17 @@ export {
   scoreOutfit,
   setFree,
   shabbatColor,
+  shoeWetness,
   skyGroup,
   slotOf,
   suggestRedraw,
   summarizeDay,
   swapChoices,
   swapOptions,
+  tasteScore,
   toggleDetail,
   toggleFix,
+  weatherFit,
   withSavedPairs,
   withTags
 };
