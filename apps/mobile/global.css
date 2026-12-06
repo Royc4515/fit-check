@@ -42,10 +42,31 @@
   [data-hover="wash"]:hover:not([aria-disabled="true"], [disabled], [aria-disabled="true"] *, [disabled] *) {
     background-color: theme("colors.ivory-deep");
   }
+  /* ink-faint on ivory-deep is 4.4:1, under AA (DESIGN.md section 2): faint words inside a washed row step up to
+     ink-soft for as long as the wash is under them. */
+  [data-hover="wash"]:hover:not([aria-disabled="true"], [disabled], [aria-disabled="true"] *, [disabled] *) .text-ink-faint {
+    color: theme("colors.ink-soft");
+  }
   [data-hover="dim"]:hover:not([aria-disabled="true"], [disabled], [aria-disabled="true"] *, [disabled] *) {
     opacity: 0.88;
   }
   [data-hover="ink"]:hover:not([aria-disabled="true"], [disabled], [aria-disabled="true"] *, [disabled] *) * {
     color: theme("colors.ink");
+  }
+}
+
+/* The browser's own chrome, in the palette (DESIGN.md section 4 "הדפדפן עצמו"). Selected text: hairline under ink, 12:1,
+   instead of the system blue, which is the one colour on the page that is not ours. */
+::selection {
+  background-color: theme("colors.hairline");
+  color: theme("colors.ink");
+}
+
+/* A desktop scrollbar is a 15px grey gutter beside an ivory page; thin and hairline, on no track, it reads as one more
+   rule. Mouse only: a touch screen draws its own overlay bar and has no gutter to fix. */
+@media (hover: hover) and (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: theme("colors.hairline") transparent;
   }
 }

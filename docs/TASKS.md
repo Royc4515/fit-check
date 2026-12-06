@@ -182,11 +182,24 @@ A review of every screen on the built web app with Roy's real wardrobe behind a 
 | # | Task | Model | Status | Result |
 | --- | --- | --- | --- | --- |
 | D1 | No empty page on the first visit to a screen (web) | lead | review | `app.json` `asyncRoutes.web: false`; tap to content 386/380/392 ms → 110/122/94 ms (wardrobe, outfits, profile); 1 test |
-| D2 | An outfit arrives as one picture | lead | review | `FlatLay` holds every garment until the set's photos are in, 800 ms cap; numbers fade in with them; `flatLayArrival.ts`, 5 tests |
+| D2 | An outfit arrives as one picture | lead | review | `FlatLay` holds every garment until the set's photos are in, 800 ms cap; numbers fade in with them; `flatLayArrival.ts`, 5 tests. The independent check found the numbers ahead of the garments after a skip or a day-tab change, and two late-photo pops; fixed in a2f49be and re-run with the checker's own scripts |
 | D3 | Item screen: brand pencil on the text's line, less dead space, one rule above the tags | lead | review | `InlineText`, `ItemDetails`, `SpecTable` |
 | D4 | Desktop: tiles answer a resting mouse pointer | lead | review | `usePressFeedback` hover → the existing lift; `Tile`, `OutfitTile`. DESIGN.md section 1 now allows the lift on hover |
 
-Open after the pass, for Roy to decide (not built): the profile opens on the usage meters before any setting; 39 of 112 items have no `thumb_path`, so the grid loads their full cutouts; pale garments on the `tile` tone (L 0.78-0.86) read washed; the intake screen's lower half is empty.
+| D5 | Profile: settings first, this month's usage after them (Roy approved 2026-12-06) | lead | review | `ProfileView` |
+| D6 | Insights: recent outfits led by the picture, with one line of garment types | lead | review | `WearsSection` |
+| D7 | Desktop: every control answers a resting mouse pointer (wash, dim or ink, 120 ms) | subagent | review | `hoverProps`, `global.css`, 8 components; 172 of 172 hover hosts pass in he and en, nothing changes on touch |
+| D8 | Web chrome in the palette: text selection, thin hairline scrollbar | lead | review | `global.css`. Headless Chromium draws overlay scrollbars, so the scrollbar is checked by computed style only, not seen |
+
+Independent check (a separate agent, the built web app, 2026-12-06): D1, D3 and D4 passed as claimed; D2 passed for the garments and failed for the numbers, since fixed. D5-D8 were checked by the lead and the hover subagent, not by the independent checker.
+
+Open, not built:
+- 39 of 112 items have no `thumb_path`, so the grid loads their full cutouts. The backfill writes `<stem>-thumb.png` (400 px) to R2, which needs R2 write credentials this session did not have: either a one-off Edge Function that walks items with a null `thumb_path` and reuses `intake-cutout`'s thumbnail step, or a script run by Roy with the R2 keys. No AI call, no cost.
+- `FlatLay`: the outgoing garment blinks for one frame when a swap commits (older than this pass); in a long outfits grid, tiles mounted off screen use up their 800 ms cap before they are scrolled to.
+- Item screen: a two-line brand sits 3 px under the name; a tile's lift drops while the pointer is on its heart.
+- Hover: a chip answers on its visible 36 px box, not the 44 px hit box; `Stepper`, `Swatch` and the one-off pressables in `features/` have no hover yet.
+- Decided to leave: pale garments on the `tile` tone (the other two tones are darker, not better); the intake screen's empty lower half (nothing belongs there).
+- Not verified: native Android and iOS, Safari and Firefox, a real touch device, an empty account (the fake backend could not be emptied).
 
 ## Money rule (Roy, 2026-11-19)
 

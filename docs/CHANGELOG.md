@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-06 (design pass, second round: profile order, insight rows, hover on every control, the checker's fixes)
+
+- Profile: the settings come first and this month's usage follows them (Roy approved). The screen used to open on three meters.
+- Insights: each recent outfit row starts with its picture, then the date, the weekday and one line of garment types; the picture used to sit at the far end, a column of air away from its date.
+- Desktop: buttons, chips, rows, tabs and navigation answer a resting mouse pointer in 120 ms (`hoverProps` + `global.css`; DESIGN.md section 4 "ריחוף"). Touch is unchanged. Faint text inside a washed row steps up to `ink-soft`.
+- Web: selected text is ink on hairline, and the desktop scrollbar is thin and hairline (DESIGN.md section 4 "הדפדפן עצמו").
+- From the independent check of the first round: an outfit's 01-04 numbers no longer appear before its garments after a skip or a day-tab change; a garment that arrives after the 800 ms cap fades in instead of popping; an open name or brand field keeps 8 px from its neighbour.
+- Look at: `/profile`, `/insights`, Today on a slow connection after "skip", any button under a mouse. Screens: `design/screens/2026-12-06-profile-*`, `-insights-*`, `-control-hover-*`. Not verified: native, Safari and Firefox, an empty account; the scrollbar by computed style only. Still open: `docs/TASKS.md`, "Design pass".
+
 ## 2026-12-06 (design pass: screens open at once, outfits arrive whole, item spacing, desktop hover)
 
 - Why: Roy asked for a full review of the app and the site, "pretty and smooth". The still screens were already consistent; what was not smooth was time: empty frames after a tap and outfits assembling garment by garment.
