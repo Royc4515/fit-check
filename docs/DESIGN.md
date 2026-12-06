@@ -353,7 +353,9 @@ spring        damping 36, stiffness 320, mass 1   sheets ומחוות בלבד; 
 
 ## 4. רכיבים
 
-כולם ב-`apps/mobile/src/components/ui/`. מסך לא מעצב `View` משלו: אם חסר רכיב, מוסיפים אותו לכאן. לכל רכיב: מצבי default / pressed / selected / disabled / focus (web: טבעת `ink` 2px ברווח 2), `accessibilityRole` ו-`accessibilityLabel`, ו-RTL בתכונות לוגיות בלבד.
+כולם ב-`apps/mobile/src/components/ui/`. מסך לא מעצב `View` משלו: אם חסר רכיב, מוסיפים אותו לכאן. לכל רכיב: מצבי default / hover / pressed / selected / disabled / focus (web: טבעת `ink` 2px ברווח 2), `accessibilityRole` ו-`accessibilityLabel`, ו-RTL בתכונות לוגיות בלבד.
+
+**ריחוף (web, עכבר; 6.12.2026).** מצביע שנח על רכיב לחיץ מקבל תשובה ב-120ms, אחת משלוש: `wash`, רקע `ivory-deep` (`Button` `outline` ו-`icon`, `Chip` לא נבחר, שורה לחיצה ב-`ListRow` וב-`LegendRow`); `dim`, opacity 0.88 (`Button` `primary`, `ink` ו-`text`); `ink`, הטקסט עובר ל-`ink` (פריט לא נבחר ב-`TopNav`, ב-`TextTabs` וב-`Segmented`, וכן `MetaLink`). רכיב מושבת לא עונה, ורכיב נבחר לא משתנה. מגע לא מפעיל ריחוף, ולכן ל-`TabBar` אין מצב כזה; האריחים עונים ב-`shadow-lift` (סעיף 5).
 
 | רכיב | מה הוא | וריאנטים |
 | --- | --- | --- |
