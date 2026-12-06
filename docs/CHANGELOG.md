@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-06 (More looks the same day; a skipped look does not come back)
+
+- Why: Roy wants more looks for the day when he does not like one, and a look he passed on must not come back the same day. It did: a skip records the look on screen, so after a swap the look before the swap stayed open and returned; and since the engine returned at most 8 candidates and the app filtered them afterwards, 8 skips left the day empty.
+- `packages/engine/src/candidates.ts`: `generateCandidates(items, req, weights, avoid)` and `isSameLook`. A candidate with the same top and trousers as an answered look, or one piece apart from it, is left out before the diversity pick, so the page is full again after every skip. Without `avoid` the result is exactly as before (tested).
+- `features/today/outfit.ts` `planToday` and `mcp/outfit.ts` pass today's answers instead of filtering exact matches afterwards. Engine bundle rebuilt.
+- Tests: `same-look.test.ts` (8, including 12 skips in a row with a full page each time), `skipFresh.test.ts` (3; the swap-then-skip and the ten-skips cases fail on the old code).
+- Look at: on Today, swap the top and skip: the look from before the swap does not return; skip many times: a new look each time, never one already passed on.
+
 ## 2026-12-06 (The engine judges outfits by style vectors)
 
 - Why: Roy said the matches are not good enough, and they measurably were not: on his 23 rated outfits the old score ranked rejected outfits above liked ones more often than not (AUC 0.189), and 30 of 56 day candidates had a styling defect (a knit over a polo, hiking trousers with a dress shirt, suede in rain, the same top in six of eight).

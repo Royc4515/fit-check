@@ -845,8 +845,22 @@ function noRepeatOutfits(req) {
     req.recent_wears.filter((w) => w.context_type === req.context.type && w.date <= req.today).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0).slice(0, NO_REPEAT_LAST_WEARS).map((w) => [...w.item_ids].sort().join("+"))
   );
 }
-function generateCandidates(items, req, weights) {
+function isSameLook(candidate, answered, slotById) {
+  const pieceOf = (slot, ids2) => ids2.find((id) => slotById.get(id) === slot);
+  const ids = candidate;
+  const top = pieceOf("top", ids);
+  const bottom = pieceOf("bottom", ids);
+  if (top !== void 0 && bottom !== void 0 && top === pieceOf("top", answered) && bottom === pieceOf("bottom", answered)) return true;
+  const shared = ids.filter((id) => answered.includes(id)).length;
+  return Math.max(ids.length, answered.length) - shared <= 1;
+}
+function generateCandidates(items, req, weights, avoid = []) {
   const blocked = noRepeatOutfits(req);
+  const slotById = /* @__PURE__ */ new Map();
+  for (const item of items) {
+    const slot = slotOf(item);
+    if (slot) slotById.set(item.id, slot);
+  }
   const model = buildStyleModel(items, weights);
   const bySlot = hardFilter(items, req);
   let tops = preRank(bySlot.top, req, PER_SLOT_LIMIT.top);
@@ -873,6 +887,10 @@ function generateCandidates(items, req, weights) {
           if (blocked.has(outfitId(combo))) continue;
           const f = outfitFormality(combo);
           if (f < lo - OUTFIT_FORMALITY_TOLERANCE || f > hi + OUTFIT_FORMALITY_TOLERANCE) continue;
+          if (avoid.length > 0) {
+            const look = combo.map((i) => i.id);
+            if (avoid.some((ids) => isSameLook(look, ids, slotById))) continue;
+          }
           const { score, ...breakdown } = scoreOutfit(combo, req, weights, model);
           scored.push({
             combo,
@@ -1276,6 +1294,7 @@ export {
   formalityConsistency,
   generateCandidates,
   hardFilter,
+  isSameLook,
   learnedAdjustment,
   noRepeatOutfits,
   orderByCompatibility,

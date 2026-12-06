@@ -164,8 +164,42 @@ export function noRepeatOutfits(req: StylingRequest): Set<string> {
   );
 }
 
-export function generateCandidates(items: Item[], req: StylingRequest, weights: PairWeights): CandidateOutfit[] {
+/**
+ * Whether a candidate is, to the eye, a look already answered: it wears the same top and the same trousers (other
+ * shoes or another layer do not make a new look), or it differs from the answered look in at most one piece (the look
+ * that was on screen before one of its pieces was swapped and the result skipped: the skip records only the swapped
+ * look). Pure.
+ *
+ * @param candidate the candidate's garment ids.
+ * @param answered the garment ids of one answered look; ids unknown to `slotById` still count as pieces.
+ * @param slotById the slot of every garment of the wardrobe.
+ */
+export function isSameLook(candidate: readonly string[], answered: readonly string[], slotById: ReadonlyMap<string, Slot>): boolean {
+  const pieceOf = (slot: Slot, ids: readonly string[]) => ids.find((id) => slotById.get(id) === slot);
+  const ids = candidate;
+  const top = pieceOf("top", ids);
+  const bottom = pieceOf("bottom", ids);
+  if (top !== undefined && bottom !== undefined && top === pieceOf("top", answered) && bottom === pieceOf("bottom", answered)) return true;
+  const shared = ids.filter((id) => answered.includes(id)).length;
+  // don't touch / "at most one piece apart" counts from both sides: a candidate with a layer the answered look lacked
+  // (or the reverse) is one piece apart only when everything else is shared.
+  return Math.max(ids.length, answered.length) - shared <= 1;
+}
+
+/**
+ * Stage 2's entry point: up to `req.max_candidates` outfits, best first and different from each other.
+ *
+ * @param avoid looks already answered today (garment ids of each): no candidate is the same look as one of them
+ * (`isSameLook`). They are left out before the final pick, so the day never runs dry after a few skips while other
+ * combinations remain. Default none.
+ */
+export function generateCandidates(items: Item[], req: StylingRequest, weights: PairWeights, avoid: readonly (readonly string[])[] = []): CandidateOutfit[] {
   const blocked = noRepeatOutfits(req);
+  const slotById = new Map<string, Slot>();
+  for (const item of items) {
+    const slot = slotOf(item);
+    if (slot) slotById.set(item.id, slot);
+  }
   const model = buildStyleModel(items, weights);
   const bySlot = hardFilter(items, req);
 
@@ -207,6 +241,10 @@ export function generateCandidates(items: Item[], req: StylingRequest, weights: 
           // The band is enforced on the whole outfit: a casual shoe is fine under a formal shirt and trousers.
           const f = outfitFormality(combo);
           if (f < lo - OUTFIT_FORMALITY_TOLERANCE || f > hi + OUTFIT_FORMALITY_TOLERANCE) continue;
+          if (avoid.length > 0) {
+            const look = combo.map((i) => i.id);
+            if (avoid.some((ids) => isSameLook(look, ids, slotById))) continue;
+          }
           const { score, ...breakdown } = scoreOutfit(combo, req, weights, model);
           scored.push({
             combo,
