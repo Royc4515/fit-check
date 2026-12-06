@@ -8,11 +8,9 @@ import { motion } from "../../theme/tokens";
 
 /** The clothes follow the finger at this share of its travel: weight, not a free slide. */
 const FOLLOW = 0.6;
-/** Dragging the wrong way only gives a little: there is no "previous outfit". */
-const BACKWARD = 0.15;
-/** Release past this share of the surface's width skips (DESIGN.md section 5: 30%). */
+/** Release past this share of the surface's width turns to the next or previous look (DESIGN.md section 5: 30%). */
 const THRESHOLD = 0.3;
-/** Or a fling faster than this, px/s, in the skip direction, however short. */
+/** Or a fling faster than this, px/s, either way, however short. */
 const FLING = 800;
 /** Horizontal travel before the pan claims the touch; vertical travel past FAIL hands it to the scroll view. */
 const ACTIVATE = 12;
@@ -22,21 +20,23 @@ const RISE = 8;
 const PRESS_GUARD_MS = 250;
 
 /**
- * Swipe on the flat-lay = skip to the next candidate (DESIGN.md section 3 "היום" item 7, section 5 item 6).
+ * Swipe on the flat-lay = browse today's looks, the next one or back to the previous (DESIGN.md "שלב 5.8", which
+ * replaces swipe-to-skip: a swipe records nothing; "skip" is the explicit answer in the adjust sheet).
  *
  * Direction: toward the START edge means "next" (left in LTR, right in RTL), the page-turn of each script: the
  * outgoing outfit leaves the way the reader's eye has already passed, the next one comes from where reading goes.
+ * Toward the END edge means "previous".
  *
- * Pan + shared values only, all on the UI thread. Past 30% of the width or a fast fling the clothes leave, then
- * `onSkip` runs (the write); when it settles, whichever outfit is current (the next, or the same one if the write
- * failed) enters with fade + 8px rise. Short of that, a critically damped spring back with the finger's velocity.
- * Reduced motion: nothing follows the finger and the skip is an instant change.
+ * Pan + shared values only, all on the UI thread. Past 30% of the width or a fast fling the clothes leave the way
+ * they were pushed, then `onNext` / `onPrev` runs, and the look now current enters with fade + 8px rise. Short of
+ * that, a critically damped spring back with the finger's velocity. Reduced motion: nothing follows the finger and
+ * the change is instant.
  *
  * @returns the gesture for a GestureDetector, the animated style for the garments layer, an onLayout for the
  * surface (the width the threshold is measured against), and `pressAllowed()`: false right after a drag, so the
  * release of a swipe that started on a garment does not also open that garment's sheet.
  */
-export function useSwipeToSkip({ enabled, onSkip }: { enabled: boolean; onSkip: () => Promise<void> }) {
+export function useSwipeToBrowse({ enabled, onNext, onPrev }: { enabled: boolean; onNext: () => void; onPrev: () => void }) {
   const rtl = useRtl();
   const reduce = useReducedMotion();
   // Sign of translationX that means "next": RTL start is the right edge.
@@ -64,10 +64,17 @@ export function useSwipeToSkip({ enabled, onSkip }: { enabled: boolean; onSkip: 
     rise.set(withTiming(0, timing(motion.stateMs)));
   }, [x, opacity, rise, reduce]);
 
-  const commit = useCallback(() => {
+  // The look changes in React state; the entrance waits a frame so it plays on the new garments, not the old.
+  const commitNext = useCallback(() => {
     selectionHaptic();
-    void onSkip().then(enter);
-  }, [onSkip, enter]);
+    onNext();
+    requestAnimationFrame(enter);
+  }, [onNext, enter]);
+  const commitPrev = useCallback(() => {
+    selectionHaptic();
+    onPrev();
+    requestAnimationFrame(enter);
+  }, [onPrev, enter]);
 
   // don't touch / web touch scrolling. RNGH 3.3 applies GestureDetector's `touchAction` once at attach, then every
   // config change runs setGestureConfig(), whose resetConfig() clears it back to touch-action: none, and the
@@ -87,20 +94,24 @@ export function useSwipeToSkip({ enabled, onSkip }: { enabled: boolean; onSkip: 
     onUpdate: (e) => {
       "worklet";
       if (reduce) return;
-      const t = e.translationX;
-      x.set(t * forward > 0 ? t * FOLLOW : t * BACKWARD);
+      x.set(e.translationX * FOLLOW);
     },
     onDeactivate: (e) => {
       "worklet";
       scheduleOnRN(markDrag);
       const travelled = e.translationX * forward;
       const speed = e.velocityX * forward;
-      if (travelled > width.get() * THRESHOLD || (speed > FLING && travelled > 0)) {
+      const far = Math.abs(travelled) > width.get() * THRESHOLD;
+      // Sign of the travel decides the way; a fling counts only when it goes the same way as the drag.
+      const next = (far && travelled > 0) || (speed > FLING && travelled > 0);
+      const prev = (far && travelled < 0) || (speed < -FLING && travelled < 0);
+      if (next || prev) {
+        const commit = next ? commitNext : commitPrev;
         if (reduce) {
           scheduleOnRN(commit);
           return;
         }
-        x.set(withTiming(forward * width.get(), timing(motion.stateMs)));
+        x.set(withTiming((next ? forward : -forward) * width.get(), timing(motion.stateMs)));
         opacity.set(
           withTiming(0, timing(motion.stateMs), (finished) => {
             "worklet";

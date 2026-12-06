@@ -1,8 +1,9 @@
 import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { Button } from "./Button";
 import { colors, shadow } from "../../theme/tokens";
+import { Button } from "./Button";
 import { FlatLay, flatLayTone, type FlatLayPiece } from "./FlatLay";
+import { Icon } from "./Icon";
 import { focusRingProps, hoverAreaProps, usePressFeedback } from "./interaction";
 import { Skeleton } from "./Skeleton";
 import { Meta } from "./Type";
@@ -20,15 +21,26 @@ type Props = {
   title: string;
   /** "נלבש 3 פעמים · 12.11" / "עוד לא נלבש", meta ink-faint, one line. */
   meta: string;
-  favorite: boolean;
-  /** Opens the outfit. */
+  /** Opens the outfit (or, in a chooser, shows it). */
   onPress: () => void;
-  onToggleFavorite: () => void;
   /** The tile button's spoken name: what the outfit is and what it holds. */
   accessibilityLabel: string;
-  /** The heart's spoken name: what pressing it will do ("הוסף למועדפים" / "הסר מהמועדפים"). */
-  favoriteLabel: string;
+  /**
+   * The favourite heart. Absent in a chooser (Today's "all looks" sheet, DESIGN.md "שלב 5.8"), where a tap only
+   * shows the look and nothing is saved.
+   */
+  favorite?: {
+    on: boolean;
+    onToggle: () => void;
+    /** What pressing it will do ("הוסף למועדפים" / "הסר מהמועדפים"). */
+    label: string;
+  };
+  /** The look shown now, in a chooser: ink ring + check, as a picker tile (`Tile` selected), and announced. */
+  selected?: boolean;
 };
+
+/** Same ring and check as a selected `Tile`. */
+const RING = 2;
 
 /**
  * Outfit tile (DESIGN.md section 4, "שלב 5.2" item 3): a small 4:5 `FlatLay` on the tile tone, radius 6, no numbers;
@@ -38,7 +50,7 @@ type Props = {
  * colour. Press = the library's scale 0.97 with the lift under the picture; a resting mouse pointer raises the lift
  * alone, like an item tile. No shadow at rest.
  */
-export function OutfitTile({ pieces, title, meta, favorite, onPress, onToggleFavorite, accessibilityLabel, favoriteLabel }: Props) {
+export function OutfitTile({ pieces, title, meta, onPress, accessibilityLabel, favorite, selected = false }: Props) {
   const { onPressIn, onPressOut, onHoverIn, onHoverOut, pressStyle, liftStyle } = usePressFeedback();
   return (
     // Hover is the whole tile's, heart included: see hoverAreaProps.
@@ -50,6 +62,7 @@ export function OutfitTile({ pieces, title, meta, favorite, onPress, onToggleFav
         onPressOut={onPressOut}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ selected }}
       >
         <Animated.View style={pressStyle}>
           {/* A picture here: the button already says what it shows, and the garments are far under 44. */}
@@ -59,6 +72,17 @@ export function OutfitTile({ pieces, title, meta, favorite, onPress, onToggleFav
               style={[{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0, borderRadius: PICTURE_RADIUS, backgroundColor: colors[flatLayTone(pieces)] }, shadow.lift, liftStyle]}
             />
             <FlatLay pieces={pieces} numbered={false} radius="md" pieceFocusable={false} accessibilityLabel={accessibilityLabel} />
+            {selected ? (
+              <>
+                <View
+                  pointerEvents="none"
+                  style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0, borderRadius: PICTURE_RADIUS, borderWidth: RING, borderColor: colors.ink }}
+                />
+                <View pointerEvents="none" className="absolute end-2 top-2 items-center justify-center rounded-sm bg-ink" style={{ width: 24, height: 24 }}>
+                  <Icon name="check" color="ivory" />
+                </View>
+              </>
+            ) : null}
           </View>
           {/* don't touch / start-aligned box, not text alignment: react-native-web gives text dir="auto", so a Latin
               name inside an RTL grid would hug the far edge (same as Tile's caption). */}
@@ -73,16 +97,18 @@ export function OutfitTile({ pieces, title, meta, favorite, onPress, onToggleFav
         </Animated.View>
       </Pressable>
       {/* After the tile in the tree: one Tab stop for the outfit, the next for its heart. */}
-      <View style={{ position: "absolute", top: 0, end: 0 }}>
-        <Button
-          variant="icon"
-          icon={favorite ? "favorite_fill" : "favorite"}
-          iconSize={20}
-          selected={favorite}
-          accessibilityLabel={favoriteLabel}
-          onPress={onToggleFavorite}
-        />
-      </View>
+      {favorite ? (
+        <View style={{ position: "absolute", top: 0, end: 0 }}>
+          <Button
+            variant="icon"
+            icon={favorite.on ? "favorite_fill" : "favorite"}
+            iconSize={20}
+            selected={favorite.on}
+            accessibilityLabel={favorite.label}
+            onPress={favorite.onToggle}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }

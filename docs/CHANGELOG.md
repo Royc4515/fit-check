@@ -1,10 +1,21 @@
 # Changelog
 
-## 2026-12-06 (Thumbnails for the items that had none)
+## 2026-12-06 (Thumbnails for the items that had none; mcp redeployed)
 
-- What: a one-off Edge Function, `thumb-backfill`, gives a 400 px thumbnail to every item with a cutout and none (39, all redraws). The wardrobe grid then loads about 50-100 KB for each instead of the full 0.4-1.8 MB cutout.
-- Money: free. Cloudflare Images transformations, logged under the cutout model so the cap in code counts them. The AI cost table names the new task "Thumbnails".
-- Not yet: deployed and run (the Supabase deploy token on this environment is no longer valid). Redraws still save no thumbnail; that is its own fix.
+- What: a one-off Edge Function, `thumb-backfill`, gave a 400 px thumbnail to 36 of the 39 items with a cutout and none (all redraws). The wardrobe grid now loads a small image for each instead of the full 0.4-1.8 MB cutout.
+- The other 3 (two belts and the navy striped knit) have no image in either store since 2026-11-22, the day of the move to R2; the app draws them. A new photo is the fix.
+- Money: free. 39 Cloudflare Images transformations, logged under the cutout model so the cap in code counts them. The AI cost table names the new task "Thumbnails".
+- Deployed from this branch with Roy's go; it answers 410 from 2026-12-13. The `mcp` function was redeployed from `main` at 7303352 (version 21): the faster engine, same results; a signed-in `outfit_today` answered 8 candidates.
+- Not fixed here: a redraw still saves no thumbnail (`mcp/photos.ts`, the app's redraw).
+
+## 2026-12-06 (Browse today's looks without rejecting them)
+
+- Why: Roy swiped past a look he liked because he only wanted to see more; the swipe was a skip, and a skipped look does not come back that day. He asked for an undo, then for seeing several looks and choosing.
+- Swipe on the flat-lay now browses: start-ward = next look, end-ward = previous, wrapping, nothing recorded (`useSwipeToBrowse.ts`, symmetric follow, no resistance backward).
+- "כל ההצעות (N)" under the legend opens `LooksSheet.tsx`: all open looks side by side (`OutfitTile`, two columns, three from 420), the one on screen ringed; a tap shows it. `OutfitTile`'s heart is now optional and it has a `selected` state (Gallery shows it).
+- "דלג" stays in the adjust sheet and is the explicit rejection; after it the next look in order is shown. "ביטול" on the skip line now also brings the look back on screen.
+- `outfit.ts`: `planToday({ viewId })` returns `browse` (index, count, prevId, nextId, looks); `lookIdOf`. `plans.ts`: `planDays({ views })`. Tests: `browse.test.ts`.
+- Look at: Today: swipe both ways and back to the first look; open "כל ההצעות", pick the third; skip, then "ביטול".
 
 ## 2026-12-06 (Merged: the design pass)
 
