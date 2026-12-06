@@ -367,8 +367,13 @@ export const RECENT_WEARS_DAYS = 30;
  */
 export const PERSONAL_ADJUSTMENT = { min_samples: 5, majority: 0.5, max_steps: 1 } as const;
 
-/** Below this temperature a `layer` slot becomes mandatory; above it, forbidden. */
-export const LAYER_THRESHOLD_C = 19;
+/**
+ * When a `layer` (knit, sweatshirt, overshirt) is part of the outfit, by the day's minimum (Roy, 2026-12-06: "no
+ * top layer when it is warm"). Below `required_below` every outfit has one; from there to `none_from` an outfit may
+ * have one or not, and both kinds are offered; from `none_from` up none is offered. `none_from` is the single
+ * threshold this replaced (19), so the bands only ever take a layer away.
+ */
+export const LAYER_BAND_C = { required_below: 15, none_from: 19 } as const;
 
 /**
  * How many items per slot survive pre-ranking before combinatorial scoring (18*10*8*14 = 20,160 outfits at most; a

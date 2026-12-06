@@ -1,6 +1,6 @@
 import type { ContextRules, Item, SlotRule, StylingRequest } from "@fit-check/schema";
 import type { Slot } from "@fit-check/schema";
-import { FORMALITY_SLACK, LAYER_THRESHOLD_C, RAIN, WARM_DAY_ONLY_MIN_C, WEATHER_SLACK, WET_BY_MATERIAL, WET_OPEN_SHOE } from "./config";
+import { FORMALITY_SLACK, LAYER_BAND_C, RAIN, WARM_DAY_ONLY_MIN_C, WEATHER_SLACK, WET_BY_MATERIAL, WET_OPEN_SHOE } from "./config";
 
 /**
  * Stage 1: hard filters. Pure, no scoring. Whatever survives here is allowed to be
@@ -102,13 +102,32 @@ export function passesContextRules(item: Item, context: ContextRules): boolean {
   return slot === "layer" || passesSlotRule(item, context[slot]);
 }
 
+/** Whether the day's outfits have a layer: always, maybe (both kinds offered), or never (LAYER_BAND_C). */
+export type LayerBand = "required" | "optional" | "none";
+
+/** The layer band for a day, by its minimum temperature. Pure. */
+export function layerBand(weather: StylingRequest["weather"]): LayerBand {
+  if (weather.temp_min_c >= LAYER_BAND_C.none_from) return "none";
+  return weather.temp_min_c < LAYER_BAND_C.required_below ? "required" : "optional";
+}
+
 /**
- * Returns the wearable items grouped by slot. The `layer` slot is present only when the
- * day is cold enough; on hot days it is deleted entirely so no combination includes it.
+ * Whether a top is warm enough to be worn with nothing over it on this day: the full weather rule, morning included.
+ * hardFilter admits tops by the layered rule whenever a layer may be worn, so on an optional-layer day the candidates
+ * ask this of the top of every outfit that goes without one.
+ */
+export function topWarmAlone(top: Item, req: StylingRequest): boolean {
+  return passesWeather(top, "top", req, false);
+}
+
+/**
+ * Returns the wearable items grouped by slot. The `layer` slot is filled only when the day's layer band allows one
+ * (layerBand); on a "none" day it is empty, so no combination includes a layer. Tops are admitted by the layered rule
+ * (the afternoon only) whenever a layer may be worn; an outfit without one must also pass topWarmAlone.
  */
 export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Item[]> {
   const out: Record<Slot, Item[]> = { top: [], bottom: [], shoes: [], layer: [] };
-  const needsLayer = req.weather.temp_min_c < LAYER_THRESHOLD_C;
+  const needsLayer = layerBand(req.weather) !== "none";
 
   for (const item of items) {
     // A `virtual` item (pre-purchase check, PRD 4.5) is only admitted when it is the anchor;
@@ -130,8 +149,9 @@ export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Ite
 
 /**
  * Whether an outfit already chosen still passes the engine's own weather rules under a (newer) forecast: every piece
- * passes the weather filter for its slot exactly as hardFilter judges it, a layer is not worn on a day too warm for
- * one, and a day cold enough for a layer has one whenever the pool offers a layer the hard filter would accept.
+ * passes the weather filter for its slot exactly as hardFilter judges it, a layer is not worn on a "none" day, a
+ * "required" day has one whenever the pool offers a layer the hard filter would accept, and on an "optional" day an
+ * outfit without one has a top warm enough alone (layerBand, topWarmAlone).
  * Pure. Used by Today to decide whether a forecast that arrived after the outfit was drawn makes that outfit wrong
  * (say so) or only differently ranked (keep it quietly): a score change is never a reason to touch an outfit on screen.
  *
@@ -145,18 +165,18 @@ export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Ite
  * @returns true when the engine could still have suggested this outfit on weather; never throws.
  */
 export function fitsWeather(outfit: readonly Item[], pool: readonly Item[], req: StylingRequest): boolean {
-  const needsLayer = req.weather.temp_min_c < LAYER_THRESHOLD_C;
-  let hasLayer = false;
+  const band = layerBand(req.weather);
+  const hasLayer = outfit.some((i) => slotOf(i) === "layer");
+  if (hasLayer && band === "none") return false;
   for (const item of outfit) {
     const slot = slotOf(item);
     if (!slot) continue;
-    if (slot === "layer") {
-      if (!needsLayer) return false;
-      hasLayer = true;
-    }
-    if (!passesWeather(item, slot, req, needsLayer)) return false;
+    // On an optional-layer day a top with nothing over it is judged by the full rule (the morning too), as the
+    // candidates judge it. On a required day the top keeps the layered rule even without a layer: that happens only
+    // when the pool has no layer at all, and the candidates then offered the best tops there were.
+    if (!passesWeather(item, slot, req, hasLayer || band === "required")) return false;
   }
-  if (needsLayer && !hasLayer && hardFilter([...pool], req).layer.length > 0) return false;
+  if (band === "required" && !hasLayer && hardFilter([...pool], req).layer.length > 0) return false;
   const shoe = outfit.find((i) => slotOf(i) === "shoes");
   if (shoe && req.weather.rain_probability >= RAIN.gate && shoeWetness(shoe) <= RAIN.gate_max_wet) {
     const pass = hardFilter([...pool, shoe], req).shoes;

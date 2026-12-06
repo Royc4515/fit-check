@@ -79,11 +79,20 @@ describe("weatherStillFits: does a late forecast make the outfit on screen wrong
     expect(weatherStillFits({ outfit: reachesCold!, pool: wardrobe, day: day(COLD_RAIN), adjustment: NO_ADJUSTMENT })).toBe(true);
   });
 
-  it("flags the fallback outfit on a colder day when one of its pieces is not rated for it", () => {
-    const outfit = shown(null);
-    expect(outfit.some((i) => slotOf(i) === "layer")).toBe(true);
-    const tooWarm = outfit.some((i) => i.tags.temp_min_c > COLD_RAIN.temp_max_c);
-    expect(weatherStillFits({ outfit, pool: wardrobe, day: day(COLD_RAIN), adjustment: NO_ADJUSTMENT })).toBe(!tooWarm);
+  it("flags the fallback's looks on a colder day: one without a layer always, a layered one when a piece is not rated for it", () => {
+    // The fallback (16 to 24) is in the band where a layer is optional (2026-12-06), so it offers looks of both kinds;
+    // a 7 to 12 day requires one.
+    const plan = planToday({ items: wardrobe, pairWeights: new Map(), day: day(null), history: EMPTY_HISTORY });
+    if (plan.kind !== "suggestion") throw new Error("no suggestion");
+    const byId = new Map(wardrobe.map((i) => [i.id, i]));
+    const looks = plan.candidates.map((c) => c.items.flatMap((i) => byId.get(i.id) ?? []));
+    const layered = looks.find((o) => o.some((i) => slotOf(i) === "layer"));
+    const bare = looks.find((o) => !o.some((i) => slotOf(i) === "layer"));
+    expect(layered).toBeDefined();
+    expect(bare).toBeDefined();
+    const tooWarm = layered!.some((i) => i.tags.temp_min_c > COLD_RAIN.temp_max_c);
+    expect(weatherStillFits({ outfit: layered!, pool: wardrobe, day: day(COLD_RAIN), adjustment: NO_ADJUSTMENT })).toBe(!tooWarm);
+    expect(weatherStillFits({ outfit: bare!, pool: wardrobe, day: day(COLD_RAIN), adjustment: NO_ADJUSTMENT })).toBe(false);
   });
 
   it("a cold day's layered outfit does not fit a day that turned warm", () => {
