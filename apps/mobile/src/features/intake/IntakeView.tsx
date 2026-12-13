@@ -500,7 +500,7 @@ export function IntakeView({ userId }: { userId: string }) {
           <Meta style={SENTENCE} className="mt-2">
             {t("intake.forClaude.hint")}
           </Meta>
-          {forClaude === "sending" ? <WaitLine message={t("intake.forClaude.sending")} clock /> : null}
+          {forClaude === "sending" ? <WaitLine message={t("intake.forClaude.sendingWait")} clock /> : null}
           {claudeLine}
           <PendingQueue state={queue.state} onRetry={queue.reload} now={queue.checkedAt} />
         </View>
@@ -516,6 +516,7 @@ export function IntakeView({ userId }: { userId: string }) {
               lowRes={job.lowRes}
               skipped={job.skipped}
               onRetry={running ? undefined : () => void retryJob(job)}
+              cardWidth={cardWidth}
             >
               <View className="mt-4 flex-row flex-wrap" style={{ columnGap: CARD_GAP, rowGap: 24 }}>
                 {job.garments.map((g, i) => (

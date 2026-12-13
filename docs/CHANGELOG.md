@@ -12,10 +12,11 @@
 - Applied:
   - Intake: the job card shows steps and a clock, and holds the first garment card's place while it separates. Cards are revealed in reading order, and six skeleton rows hold the tag rows while tags are identified. Background removal and redraws use the developing picture with a clock.
   - The redraw composer, the item hero (replace, re-cut), try-on (a clock, and the earlier image developing on a repeat), and send to Claude.
-  - Today's stylist sentence cross-fades in, the archive shows the loading page instead of a blank screen, and location search and the GPS tap each say they are working.
+  - Today's stylist sentence cross-fades in, and location search and the GPS tap each say they are working.
 - Within DESIGN.md section 1: no spinner, no indeterminate bar, no shimmer, nothing over 500 ms in one move, opacity and transform only. Reduced motion: words swap, the track jumps, nothing pulses. DESIGN.md section 5 "המתנה" and the section 4 table have the rules.
 - Look at: Add clothes, then a photo (`design/screens/2026-12-13-intake-wait-*`); an item, then replace its photo; try-on.
 - Not done here: the colour-variant preview (#104), which gets the same treatment once that branch is rebased on this. Not verified: native Android and iOS.
+- After the independent review: the step line stays mounted, so its words cross-fade and the track fills (the clock restarts per step), and a photo queued behind others shows no track. The clock and the placeholders are hidden from screen readers on the web too (`aria-hidden`). A picture being redone stays under the new one until it arrives, instead of a blank box. The location search ignores answers for an earlier query. The reserved card matches the two-up card width. Reduced motion also cancels the cards' stagger.
 
 ## 2026-12-13 (Shoot clothes with the camera, everywhere a photo goes in)
 

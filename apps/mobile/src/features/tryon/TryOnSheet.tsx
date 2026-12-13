@@ -256,8 +256,9 @@ export function TryOnSheet({ open, onClose, garments }: Props) {
   const picture = (props: { uri?: string; loading?: boolean; developing?: boolean }) => (
     <View ref={pictureRef} tabIndex={-1} style={{ width: "100%", maxWidth, alignSelf: "center" }}>
       <PhotoTile
-        // A new instance per stored address: a tile that already failed on an address does not try (or report) it again.
-        key={props.uri ? `${state.image?.at}` : "none"}
+        // One instance while there is an image, so a new one dissolves over the earlier one; the tile keys its failure
+        // by address, so an address that failed is not tried (or reported) again, and a new one is.
+        key={props.uri ? "image" : "none"}
         aspect={PICTURE_ASPECT}
         fit="cover"
         uri={props.uri}

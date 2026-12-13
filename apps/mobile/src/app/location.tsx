@@ -77,14 +77,20 @@ export default function LocationScreen() {
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) return;
+    // An answer for an earlier query can arrive after a later one; only the current query's answer counts.
+    let live = true;
     const timer = setTimeout(() => {
       void searchCities(q, i18n.language === "en" ? "en" : "he").then((r) => {
+        if (!live) return;
         setResults(r);
         setSearched(true);
         setResultsFor(q);
       });
     }, 300);
-    return () => clearTimeout(timer);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [query, i18n.language]);
 
   // A deep link to /location has no history, so back would do nothing; Profile is where the location row lives.

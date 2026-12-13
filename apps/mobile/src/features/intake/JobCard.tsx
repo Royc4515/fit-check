@@ -22,12 +22,17 @@ type Props = {
   onRetry?: () => void;
   /** The garments' review cards, under the status. */
   children?: ReactNode;
+  /** A garment card's width when the cards sit two up; the reserved card takes the same width. Full width otherwise. */
+  cardWidth?: number;
 };
 
 const ltr = (s: string | number) => `⁦${s}⁩`;
 
-/** The steps a photo goes through before its garments can be reviewed, in order: the track fills by them. */
-const STEPS: readonly JobStatus[] = ["waiting", "uploading", "separating", "cropping"];
+/**
+ * The steps a photo goes through before its garments can be reviewed, in order: the track fills by them. Waiting
+ * (queued behind other photos) is not one: nothing has started, so no track and no clock.
+ */
+const STEPS: readonly JobStatus[] = ["uploading", "separating", "cropping"];
 /** The garment card's photo, as GarmentReview draws it (40% of the card, 4:5): the reserved card matches it. */
 const CARD_IMAGE_SHARE = "40%";
 const CARD_IMAGE_ASPECT = 1.25;
@@ -37,11 +42,11 @@ const CARD_IMAGE_ASPECT = 1.25;
  * ok when done, error with the reason and a retry when it failed). The low-resolution warning and the skipped-crops
  * count sit under it as info lines. Presentational: the container owns the pipeline.
  */
-export function JobCard({ preview, status, count, reason, lowRes, skipped, onRetry, children }: Props) {
+export function JobCard({ preview, status, count, reason, lowRes, skipped, onRetry, children, cardWidth }: Props) {
   const { t } = useTranslation();
   const failed = status === "failed";
   const step = STEPS.indexOf(status);
-  const running = step >= 0;
+  const running = step >= 0 || status === "waiting";
   const message = failed
     ? failureMessage(t, reason ?? "unknown", "upload")
     : status === "done"
@@ -53,8 +58,9 @@ export function JobCard({ preview, status, count, reason, lowRes, skipped, onRet
         <PhotoTile uri={preview} size="mini" width={64} aspect={1.25} fit="cover" accessibilityLabel={t("intake.photo")} />
         <View className="flex-1">
           {running ? (
-            // Keyed by step: the clock counts the step that runs now ("separating, up to half a minute").
-            <WaitLine key={status} message={message} step={{ index: step, total: STEPS.length }} clock={status !== "waiting"} />
+            // One line for all the steps, so the words cross-fade and the track fills; the clock restarts per step
+            // ("separating, up to half a minute" counts the separating).
+            <WaitLine message={message} step={step >= 0 ? { index: step, total: STEPS.length } : undefined} clock={step >= 0} clockKey={status} />
           ) : (
             <StatusLine
               variant={failed ? "error" : "ok"}
@@ -68,7 +74,13 @@ export function JobCard({ preview, status, count, reason, lowRes, skipped, onRet
       </View>
       {running && status !== "waiting" ? (
         // The first garment card's place, while the photo is still being separated: the card arrives into it.
-        <View className="mt-4 flex-row" style={{ gap: 16 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View
+          className="mt-4 flex-row"
+          style={{ gap: 16, width: cardWidth ?? "100%" }}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+        >
           <Skeleton width={CARD_IMAGE_SHARE} aspect={CARD_IMAGE_ASPECT} />
           <View className="flex-1" style={{ gap: 8 }}>
             <Skeleton width="70%" height={20} radius="sm" />

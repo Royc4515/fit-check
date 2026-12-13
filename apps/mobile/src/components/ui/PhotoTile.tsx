@@ -59,6 +59,9 @@ export function PhotoTile({ uri: primaryUri, fallbackUri, tone = "tile", size = 
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const loaded = loadedUri === uri;
+  // The picture this tile showed last, while a new address loads: it stays as the placeholder, so the new picture
+  // dissolves over it instead of over a blank pulsing box (DESIGN.md section 5, "stays in place").
+  const earlier = loadedUri && !loaded ? loadedUri : null;
   const failed = failedUri === uri;
   const reserved = loading || !uri;
   const pad = fit === "cover" ? 0 : frame.pad;
@@ -84,6 +87,8 @@ export function PhotoTile({ uri: primaryUri, fallbackUri, tone = "tile", size = 
           <Animated.View style={[{ flex: 1, padding: pad }, pulse]}>
             <Image
               source={{ uri }}
+              placeholder={earlier ? { uri: earlier } : undefined}
+              placeholderContentFit={fit}
               contentFit={fit}
               cachePolicy="memory-disk"
               recyclingKey={uri ?? ""}
@@ -101,8 +106,8 @@ export function PhotoTile({ uri: primaryUri, fallbackUri, tone = "tile", size = 
               accessibilityIgnoresInvertColors
             />
           </Animated.View>
-          {/* Until the first paint, the reserved box pulses; the image fades in over it. */}
-          {loaded ? null : (
+          {/* Until the first paint, the reserved box pulses; the image fades in over it. Not over an earlier picture. */}
+          {loaded || earlier ? null : (
             <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }}>
               <Skeleton height="100%" tone={tone} radius="none" />
             </View>

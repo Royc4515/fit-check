@@ -20,9 +20,14 @@ type Props = {
   step?: { index: number; total: number };
   /**
    * An m:ss clock at the line's end from 3 s on, counted from when this line appeared (it is mounted only while the
-   * wait lasts; key it by step to restart the count per step). For waits that can take seconds: AI work, uploads.
+   * wait lasts). For waits that can take seconds: AI work, uploads.
    */
   clock?: boolean;
+  /**
+   * Restarts the clock when it changes, with the line kept mounted (the step's name, say), so the words cross-fade and
+   * the track fills instead of the whole line being rebuilt.
+   */
+  clockKey?: string;
 };
 
 /**
@@ -32,17 +37,19 @@ type Props = {
  * true. The clock is plain text updated once a second, outside the animation path. Reduced motion: the words swap and
  * the track jumps, nothing slides.
  */
-export function WaitLine({ message, step, clock: withClock = false }: Props) {
+export function WaitLine({ message, step, clock: withClock = false, clockKey }: Props) {
   const reduce = useReducedMotion();
   const rtl = useRtl();
-  const [since] = useState(() => Date.now());
-  const [now, setNow] = useState(since);
+  // Ticks since the line appeared or the key last changed: a new key restarts the count at 0:00. Counted ticks, not
+  // timestamps, so nothing reads the clock during render.
+  const [ticks, setTicks] = useState({ key: clockKey, n: 0 });
+  const elapsed = ticks.key === clockKey ? ticks.n : 0;
   useEffect(() => {
     if (!withClock) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    const id = setInterval(() => setTicks((t) => (t.key === clockKey ? { key: t.key, n: t.n + 1 } : { key: clockKey, n: 1 })), 1000);
     return () => clearInterval(id);
-  }, [withClock]);
-  const clock = withClock ? elapsedLabel(since, now) : null;
+  }, [withClock, clockKey]);
+  const clock = withClock ? elapsedLabel(0, elapsed * 1000) : null;
 
   const fill = useSharedValue(step ? stepFraction(step.index, step.total) : 0);
   const target = step ? stepFraction(step.index, step.total) : 0;
@@ -52,7 +59,14 @@ export function WaitLine({ message, step, clock: withClock = false }: Props) {
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.get() }] }));
 
   return (
-    <View accessibilityLiveRegion="polite" accessibilityRole="progressbar" accessibilityState={{ busy: true }} accessibilityLabel={message}>
+    <View
+      accessibilityLiveRegion="polite"
+      // A progress bar only with real steps, and then with its value; a bare one reads as "indeterminate".
+      accessibilityRole={step ? "progressbar" : undefined}
+      accessibilityValue={step ? { min: 0, max: step.total, now: step.index } : undefined}
+      accessibilityState={{ busy: true }}
+      accessibilityLabel={message}
+    >
       <View className="flex-row items-center" style={{ gap: GAP, minHeight: layout.hit }}>
         <Icon name="info" color="ink-soft" />
         <View className="flex-1">
@@ -61,8 +75,9 @@ export function WaitLine({ message, step, clock: withClock = false }: Props) {
           </CrossFade>
         </View>
         {clock ? (
-          // Hidden from screen readers: a number announced every second would drown the message.
-          <Text className="font-mono text-num-sm text-ink-soft" importantForAccessibility="no" accessibilityElementsHidden>
+          // Hidden from screen readers: a number announced every second would drown the message. aria-hidden for the
+          // web, where react-native-web drops the two native props (as in FlatLay).
+          <Text className="font-mono text-num-sm text-ink-soft" importantForAccessibility="no" accessibilityElementsHidden aria-hidden>
             {ltr(clock)}
           </Text>
         ) : null}

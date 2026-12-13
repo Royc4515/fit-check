@@ -86,6 +86,8 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
   const [revealNext, setRevealNext] = useState(false);
   const reportImage = useCallback((next: ImageStatus | null) => {
     if (next?.kind === "replacing" || next?.kind === "recutting") setRevealNext(true);
+    // No new picture is coming: the next change of address is an ordinary one and takes no slow fade.
+    if (next?.kind === "failed") setRevealNext(false);
     setImageStatus(next);
   }, []);
   // A reload mid-upload would lose the new picture; the automatic updater offers instead (#102).

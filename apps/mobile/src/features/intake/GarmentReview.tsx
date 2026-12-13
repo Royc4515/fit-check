@@ -286,7 +286,7 @@ export function GarmentReview({
 
       {!d && g.tagging ? (
         // The choice rows' own places while the tagger works, so the card does not grow when the tags arrive.
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
           {Array.from({ length: TAG_ROWS }, (_, i) => (
             <View key={i} className="mt-4" style={{ gap: 8 }}>
               <Skeleton width="24%" height={12} radius="sm" />

@@ -12,8 +12,7 @@ export default function ArchiveScreen() {
   const wardrobe = useWardrobe();
   const archived = useArchivedItems();
   const setStatus = useSetItemStatus();
-  // Not ready, or ready with the archive still being derived: the same quiet loading page, never a blank screen.
-  if (wardrobe.status !== "ready" || archived === null) return <WardrobeGate state={wardrobe.status === "ready" ? { status: "loading" } : wardrobe} />;
+  if (wardrobe.status !== "ready" || archived === null) return wardrobe.status === "ready" ? null : <WardrobeGate state={wardrobe} />;
   // A deep link to /archive has no history, so back would do nothing; Profile is where the archive row lives.
   const back = () => (router.canGoBack() ? router.back() : router.replace("/profile"));
   return <ArchiveView items={archived} onBack={back} onRestore={(id) => setStatus(id, "active")} />;
