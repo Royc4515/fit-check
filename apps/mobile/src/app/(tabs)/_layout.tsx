@@ -2,6 +2,7 @@ import { Tabs, useIsFocused } from "expo-router";
 import { useRef, type ComponentRef } from "react";
 import { View } from "react-native";
 import { PreviewBanner } from "../../components/PreviewBanner";
+import { UpdateBanner } from "../../components/UpdateBanner";
 import { isPreview } from "../../data/preview";
 import { SceneLayout } from "../../features/shell/SceneGate";
 import { ShellTabBar, useIsDesktop } from "../../features/shell/ShellTabBar";
@@ -45,6 +46,7 @@ export default function TabsLayout() {
       </Tabs>
       {/* On mobile the banner lives inside the tab bar, above it. */}
       {desktop && isPreview() ? <PreviewBanner /> : null}
+      {desktop ? <UpdateBanner /> : null}
     </View>
   );
 }

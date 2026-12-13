@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { injectSiteHead, OPS_TRACKER_SRC, siteHeadTags, writeSiteHead } from "./site-head.mjs";
+import { injectSiteHead, OPS_TRACKER_SRC, siteHeadTags, versionJson, writeSiteHead } from "./site-head.mjs";
 
 const TAGS = siteHeadTags({ name: "Fit Check", description: 'A "wardrobe" & outfits', verification: "abc" });
 
@@ -50,5 +50,21 @@ describe("writeSiteHead", () => {
     expect(readFileSync(join(dir, "join", "[code].html"), "utf8")).toContain("<title>Fit Check</title>");
     expect(readFileSync(join(dir, "app.js"), "utf8")).toBe("<head>");
     expect(() => writeSiteHead(mkdtempSync(join(tmpdir(), "site-head-empty-")), TAGS)).toThrow(/no .html page/);
+  });
+});
+
+describe("versionJson", () => {
+  it("writes the id and build time the bundle was built with", () => {
+    expect(JSON.parse(versionJson({ EXPO_PUBLIC_BUILD_ID: "abc123", EXPO_PUBLIC_BUILT_AT: "2026-12-13T10:00:00Z" }) ?? "")).toEqual({
+      id: "abc123",
+      builtAt: "2026-12-13T10:00:00Z",
+    });
+  });
+  it("no id (a local export) = no file", () => {
+    expect(versionJson({})).toBeNull();
+    expect(versionJson({ EXPO_PUBLIC_BUILD_ID: " " })).toBeNull();
+  });
+  it("a missing build time is null, not an empty string", () => {
+    expect(JSON.parse(versionJson({ EXPO_PUBLIC_BUILD_ID: "abc123" }) ?? "")).toEqual({ id: "abc123", builtAt: null });
   });
 });

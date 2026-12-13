@@ -13,6 +13,8 @@ import { useAppFonts } from "../theme/fonts";
 import { WardrobeProvider } from "../data/WardrobeProvider";
 import { isPreview } from "../data/preview";
 import { PreviewBanner } from "../components/PreviewBanner";
+import { UpdateBanner } from "../components/UpdateBanner";
+import { startAutoUpdate } from "../features/update/updateController";
 import { takePendingConsent } from "../features/auth/oauthPending";
 import { claimPendingReferral } from "../features/referral/pendingReferral";
 import { claimReferral } from "../data/referral";
@@ -156,6 +158,10 @@ export default function RootLayout() {
   // Re-renders this layout on a language change, so `dir` below follows it.
   const { i18n } = useTranslation();
   const rtl = isRtl(i18n.language === "en" ? "en" : "he");
+  // Web only, once per page: checks for a newer deploy at start, on return to the foreground and every 30 minutes.
+  useEffect(() => {
+    if (mounted) startAutoUpdate();
+  }, [mounted]);
   // Quiet empty state while fonts load: no spinner, no skeleton (DESIGN.md section 1).
   if (!fontsLoaded || !mounted) return quiet;
 
@@ -172,6 +178,7 @@ export default function RootLayout() {
           </SessionProvider>
         </View>
         {isPreview() && !tabsOwnBanner ? <PreviewBanner /> : null}
+        {!tabsOwnBanner ? <UpdateBanner /> : null}
       </View>
     </GestureHandlerRootView>
   );
