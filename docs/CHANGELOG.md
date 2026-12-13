@@ -3,7 +3,7 @@
 ## 2026-12-13 (The same garment in another colour, without a photo)
 
 - Why: Roy owns some garments in more than one colour and wants to add the second without photographing it.
-- DB: migration `0013_item_variants.sql` adds `items.variant_of` (`on delete set null`, partial index). Informational only; archiving the source leaves its variants alone. Not applied: it waits for Roy's go.
+- DB: migration `0013_item_variants.sql` adds `items.variant_of` (`on delete set null`, partial index). Informational only; archiving the source leaves its variants alone. Applied to production on 2026-12-13.
 - One core, `supabase/functions/_shared/variant.ts`, behind the MCP tool `item_duplicate` and the app's new Edge Function `item-variant`. It loads the source with the user filter, copies brand and every tag, takes the new colour and any tag patch, validates like `item_update`, and inserts with `variant_of`. It keeps the source's `source` value instead of a new enum value: older app builds parse `source` as a closed enum and would fail on the whole wardrobe.
 - The picture:
   - "recolor" (default, free): `_shared/recolor.ts` moves the mean colour of the cutout's opaque pixels to the target in OKLab and keeps each pixel's deviation, so knit, ribbing and folds survive. Alpha is copied as is. Near-neutral outliers on a coloured fabric (the black neck label, a white print) keep their own colour.
@@ -20,8 +20,27 @@
   - Variant pictures are named `<uid>/variants/v<ts>-…`, so a variant offers no recut or redraw of an original photo it does not have.
   - The MCP "poor" note asks to archive the rough variant before redrawing, so no duplicate stays behind. The handler answers JSON with CORS on any unexpected error.
 - Tests: `recolor_test.ts` (12), `mcp/variant_test.ts` (12), `item-variant/handler_test.ts` (10), `variantLive_test.ts` (1, the real codec), `packages/schema` `variant.test.ts` (8), `apps/mobile` `cropPath.test.ts` (2).
-- Deploy, after Roy's go, in this order: migration 0013, then `supabase functions deploy mcp` and `item-variant`, then the web app (merge).
+- Deployed on 2026-12-13 with Roy's go, in this order: migration 0013, then `item-variant` (v1, JWT checked) and `mcp` (v26), then the web app (merge).
+- The preview waits like the rest of the app (#105): a `WaitLine` with a clock while the picture is made, the earlier picture pulsing in place, the new one dissolving in slowly.
 - Look at: an item, then "...", then "יש לי גם בצבע אחר"; `design/screens/2026-12-13-item-variant-*`.
+
+## 2026-12-13 (Waiting that shows the work)
+
+- Why: Roy asked for beautiful loading effects wherever the app waits for AI or for data, at the level of the rest of the site. An inventory of every wait found no spinners, and data loads that already reserve their place, but the long AI waits (separation up to half a minute, redraws, background removal, try-on 10 to 90 s) showed only a static line. Their results then jumped into place.
+- New in the library: `WaitLine`.
+  - The step's words cross-fade as steps change.
+  - An m:ss clock appears from 3 s, as plain text once a second.
+  - Work with real steps gets a 2px track that fills by step (half of the running one, never full early), from the start edge.
+  - `waiting.ts` holds the pure rules, with 4 tests.
+- `usePulse` is the skeleton's rhythm as a hook. `PhotoTile` `developing` keeps a picture that is being redone in place, pulsing, and `reveal="slow"` fades the result in over 420 ms.
+- Applied:
+  - Intake: the job card shows steps and a clock, and holds the first garment card's place while it separates. Cards are revealed in reading order, and six skeleton rows hold the tag rows while tags are identified. Background removal and redraws use the developing picture with a clock.
+  - The redraw composer, the item hero (replace, re-cut), try-on (a clock, and the earlier image developing on a repeat), and send to Claude.
+  - Today's stylist sentence cross-fades in, and location search and the GPS tap each say they are working.
+- Within DESIGN.md section 1: no spinner, no indeterminate bar, no shimmer, nothing over 500 ms in one move, opacity and transform only. Reduced motion: words swap, the track jumps, nothing pulses. DESIGN.md section 5 "המתנה" and the section 4 table have the rules.
+- Look at: Add clothes, then a photo (`design/screens/2026-12-13-intake-wait-*`); an item, then replace its photo; try-on.
+- Not done here: the colour-variant preview (#104), which gets the same treatment once that branch is rebased on this. Not verified: native Android and iOS.
+- After the independent review: the step line stays mounted, so its words cross-fade and the track fills (the clock restarts per step), and a photo queued behind others shows no track. The clock and the placeholders are hidden from screen readers on the web too (`aria-hidden`). A picture being redone stays under the new one until it arrives, instead of a blank box. The location search ignores answers for an earlier query. The reserved card matches the two-up card width. Reduced motion also cancels the cards' stagger.
 
 ## 2026-12-13 (Shoot clothes with the camera, everywhere a photo goes in)
 

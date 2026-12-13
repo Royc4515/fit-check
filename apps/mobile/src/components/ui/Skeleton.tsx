@@ -19,23 +19,33 @@ type Props = {
 };
 
 /**
+ * The loading pulse (DESIGN.md section 1): opacity 1 ↔ 0.55, one full cycle per motion.skeletonMs, ease-out, mirrored.
+ * Returns the animated style; inactive or under reduced motion it is still at full opacity. One rhythm for every
+ * wait: the skeleton box, and a picture that is being redone in place (PhotoTile `developing`, the item hero).
+ */
+export function usePulse(active: boolean) {
+  const reduce = useReducedMotion();
+  const o = useSharedValue(1);
+  useEffect(() => {
+    if (!active || reduce) {
+      cancelAnimation(o);
+      // Back to full from wherever the pulse was, at the state speed: a picture that stops pulsing does not jump.
+      o.set(reduce ? 1 : withTiming(1, { duration: motion.stateMs, easing: easeOut }));
+      return;
+    }
+    o.set(withRepeat(withTiming(LOW, { duration: motion.skeletonMs / 2, easing: easeOut }), -1, true));
+    return () => cancelAnimation(o);
+  }, [o, reduce, active]);
+  return useAnimatedStyle(() => ({ opacity: o.get() }));
+}
+
+/**
  * Loading placeholder (DESIGN.md sections 1 and 4): a rectangle in a tile tone at the final size, pulsing opacity
  * 1 ↔ 0.55 over 1200ms. No gradient, no shimmer, no spinner. Reduced motion: still, at full opacity.
  */
 export function Skeleton({ width = "100%", height, aspect, tone = "tile", radius = "md" }: Props) {
   const { t } = useTranslation();
-  const reduce = useReducedMotion();
-  const o = useSharedValue(1);
-  useEffect(() => {
-    if (reduce) {
-      o.set(1);
-      return;
-    }
-    // Half a cycle each way, mirrored: one full pulse is motion.skeletonMs.
-    o.set(withRepeat(withTiming(LOW, { duration: motion.skeletonMs / 2, easing: easeOut }), -1, true));
-    return () => cancelAnimation(o);
-  }, [o, reduce]);
-  const style = useAnimatedStyle(() => ({ opacity: o.get() }));
+  const style = usePulse(true);
   return (
     <View
       accessible

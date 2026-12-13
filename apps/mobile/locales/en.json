@@ -643,7 +643,9 @@
     "currentMetaWeatherOnly": "Weather for where you are",
     "currentWithPlace": "Current location · {{place}}",
     "currentNoPermission": "Current location · no permission",
-    "osmCredit": "Place names: © OpenStreetMap"
+    "osmCredit": "Place names: © OpenStreetMap",
+    "searching": "Searching",
+    "locating": "Finding your location"
   },
   "intake": {
     "title": "Add clothes",
@@ -712,7 +714,8 @@
       "skip": "Skip",
       "cutting": "Removing the background",
       "photo": "Garment photo",
-      "labelFromGallery": "Label from gallery"
+      "labelFromGallery": "Label from gallery",
+      "drawing": "Redrawing with AI, up to half a minute"
     },
     "duplicate": {
       "title": "This garment looks like one already in the wardrobe: {{name}}",
@@ -726,6 +729,7 @@
     "forClaude": {
       "action": "Send to Claude untagged",
       "sending": "Uploading…",
+      "sendingWait": "Sending the photos to Claude",
       "hint": "One photo per garment. Claude tags and adds them from the chat, no AI cost.",
       "done": "{{count}} photos are waiting for Claude. In the chat: \"add the clothes I uploaded\".",
       "failed": "{{count}} failed.",

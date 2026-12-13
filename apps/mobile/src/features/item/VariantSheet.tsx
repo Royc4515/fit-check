@@ -2,7 +2,7 @@ import { COLOR_NAMES, variantName, type ColorName, type IntakeQuoteResult, type 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { Button, PhotoTile, Sheet, StatusLine, TextField } from "../../components/ui";
+import { Button, PhotoTile, Sheet, StatusLine, TextField, WaitLine } from "../../components/ui";
 import { quoteRedraw } from "../../data/redraw";
 import { previewVariant, saveVariant, type VariantPreview } from "../../data/variants";
 import { Row } from "../intake/ChoiceRow";
@@ -153,12 +153,19 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
 
         {shown ? (
           <View className="w-1/2">
-            <PhotoTile uri={shown.url} aspect={PREVIEW_ASPECT} accessibilityLabel={t("item.variant.picture")} />
+            {/* A new attempt pulses the earlier picture in place; the result, waited for, dissolves in slowly. */}
+            <PhotoTile
+              uri={shown.url}
+              aspect={PREVIEW_ASPECT}
+              developing={step.kind === "previewing"}
+              reveal="slow"
+              accessibilityLabel={t("item.variant.picture")}
+            />
           </View>
         ) : null}
 
-        {step.kind === "previewing" ? <StatusLine message={step.ai ? t("item.variant.drawing") : t("item.variant.previewing")} /> : null}
-        {step.kind === "saving" ? <StatusLine message={t("item.variant.saving")} /> : null}
+        {step.kind === "previewing" ? <WaitLine message={step.ai ? t("item.variant.drawing") : t("item.variant.previewing")} clock /> : null}
+        {step.kind === "saving" ? <WaitLine message={t("item.variant.saving")} /> : null}
         {shown && step.kind === "shown" ? (
           shown.recolor_quality === "poor" ? (
             <StatusLine message={t("item.variant.poor")} />
