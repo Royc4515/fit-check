@@ -21,6 +21,7 @@ import { outfitLog, outfitToday } from "./outfit.ts";
 import { intakeDismiss, intakePending, itemCreate, itemRecrop, itemRecut, itemRedraw } from "./photos.ts";
 import { quotaSet } from "./quota.ts";
 import { contactRequests } from "./contact.ts";
+import { itemDuplicate } from "./variant.ts";
 import { REDRAW_DETAIL_IDS, REDRAW_FIX_IDS } from "@fit-check/schema/redraw-spec.ts";
 
 /**
@@ -300,6 +301,48 @@ export const TOOLS: Tool[] = [
       const after = await loadItem(ctx, input.id);
       return text({ updated: after ? summary(after, ctx) : input.id });
     },
+  },
+  {
+    name: "item_duplicate",
+    title: "Add a garment Roy owns in another colour",
+    description:
+      "Adds a copy of an existing garment in another colour, without a photo: same brand and tags, the new colour, and a picture. " +
+      "Use it when Roy says he owns an item he already has in another colour. Find the source with wardrobe_search first, then show " +
+      "Roy the proposed name and colour and confirm before calling. image: 'recolor' (default, free: the source's picture recoloured " +
+      "in code), 'ai' (paid redraw, about $0.034, offer it only when recolor_quality comes back 'poor' and call it only after Roy says " +
+      "yes), 'none' (a colour swatch). tags: only what differs besides colour, same shape as item_update. The new item is linked to " +
+      "the source (variant_of); archiving the source leaves it alone.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        source_id: { type: "string", format: "uuid" },
+        color_name: enumOf(COLOR_NAMES),
+        color_hex: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" },
+        name: { type: "string", description: "Default: the source name with its colour word swapped, or the colour in front." },
+        tags: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            subcategory: enumOf(SUBCATEGORIES),
+            secondary_color_hex: { type: ["string", "null"] },
+            pattern: enumOf(PATTERNS),
+            material: enumOf(MATERIALS),
+            fit: enumOf(FITS),
+            sleeve: enumOf(SLEEVES),
+            formality: { type: "integer", minimum: 1, maximum: 10 },
+            seasons: { type: "array", items: enumOf(SEASONS), minItems: 1 },
+            temp_min_c: { type: "integer" },
+            temp_max_c: { type: "integer" },
+            modesty_flags: { type: "array", items: enumOf(MODESTY_FLAGS) },
+            style_tags: { type: "array", items: enumOf(STYLE_TAGS) },
+          },
+        },
+        image: { ...enumOf(["recolor", "ai", "none"]), default: "recolor" },
+      },
+      required: ["source_id", "color_name", "color_hex"],
+      additionalProperties: false,
+    },
+    run: itemDuplicate,
   },
   {
     name: "item_archive",
