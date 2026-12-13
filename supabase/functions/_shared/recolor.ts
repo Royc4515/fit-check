@@ -10,6 +10,12 @@
  * plane (hue and chroma) is re-centred on the target. When the target is so dark or light that the lightness spread
  * would clip, the spread is compressed just enough to fit.
  *
+ * Logos and labels: a near-neutral pixel far outside the fabric's own lightness spread (a white print on a light
+ * blue tee, the black neck label) is not fabric. It keeps its own colour, blended in smoothly between OUTLIER_FROM
+ * and OUTLIER_TO standard deviations, and by how grey it is, so no hard edge appears. Only on a clearly coloured
+ * fabric: on a grey garment a grey print cannot be told from a highlight. A coloured outlier is fabric in
+ * deep shadow or strong light (the inside of the collar on Roy's tee, 2026-12-13) and is recoloured like the rest.
+ *
  * Pure: RGBA in, RGBA out, no decoding here, so it is tested on synthetic fixtures. Never throws on any input.
  */
 
@@ -41,6 +47,20 @@ const OPAQUE_MIN = 16;
 export const MAX_GOOD_DELTA_E = 0.045;
 /** Above this chroma spread the source has two or more colours, which one shift cannot map. */
 export const MAX_SOLID_CHROMA_SD = 0.035;
+/** Lightness z-scores between which a pixel goes from fabric (recoloured) to print or label (kept). */
+const OUTLIER_FROM = 3;
+const OUTLIER_TO = 4.5;
+/** Floor of the spread the z-score is measured against: a perfectly flat redraw would otherwise flag its own shading. */
+const MIN_FABRIC_SD = 0.02;
+/** Chroma below which an outlier counts as a neutral print or label, fully at NEUTRAL_FULL, not at all from NEUTRAL_NONE. */
+const NEUTRAL_FULL = 0.02;
+const NEUTRAL_NONE = 0.04;
+/**
+ * Mean chroma above which the fabric is clearly coloured. Only then does a grey pixel stand out as a print: on a grey
+ * or white garment its highlights are as grey as any print, and keeping them would leave speckles.
+ */
+const CHROMATIC_FROM = 0.02;
+const CHROMATIC_FULL = 0.035;
 /** Patterns one global shift recolours well. Stripes, check, print and denim (blue warp, white weft) do not. */
 const SAFE_PATTERNS = new Set(["solid", "melange"]);
 
@@ -148,6 +168,7 @@ export function recolorPixels(rgba: Uint8Array | Uint8ClampedArray, targetHex: s
   // don't touch / never below 0.35: a near-black or near-white target would otherwise flatten the knit to a sticker.
   scale = Math.max(0.35, scale);
 
+  const fabricChromatic = Math.min(1, Math.max(0, (Math.hypot(src.mean.a, src.mean.b) - CHROMATIC_FROM) / (CHROMATIC_FULL - CHROMATIC_FROM)));
   const out = new Uint8Array(px.length);
   for (let i = 0; i < px.length; i += 4) {
     const alpha = px[i + 3]!;
@@ -161,10 +182,21 @@ export function recolorPixels(rgba: Uint8Array | Uint8ClampedArray, targetHex: s
       continue;
     }
     const lab = rgbToOklab(px[i]!, px[i + 1]!, px[i + 2]!);
+    const z = Math.abs(lab.L - src.mean.L) / Math.max(src.lSd, MIN_FABRIC_SD);
+    const far = Math.min(1, Math.max(0, (z - OUTLIER_FROM) / (OUTLIER_TO - OUTLIER_FROM)));
+    const neutral = Math.min(1, Math.max(0, (NEUTRAL_NONE - Math.hypot(lab.a, lab.b)) / (NEUTRAL_NONE - NEUTRAL_FULL)));
+    const keep = far * neutral * fabricChromatic;
+    if (keep >= 1) {
+      out[i] = px[i]!;
+      out[i + 1] = px[i + 1]!;
+      out[i + 2] = px[i + 2]!;
+      continue;
+    }
+    const shifted = { L: target.L + (lab.L - src.mean.L) * scale, a: target.a + (lab.a - src.mean.a), b: target.b + (lab.b - src.mean.b) };
     const [r, g, b] = oklabToRgb({
-      L: target.L + (lab.L - src.mean.L) * scale,
-      a: target.a + (lab.a - src.mean.a),
-      b: target.b + (lab.b - src.mean.b),
+      L: shifted.L + (lab.L - shifted.L) * keep,
+      a: shifted.a + (lab.a - shifted.a) * keep,
+      b: shifted.b + (lab.b - shifted.b) * keep,
     });
     out[i] = r;
     out[i + 1] = g;
