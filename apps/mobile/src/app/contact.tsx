@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Chip, Meta, ScreenHeader, StatusLine, TextField } from "../components/ui";
 import { sendContact } from "../data/contact";
 import { layout } from "../theme/tokens";
+import { useHoldUpdates } from "../features/update/updateController";
 
 type Sending = { kind: "idle" } | { kind: "busy" } | { kind: "sent"; emailed: boolean } | { kind: "failed"; reason: string };
 
@@ -25,6 +26,8 @@ export default function ContactScreen() {
   const [kind, setKind] = useState<ContactKind | null>(isKind(params.kind) ? params.kind : null);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState<Sending>({ kind: "idle" });
+  // A typed message is a draft only this screen holds: the automatic updater must not reload it away.
+  useHoldUpdates(message.trim().length > 0);
   const leave = () => (router.canGoBack() ? router.back() : router.replace("/profile"));
 
   const ready = kind !== null && message.trim().length > 0 && sending.kind !== "busy";

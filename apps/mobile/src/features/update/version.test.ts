@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoAction, bundleBuildId, checkDue, mayAutoReload, CHECK_INTERVAL_MS, compareBuild, parseVersion, readAutoSetting, shortId } from "./version";
+import { autoAction, AWAY_MIN_MS, awayLongEnough, bundleBuildId, checkDue, mayAutoReload, CHECK_INTERVAL_MS, compareBuild, parseVersion, readAutoSetting, shortId } from "./version";
 
 const SHA = "3f9c2a1b8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a";
 const OTHER = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567";
@@ -68,6 +68,10 @@ describe("autoAction", () => {
     expect(autoAction(newer, "foreground", true)).toBe("offer");
     expect(autoAction(newer, "start", true)).toBe("offer");
   });
+  it("a quick return (picker, copying something) only offers; a real absence reloads", () => {
+    expect(autoAction(newer, "foreground", false, false)).toBe("offer");
+    expect(autoAction(newer, "foreground", false, true)).toBe("reload");
+  });
   it("does nothing unless there is a newer build", () => {
     for (const r of [compareBuild(SHA, body({ id: SHA })), compareBuild(SHA, null), compareBuild(null, body({ id: OTHER }))]) {
       expect(autoAction(r, "foreground", false)).toBe("none");
@@ -90,6 +94,14 @@ describe("checkDue", () => {
   });
   it("a clock that went backwards counts as due", () => {
     expect(checkDue("interval", now + 5_000, now)).toBe(true);
+  });
+});
+
+describe("awayLongEnough", () => {
+  it("needs the page seen hidden, for at least two minutes", () => {
+    expect(awayLongEnough(null, 1_000_000)).toBe(false);
+    expect(awayLongEnough(1_000_000 - AWAY_MIN_MS + 1, 1_000_000)).toBe(false);
+    expect(awayLongEnough(1_000_000 - AWAY_MIN_MS, 1_000_000)).toBe(true);
   });
 });
 

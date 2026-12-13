@@ -29,7 +29,7 @@ import { GarmentReview, type Draft, type ReviewState } from "./GarmentReview";
 import { JobCard, type JobStatus } from "./JobCard";
 import { PendingQueue } from "./PendingQueue";
 import { usePendingQueue } from "./usePendingQueue";
-import { useHoldUpdates } from "../update/updateController";
+import { holdUpdates, useHoldUpdates } from "../update/updateController";
 
 /** A garment from a photo: its crop, the tagger's proposal and the user's edits, and where it is in the flow. */
 type Garment = DetectedGarment &
@@ -74,6 +74,16 @@ const CARD_GAP = 32;
 
 /** Picks photos from the library; empty when cancelled. */
 async function pickImages(limit: number): Promise<PickedAsset[]> {
+  // The picker hides the page (Android Chrome, the iOS camera): coming back must not reload before the photos land.
+  const release = holdUpdates();
+  try {
+    return await launchPicker(limit);
+  } finally {
+    release();
+  }
+}
+
+async function launchPicker(limit: number): Promise<PickedAsset[]> {
   const picked = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images"],
     allowsMultipleSelection: limit > 1,
@@ -314,7 +324,7 @@ export function IntakeView({ userId }: { userId: string }) {
   useHoldUpdates(
     running ||
       forClaude === "sending" ||
-      jobs.some((j) => (j.status !== "done" && j.status !== "failed") || j.garments.some((g) => g.saved !== true)),
+      jobs.some((j) => (j.status !== "done" && j.status !== "failed") || j.garments.some((g) => g.saved !== true && g.skipped !== true)),
   );
   // The photos that did not upload, so "try again" re-sends only those.
   const claudeFailedRef = useRef<PickedAsset[]>([]);

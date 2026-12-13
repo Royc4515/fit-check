@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 import { settingGetNow, settingSet } from "../../data/kv";
-import { autoAction, bundleBuildId, checkDue, compareBuild, mayAutoReload, readAutoSetting, type BuildVersion, type CheckResult, type CheckTrigger } from "./version";
+import { autoAction, awayLongEnough, bundleBuildId, checkDue, compareBuild, mayAutoReload, readAutoSetting, type BuildVersion, type CheckResult, type CheckTrigger } from "./version";
 
 /**
  * Web app updates (Roy, 2026-12-13): a home-screen web app keeps the loaded page alive, so after a deploy it runs the
@@ -97,10 +97,15 @@ async function fetchVersionBody(): Promise<string | null> {
   }
 }
 
-/** One check; concurrent callers share it. Updates the store with what it found. */
-function check(): Promise<CheckResult> {
+/**
+ * One check; concurrent callers share it. Updates the store with what it found. `quiet` (automatic checks): a failed
+ * check leaves the state as it was, so a background check offline neither shows an error nobody asked for nor hides
+ * an update found earlier.
+ */
+function check(quiet = false): Promise<CheckResult> {
   if (!enabled) return Promise.resolve({ kind: "dev" });
   if (inFlight) return inFlight;
+  const previous = state.status === "checking" ? "idle" : state.status;
   set({ status: "checking" });
   inFlight = fetchVersionBody().then((body) => {
     inFlight = null;
@@ -108,7 +113,7 @@ function check(): Promise<CheckResult> {
     const result = compareBuild(CURRENT_ID, body);
     if (result.kind === "newer") set({ status: "available", remote: result.remote });
     else if (result.kind === "current") set({ status: "current", remote: null, offered: false });
-    else set({ status: "failed" });
+    else set({ status: quiet ? previous : "failed" });
     return result;
   });
   return inFlight;
@@ -143,11 +148,13 @@ function sessionGet(key: string): string | null {
     return null;
   }
 }
-function sessionSet(key: string, value: string): void {
+/** False when the value could not be stored: the caller must then not reload, or a stale page would loop forever. */
+function sessionSet(key: string, value: string): boolean {
   try {
     window.sessionStorage.setItem(key, value);
+    return window.sessionStorage.getItem(key) === value;
   } catch {
-    // Without the guard a stale page could reload once more per check; never more than that per check.
+    return false;
   }
 }
 
@@ -159,19 +166,26 @@ function autoReload(): void {
     set({ offered: true });
     return;
   }
-  sessionSet(RELOADED_KEY, remote.id);
+  // don't touch / fail closed: without a stored guard a stale index.html would reload on every start, forever.
+  if (!sessionSet(RELOADED_KEY, remote.id)) {
+    set({ offered: true });
+    return;
+  }
   applyUpdate();
 }
 
-async function autoCheck(trigger: CheckTrigger): Promise<void> {
+/** When the page was last hidden; null while it has stayed visible since the last return. */
+let hiddenAt: number | null = null;
+
+async function autoCheck(trigger: CheckTrigger, away = false): Promise<void> {
   if (!enabled || !state.auto) return;
   if (!checkDue(trigger, lastCheckAt, Date.now())) {
     // Nothing new to fetch, but an update found earlier can still be applied now that the moment is safe.
-    if (state.status === "available" && trigger === "foreground" && holds === 0) autoReload();
+    if (state.status === "available" && trigger === "foreground" && away && holds === 0) autoReload();
     return;
   }
-  const result = await check();
-  const action = autoAction(result, trigger, holds > 0);
+  const result = await check(true);
+  const action = autoAction(result, trigger, holds > 0, away);
   if (!state.auto) return;
   if (action === "reload") autoReload();
   else if (action === "offer") set({ offered: true });
@@ -179,15 +193,21 @@ async function autoCheck(trigger: CheckTrigger): Promise<void> {
 
 let started = false;
 /**
- * Starts the automatic updater once per page: a check at start, one on each return to the foreground, and one every
- * 30 minutes while visible. Mounted by the root layout. Returns nothing to clean up: it lives as long as the page.
+ * Starts the automatic updater once per page: a check at start, one on each return to the foreground (reloading only
+ * after at least two minutes away), and one every 30 minutes while visible. Mounted by the root layout. Returns
+ * nothing to clean up: it lives as long as the page.
  */
 export function startAutoUpdate(): void {
   if (!enabled || started) return;
   started = true;
   void autoCheck("start");
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") void autoCheck("foreground");
+    if (document.visibilityState === "hidden") hiddenAt ??= Date.now();
+    else if (document.visibilityState === "visible") {
+      const away = awayLongEnough(hiddenAt, Date.now());
+      hiddenAt = null;
+      void autoCheck("foreground", away);
+    }
   });
   // A minute's tick; checkDue keeps the real fetches to one per 30 minutes. Hidden pages skip (and browsers throttle).
   setInterval(() => {

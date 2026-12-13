@@ -62,11 +62,12 @@ export type CheckTrigger = "start" | "foreground" | "interval";
 /**
  * What the automatic updater does with a result. A reload is safe right after the app starts and when it comes back
  * to the foreground (the user was away; nothing is mid-gesture), and only when no flow holds it (an intake upload, a
- * try-on sheet). Otherwise, and on the 30-minute check while the user is in the app, it only offers the update.
+ * try-on sheet, a typed draft). A return counts only after `away` (awayLongEnough). Otherwise, and on the 30-minute
+ * check while the user is in the app, it only offers the update.
  */
-export function autoAction(result: CheckResult, trigger: CheckTrigger, held: boolean): "reload" | "offer" | "none" {
+export function autoAction(result: CheckResult, trigger: CheckTrigger, held: boolean, away = true): "reload" | "offer" | "none" {
   if (result.kind !== "newer") return "none";
-  if (held || trigger === "interval") return "offer";
+  if (held || trigger === "interval" || (trigger === "foreground" && !away)) return "offer";
   return "reload";
 }
 
@@ -77,6 +78,18 @@ export function autoAction(result: CheckResult, trigger: CheckTrigger, held: boo
  */
 export function mayAutoReload(reloadedFor: string | null, remoteId: string): boolean {
   return reloadedFor !== remoteId;
+}
+
+/** How long the page must have been hidden before a return to it may reload (see awayLongEnough). */
+export const AWAY_MIN_MS = 2 * 60 * 1000;
+
+/**
+ * Whether the user was away long enough that a return is a fresh start. A quick switch (copying something, a photo
+ * picker or camera that hides the page) comes back to what was on screen; reloading under it would lose it.
+ * `hiddenAt` null = the page was never seen hidden, so this is not a return.
+ */
+export function awayLongEnough(hiddenAt: number | null, now: number): boolean {
+  return hiddenAt !== null && now - hiddenAt >= AWAY_MIN_MS;
 }
 
 /** Minimum time between two automatic checks while the app stays visible (Roy's brief: at most every 30 minutes). */
