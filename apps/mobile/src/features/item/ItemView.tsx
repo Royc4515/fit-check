@@ -8,7 +8,9 @@ import { BackHandler, Platform, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ItemArt, useCutoutSource } from "../../components/item-art/ItemArt";
-import { Button, Display, StatusLine } from "../../components/ui";
+import { openPhotoSettings } from "../photos/pickPhotos";
+import { useHoldUpdates } from "../update/updateController";
+import { Button, Display, PhotoIssueLine, StatusLine } from "../../components/ui";
 import { useRtl } from "../../components/ui/interaction";
 import { tileTone } from "../../theme/tileTone";
 import { colors, layout } from "../../theme/tokens";
@@ -77,6 +79,8 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const [actionsOpen, setActionsOpen] = useState(false);
   const [imageStatus, setImageStatus] = useState<ImageStatus | null>(null);
+  // A reload mid-upload would lose the new picture; the automatic updater offers instead (#102).
+  useHoldUpdates(imageStatus?.kind === "replacing" || imageStatus?.kind === "recutting");
 
   useEffect(() => {
     // Hardware back is an Android thing; react-native-web's BackHandler is a stub that logs an error.
@@ -147,6 +151,8 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
       <StatusLine message={t("item.recut.busy")} />
     ) : imageStatus.kind === "kept-uncut" ? (
       <StatusLine message={t("item.image.keptUncut")} action={{ label: t("ui.close"), onPress: () => setImageStatus(null) }} />
+    ) : imageStatus.kind === "photo" ? (
+      <PhotoIssueLine issue={imageStatus.issue} source={imageStatus.source} onRetry={imageStatus.retry} onOpenSettings={openPhotoSettings} onDismiss={() => setImageStatus(null)} />
     ) : imageStatus.retry ? (
       <StatusLine
         variant="error"
