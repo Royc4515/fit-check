@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-13 (Darker and lighter shades when adding a garment in another colour)
+
+- Why: Roy found darker browns missing. The palette has one hex per colour name, and real garments are often darker or lighter.
+- The colour-variant sheet now shows a "גוון" row under the colour chips: five shades of the chosen colour, darkest first. Brown gives #2A1B0D, #4A321B, the palette's #6B4A2B, #836041 and #9B7858.
+- Shades are computed in OKLab lightness steps, with chroma scaled down on the dark side so a dark shade keeps its hue (`apps/mobile/src/features/item/shades.ts`, 4 tests).
+- A shade keeps the colour name (the engine still reads "brown"); only the exact hex changes, through the hex field. Picking a different colour clears the shade.
+- The row is the wardrobe's `SwatchRow`, now taking a label per swatch, so the chosen shade's name is written beside it.
+- App only, no deploy. Look at: an item, "...", "יש לי גם בצבע אחר", brown; `design/screens/2026-12-13-item-variant-shades-*`.
+
 ## 2026-12-13 (The same garment in another colour, without a photo)
 
 - Why: Roy owns some garments in more than one colour and wants to add the second without photographing it.

@@ -610,6 +610,14 @@
       "saveNoPicture": "Save with a colour square",
       "noPicture": "This garment's picture still has its background, so it cannot be recoloured. It can be drawn with AI, or saved with a colour square.",
       "noSource": "This garment has no picture to recolour or draw from. It can be saved with a colour square.",
+      "shades": "Shade",
+      "shade": {
+        "0": "Very dark",
+        "1": "Dark",
+        "2": "Regular",
+        "3": "Light",
+        "4": "Very light"
+      },
       "variants": "The same garment in other colours"
     }
   },

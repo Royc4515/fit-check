@@ -2,12 +2,14 @@ import { COLOR_NAMES, variantName, type ColorName, type IntakeQuoteResult, type 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { Button, PhotoTile, Sheet, StatusLine, TextField, WaitLine } from "../../components/ui";
+import { Button, Meta, PhotoTile, Sheet, StatusLine, TextField, WaitLine } from "../../components/ui";
 import { quoteRedraw } from "../../data/redraw";
 import { previewVariant, saveVariant, type VariantPreview } from "../../data/variants";
 import { Row } from "../intake/ChoiceRow";
 import { failureMessage } from "../intake/failure";
 import { COLOR_HEX } from "../intake/palette";
+import { SwatchRow } from "../wardrobe/SwatchRow";
+import { shadesOf } from "./shades";
 
 type Props = {
   item: Item;
@@ -82,6 +84,8 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
   const pickColor = (c: ColorName) =>
     changeColour(() => {
       setColor(c);
+      // A shade or code picked for the previous colour does not carry over to this one.
+      setHexText("");
       if (!nameEdited.current) setName(variantName(item.name, item.tags.color_name, c));
     });
 
@@ -119,6 +123,11 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
   const price = quote?.ok ? `$${quote.price_usd.toFixed(3)}` : null;
   const aiLabel = price ? t("item.variant.aiPrice", { price }) : t("item.variant.ai");
   const nameOk = name.trim().length >= 2;
+  // The chosen colour's shades, darkest first; the middle one is the palette's own. A shade is an exact hex under the
+  // same colour name, so it goes through the hex field: picking one fills it, picking it again empties it.
+  const shades = shadesOf(COLOR_HEX[color]);
+  const pickedShade = shades.indexOf(typedHex ? hex : COLOR_HEX[color].toUpperCase());
+  const shadeLabel = (h: string) => t(`item.variant.shade.${Math.max(0, shades.indexOf(h))}`);
 
   return (
     <Sheet open={open} onClose={onClose} title={t("item.variant.title")}>
@@ -133,6 +142,17 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
           swatch={(v) => COLOR_HEX[v]}
           onPick={pickColor}
         />
+        <View className="gap-2">
+          <Meta tone="text-ink-soft">{t("item.variant.shades")}</Meta>
+          <SwatchRow
+            swatches={shades.map((h) => ({ name: h, hex: h }))}
+            selected={pickedShade >= 0 ? shades[pickedShade] : undefined}
+            onToggle={(h) => changeColour(() => setHexText(h === shades[pickedShade] || h === shades[2] ? "" : h))}
+            inset={0}
+            label={shadeLabel}
+            rowLabel={t("item.variant.shades")}
+          />
+        </View>
         <TextField
           label={t("item.variant.hex")}
           value={hexText}
