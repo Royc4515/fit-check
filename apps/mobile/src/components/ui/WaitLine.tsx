@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
-import { layout, motion } from "../../theme/tokens";
+import { colors, layout, motion } from "../../theme/tokens";
 import { CrossFade } from "./CrossFade";
 import { Icon } from "./Icon";
 import { timing, useRtl } from "./interaction";
@@ -68,9 +68,9 @@ export function WaitLine({ message, step, clock: withClock = false }: Props) {
         ) : null}
       </View>
       {step ? (
-        <View className="bg-hairline" style={{ height: TRACK, marginStart: ICON + GAP, overflow: "hidden" }}>
+        <View style={{ height: TRACK, marginStart: ICON + GAP, overflow: "hidden", backgroundColor: colors.hairline }}>
           {/* scaleX from the start edge (the drawn one: right in Hebrew), transform only, on the UI thread. */}
-          <Animated.View className="bg-ink" style={[{ height: TRACK, width: "100%", transformOrigin: rtl ? "right" : "left" }, fillStyle]} />
+          <Animated.View style={[{ height: TRACK, width: "100%", backgroundColor: colors.ink, transformOrigin: rtl ? "right" : "left" }, fillStyle]} />
         </View>
       ) : null}
     </View>
