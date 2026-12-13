@@ -22,6 +22,7 @@ import {
   SUBCATEGORY_TO_CATEGORY,
   type Item,
   type ItemTags,
+  PALETTE_HEX,
   type ColorName,
   type Season,
   type Subcategory,
@@ -179,24 +180,29 @@ function toSubcategory(r: SheetRow): Subcategory | null {
   }
 }
 
-const COLOR_MAP: Array<[RegExp, ColorName, string]> = [
-  [/navy|midnight|dark wash/i, "navy", "#1F2A44"],
-  [/light blue|sky/i, "light_blue", "#9DB9D8"],
+/**
+ * Sheet words to a colour name, first match wins. The hex is the shared palette's (PALETTE_HEX), except where a word
+ * names a known shade of that colour.
+ */
+const COLOR_MAP: Array<[RegExp, ColorName, string?]> = [
+  [/navy|midnight|dark wash/i, "navy"],
+  [/light blue|sky/i, "light_blue"],
+  // Denim and faded blues are lighter than the palette's blue; the engine reads the hex for harmony.
   [/denim|medium blue|faded blue/i, "blue", "#4A6FA5"],
-  [/blue/i, "blue", "#3B5B8C"],
-  [/white/i, "white", "#F4F1EA"],
-  [/black|charcoal/i, "black", "#1B1A17"],
-  [/cream/i, "cream", "#EFE6D2"],
-  [/beige|stone|khaki|camel|taupe|mocha/i, "beige", "#C9B99A"],
-  [/brown/i, "brown", "#6B4A2B"],
-  [/burgundy/i, "burgundy", "#6E1F2B"],
-  [/olive/i, "olive", "#6B6B3A"],
-  [/green|mint/i, "green", "#3F6B4A"],
-  [/orange/i, "orange", "#D2691E"],
-  [/mustard|yellow/i, "yellow", "#D4A827"],
-  [/red/i, "red", "#A3282E"],
-  [/pink/i, "pink", "#E3A7B0"],
-  [/grey|gray/i, "grey", "#8A8780"],
+  [/blue/i, "blue"],
+  [/white/i, "white"],
+  [/black|charcoal/i, "black"],
+  [/cream/i, "cream"],
+  [/beige|stone|khaki|camel|taupe|mocha/i, "beige"],
+  [/brown/i, "brown"],
+  [/burgundy/i, "burgundy"],
+  [/olive/i, "olive"],
+  [/green|mint/i, "green"],
+  [/orange/i, "orange"],
+  [/mustard|yellow/i, "yellow"],
+  [/red/i, "red"],
+  [/pink/i, "pink"],
+  [/grey|gray/i, "grey"],
 ];
 
 const unknownColors = new Set<string>();
@@ -205,10 +211,10 @@ function toColor(raw: string): { color_name: ColorName; color_hex: string } {
   // Primary color is the first token before "/" so "White/Black" reads as white.
   const primary = raw.split("/")[0] ?? raw;
   for (const [re, name, hex] of COLOR_MAP) {
-    if (re.test(primary)) return { color_name: name, color_hex: hex };
+    if (re.test(primary)) return { color_name: name, color_hex: hex ?? PALETTE_HEX[name] };
   }
   unknownColors.add(raw);
-  return { color_name: "grey", color_hex: "#8A8780" };
+  return { color_name: "grey", color_hex: PALETTE_HEX.grey };
 }
 
 function toSeasons(raw: string): Season[] {
