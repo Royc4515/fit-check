@@ -196,7 +196,7 @@ The `mcp` Edge Function speaks Streamable HTTP and authenticates with OAuth 2.1 
 
 | Area | Tools |
 | --- | --- |
-| Wardrobe | `wardrobe_search`, `item_get`, `item_create`, `item_update`, `item_archive`, `item_restore` |
+| Wardrobe | `wardrobe_search`, `item_get`, `item_create`, `item_duplicate` (the same garment in another colour, no photo), `item_update`, `item_archive`, `item_restore` |
 | Images | `item_recrop`, `item_redraw`, `item_recut`, `intake_pending`, `intake_dismiss` |
 | The day | `outfit_today`, `outfit_log`, `context_get`, `context_set`, `context_clear` |
 | Cost | `spend_summary` |

@@ -16,6 +16,7 @@ import { useTextWriting, type Writing } from "./useTextWriting";
 import { changeFor, type TextField } from "./writing";
 import { fieldLabelKey, TagSheet, type TagField } from "./TagSheet";
 import { useItemWears } from "./useItemWears";
+import { Variants } from "./Variants";
 import { WearHistory } from "./WearHistory";
 import { spoken } from "./a11y";
 
@@ -307,6 +308,9 @@ export function ItemDetails({ item, items, pairWeights, onAvailability, edits, i
       <View className="mt-12">
         <WearHistory itemId={item.id} items={items} state={wears.state} onRetry={wears.retry} />
       </View>
+
+      {/* Its own top margin: with no variants it renders nothing, not an empty gap. */}
+      <Variants item={item} items={items} onOpen={onOpenOther} />
 
       <View className="mt-12">
         <GoesWith item={item} items={items} pairWeights={pairWeights} onOpen={onOpenOther} onSelf={onScrollTop} bleed={bleed} />

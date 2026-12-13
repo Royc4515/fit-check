@@ -23,6 +23,8 @@ export const ItemSchema = z.object({
   cutout_path: z.string().nullable(),
   thumb_path: z.string().nullable().optional(),
   notes: z.string().nullable(),
+  /** The garment this one is the same piece of in another colour (migration 0013); absent on rows read before it. */
+  variant_of: z.string().nullable().optional(),
 });
 
 export type Item = z.infer<typeof ItemSchema>;

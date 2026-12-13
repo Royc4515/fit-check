@@ -181,7 +181,7 @@ function reasonFromBody(body: unknown): string | null {
 }
 
 /** The Edge Functions the app calls through `invoke` (try-on and the stylist have their own callers). */
-export type AppFunction = "intake-separate" | "intake-tag" | "intake-cutout" | "referral" | "contact" | "usage";
+export type AppFunction = "intake-separate" | "intake-tag" | "intake-cutout" | "referral" | "contact" | "usage" | "item-variant";
 
 /**
  * Calls an app Edge Function and parses the answer, turning HTTP errors (cap, bad input) into typed results too.
@@ -313,13 +313,4 @@ export async function saveGarment(args: {
   return { id: data.id as string, correctionSaved };
 }
 
-/**
- * The plain crop an item's image came from, so a redraw always starts from the real photo rather than from an
- * earlier redraw or cutout. Image paths are `<dir>/<n>.jpg` plus suffixes (`-cutout.png`, `-enhanced.png`,
- * `-enhanced-<ts>.png`, ...). Null for anything that does not follow that shape.
- */
-export function sourceCropPath(path: string | null): string | null {
-  if (!path) return null;
-  const m = path.match(/^(.*\/)(\d+)(?:-[^/]*)?\.(?:jpe?g|png)$/);
-  return m ? `${m[1]}${m[2]}.jpg` : null;
-}
+export { sourceCropPath } from "./cropPath";

@@ -1,0 +1,65 @@
+import { VariantPreviewSchema, VariantSavedSchema, VariantFailureSchema, type ColorName, type VariantImageMode } from "@fit-check/schema";
+import { z } from "zod";
+import { supabase } from "../lib/supabase";
+import { invoke } from "./intake";
+import { isPreview } from "./preview";
+
+/**
+ * Colour variants from the app (Roy, 2026-12-13: "I own this in another colour"), through the item-variant Edge
+ * Function: a preview first (the picture only, nothing saved), then the save, which reuses that picture.
+ */
+
+export type VariantPreview = z.infer<typeof VariantPreviewSchema>;
+export type VariantFailure = { ok: false; reason: string };
+
+// The server's reasons that already have a line in intake.reason.*, under that line's name.
+const REASON: Record<string, string> = { budget: "monthly_limit", quota: "user_monthly_limit" };
+const failure = (r: { ok: false; reason: string }): VariantFailure => ({ ok: false, reason: REASON[r.reason] ?? r.reason });
+
+/**
+ * The source garment in `colorHex`: a free recolour, or the paid AI redraw (`image: "ai"`, refused at the cap). A
+ * source whose picture still has its background answers reason `has_background` (the AI can draw it), one with no picture `no_picture`. Never throws.
+ */
+export async function previewVariant(sourceId: string, colorName: ColorName, colorHex: string, image: "recolor" | "ai"): Promise<VariantPreview | VariantFailure> {
+  const r = await invoke({ action: "preview", source_id: sourceId, color_name: colorName, color_hex: colorHex, image }, z.union([VariantPreviewSchema, VariantFailureSchema]), "item-variant");
+  return r.ok ? (r as VariantPreview) : failure(r);
+}
+
+/** Creates the variant with the previewed picture (or none, a swatch). Never throws. */
+export async function saveVariant(input: {
+  sourceId: string;
+  colorName: ColorName;
+  colorHex: string;
+  name: string;
+  image: VariantImageMode;
+  imagePath: string | null;
+  thumbPath: string | null;
+}): Promise<{ ok: true; id: string; name: string } | VariantFailure> {
+  const r = await invoke(
+    {
+      action: "save",
+      source_id: input.sourceId,
+      color_name: input.colorName,
+      color_hex: input.colorHex,
+      name: input.name,
+      image: input.image,
+      image_path: input.imagePath,
+      thumb_path: input.thumbPath,
+    },
+    z.union([VariantSavedSchema, VariantFailureSchema]),
+    "item-variant",
+  );
+  return r.ok ? (r as { ok: true; id: string; name: string }) : failure(r);
+}
+
+/**
+ * The ids of this item's colour variants still in the wardrobe, oldest first. Null when they could not be read,
+ * including before migration 0013 is applied (no variant_of column): the item screen then shows no list, and the
+ * wardrobe itself never depends on this column. RLS scopes the query to the signed-in user.
+ */
+export async function fetchVariantIds(itemId: string): Promise<string[] | null> {
+  if (isPreview()) return null;
+  const { data, error } = await supabase.from("items").select("id").eq("variant_of", itemId).eq("status", "active").order("created_at", { ascending: true });
+  if (error) return null;
+  return (data ?? []).map((r: { id: string }) => r.id);
+}

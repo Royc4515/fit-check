@@ -69,6 +69,9 @@ export default function ItemScreen() {
           await setItemImage(itemId, cutoutPath, thumbPath);
           update(itemId, (i) => ({ ...i, cutout_path: cutoutPath, thumb_path: thumbPath }));
         },
+        reload: () => {
+          if (wardrobe.status === "ready") wardrobe.reload();
+        },
         archive: async (itemId) => {
           await archiveItem(itemId);
           const name = wardrobe.items.find((i) => i.id === itemId)?.name ?? "";

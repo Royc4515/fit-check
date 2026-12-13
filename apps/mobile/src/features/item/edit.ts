@@ -25,6 +25,8 @@ export type ItemEdits = {
   save: (itemId: string, change: ItemChange) => Promise<void>;
   setImage: (itemId: string, cutoutPath: string, thumbPath: string | null) => Promise<void>;
   archive: (itemId: string) => Promise<void>;
+  /** Reads the wardrobe again: a colour variant was added on the server (item-variant). */
+  reload?: () => void;
   userId: string;
 };
 
