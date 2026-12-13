@@ -25,6 +25,26 @@ npx wrangler secret put WORKER_TOKEN          # a long random value
 In Supabase (Edge Functions > Secrets): `CLOUDFLARE_CUTOUT_URL` = `https://fit-check-cutout.<subdomain>.workers.dev`
 and `CLOUDFLARE_CUTOUT_TOKEN` = the same WORKER_TOKEN value.
 
+## MCP OAuth Proxy Worker (worker/mcp-proxy)
+
+`fit-check-mcp` is a thin RFC 9728 / OAuth-discovery front door in front of the `mcp` Supabase Edge Function, so
+strict OAuth clients (such as Google Gemini Custom Connectors) can discover Supabase Auth from the origin root
+(`/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp`) instead of hitting 404 on
+`*.supabase.co`. Existing Claude connectors keep using the direct Supabase URL unchanged.
+
+Cost: free (Cloudflare Workers Free plan: 100,000 requests/day, no paid bindings).
+
+Deploy (from a computer with Node):
+
+```
+cd worker/mcp-proxy
+npx wrangler deploy
+npx wrangler secret put SUPABASE_URL          # https://<project-ref>.supabase.co
+```
+
+Then connect `https://fit-check-mcp.<subdomain>.workers.dev/mcp` in Gemini (`gemini.google.com/customize/connectors` ->
+`+ Custom`, leaving Client ID / Client Secret blank).
+
 ## Modal app (worker/app.py), the fallback
 
 - `Cutter.cutout`: background removal (BiRefNet `birefnet-general` via rembg, on 8 CPU cores). With `?isolate=1` (the default) SAM 2.1 small also keeps only the garment at the centre of the crop, so clothes hanging behind it drop out; AI redraws are sent with `isolate=0`. Called by `background.ts` when the Cloudflare Worker cannot answer.
