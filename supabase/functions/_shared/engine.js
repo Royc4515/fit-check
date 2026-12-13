@@ -408,10 +408,8 @@ function fitsWeather(outfit, pool, req) {
 }
 
 // packages/engine/src/color.ts
+import { srgbToLinear } from "@fit-check/schema";
 var D65 = { x: 0.95047, y: 1, z: 1.08883 };
-function srgbToLinear(v) {
-  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-}
 function labF(t) {
   return t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116;
 }

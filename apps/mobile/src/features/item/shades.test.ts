@@ -1,23 +1,31 @@
-import { COLOR_NAMES } from "@fit-check/schema";
+import { COLOR_NAMES, hexToOklab } from "@fit-check/schema";
 import { describe, expect, it } from "vitest";
 import { COLOR_HEX } from "../intake/palette";
-import { lightnessOf, shadesOf } from "./shades";
+import { SHADE_RULES, shadesOf } from "./shades";
+
+const lightnessOf = (hex: string) => hexToOklab(hex)?.L ?? null;
 
 describe("shadesOf", () => {
-  it("keeps the base colour as the regular shade and orders the rest darkest first", () => {
-    const s = shadesOf("#6B4A2B");
+  it("gives a mid colour all five shades, its own hex in the middle", () => {
+    const mid = COLOR_HEX.green;
+    const s = shadesOf(mid);
     expect(s.map((x) => x.level)).toEqual([0, 1, 2, 3, 4]);
-    expect(s[2]!.hex).toBe("#6B4A2B");
+    expect(s[2]!.hex).toBe(mid.toUpperCase());
   });
 
-  it("gives browns darker than the palette's one (Roy, 2026-12-13)", () => {
-    const [darkest, darker] = shadesOf("#6B4A2B");
-    expect(lightnessOf(darkest!.hex)!).toBeLessThan(lightnessOf("#6B4A2B")! - 0.15);
-    expect(lightnessOf(darker!.hex)!).toBeLessThan(lightnessOf("#6B4A2B")! - 0.07);
-    // Still brown, not black: red above blue.
-    const n = parseInt(darkest!.hex.slice(1), 16);
-    expect((n >> 16) & 255).toBeGreaterThan(n & 255);
-  });
+  it.each(COLOR_NAMES.filter((n) => lightnessOf(COLOR_HEX[n])! - SHADE_RULES.lightnessFloor >= SHADE_RULES.darkestStep))(
+    "%s: two darker shades a full step down, same hue family",
+    (name) => {
+      const base = hexToOklab(COLOR_HEX[name])!;
+      const [darkest, darker] = shadesOf(COLOR_HEX[name]);
+      expect(darkest!.level).toBe(0);
+      expect(darker!.level).toBe(1);
+      expect(lightnessOf(darkest!.hex)!).toBeCloseTo(base.L - SHADE_RULES.darkestStep, 1);
+      // Hue kept: the a/b direction of the darkest shade points the same way as the base's (for chromatic colours).
+      const d = hexToOklab(darkest!.hex)!;
+      if (Math.hypot(base.a, base.b) > 0.03) expect(base.a * d.a + base.b * d.b).toBeGreaterThan(0);
+    },
+  );
 
   it.each(COLOR_NAMES)("%s: unique, strictly lighter left to right, the palette's own hex included", (name) => {
     const s = shadesOf(COLOR_HEX[name]);
@@ -38,6 +46,6 @@ describe("shadesOf", () => {
   });
 
   it("returns the input alone when it is not a hex", () => {
-    expect(shadesOf("brown")).toEqual([{ hex: "brown", level: 2 }]);
+    expect(shadesOf("not-a-colour")).toEqual([{ hex: "not-a-colour", level: 2 }]);
   });
 });

@@ -19,7 +19,9 @@
  * Pure: RGBA in, RGBA out, no decoding here, so it is tested on synthetic fixtures. Never throws on any input.
  */
 
-export type Lab = { L: number; a: number; b: number };
+import { hexToOklab, oklabDistance, oklabToRgb, rgbToOklab, type Oklab } from "@fit-check/schema/color.ts";
+
+export type Lab = Oklab;
 
 /** How the source and the result compare to the target; the gate in `recolorQuality` reads it. */
 export type RecolorStats = {
@@ -64,16 +66,6 @@ const CHROMATIC_FULL = 0.035;
 /** Patterns one global shift recolours well. Stripes, check, print and denim (blue warp, white weft) do not. */
 const SAFE_PATTERNS = new Set(["solid", "melange"]);
 
-/** sRGB byte to linear light, precomputed: the per-pixel pow was most of the recolour's CPU time. */
-const SRGB_TO_LINEAR = (() => {
-  const t = new Float64Array(256);
-  for (let i = 0; i < 256; i++) {
-    const c = i / 255;
-    t[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }
-  return t;
-})();
-const linearToSrgb = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 /**
  * Stats are measured on at most this many pixels, spread evenly over the image. The mean and spreads of a quarter
  * million pixels match the full image to the third decimal, and a 2048 px cutout has four million (2026-12-13 review:
@@ -83,42 +75,9 @@ const SAMPLE_PIXELS = 250_000;
 /** Lightness histogram bins for the percentiles, instead of sorting every sample. */
 const L_BINS = 1024;
 
-/** sRGB 0-255 to OKLab (Bjorn Ottosson's matrices). */
-export function rgbToOklab(r: number, g: number, b: number): Lab {
-  const lr = SRGB_TO_LINEAR[r & 255]!;
-  const lg = SRGB_TO_LINEAR[g & 255]!;
-  const lb = SRGB_TO_LINEAR[b & 255]!;
-  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
-  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
-  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
-  return {
-    L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  };
-}
-
-/** OKLab to sRGB 0-255, clamped into the gamut channel by channel. */
-export function oklabToRgb({ L, a, b }: Lab): [number, number, number] {
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const lr = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
-  const lg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
-  const lb = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
-  const to8 = (c: number) => Math.round(Math.min(1, Math.max(0, linearToSrgb(Math.min(1, Math.max(0, c))))) * 255);
-  return [to8(lr), to8(lg), to8(lb)];
-}
-
-/** `#RRGGBB` to OKLab; null for anything else. */
-export function hexToOklab(hex: string): Lab | null {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return null;
-  const n = parseInt(m[1]!, 16);
-  return rgbToOklab((n >> 16) & 255, (n >> 8) & 255, n & 255);
-}
-
-export const deltaE = (x: Lab, y: Lab) => Math.hypot(x.L - y.L, x.a - y.a, x.b - y.b);
+/** OKLab, from the shared colour maths (packages/schema/src/color.ts), so the app and the server read colour alike. */
+export { hexToOklab, oklabToRgb, rgbToOklab } from "@fit-check/schema/color.ts";
+export const deltaE = oklabDistance;
 
 type Moments = { mean: Lab; lSd: number; chromaSd: number; lLow: number; lHigh: number; count: number };
 

@@ -3,15 +3,12 @@
  * by the published model of Ou & Luo (2006), "A colour harmony model for two-colour combinations", Color Research
  * and Application 31(3). Pure maths, no tables of "what goes with what".
  */
+import { srgbToLinear } from "@fit-check/schema";
 
 /** A colour in CIELAB (D65): lightness 0..100, chroma 0..~130, hue angle in degrees 0..360. */
 export type Lab = { L: number; a: number; b: number; C: number; h: number };
 
 const D65 = { x: 0.95047, y: 1, z: 1.08883 };
-
-function srgbToLinear(v: number): number {
-  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-}
 
 function labF(t: number): number {
   return t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116;

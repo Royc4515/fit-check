@@ -1,14 +1,15 @@
 # Changelog
 
-## 2026-12-13 (Darker and lighter shades when adding a garment in another colour)
+## 2026-12-13 (Darker and lighter shades of every colour, on one shared colour module)
 
-- Why: Roy found darker browns missing. The palette has one hex per colour name, and real garments are often darker or lighter.
-- The colour-variant sheet now shows a "גוון" row under the colour chips: five shades of the chosen colour, darkest first. Brown gives #2A1B0D, #4A321B, the palette's #6B4A2B, #836041 and #9B7858.
-- Shades are computed in OKLab lightness steps, with chroma scaled down on the dark side so a dark shade keeps its hue (`apps/mobile/src/features/item/shades.ts`, 4 tests).
-- A shade keeps the colour name (the engine still reads "brown"); only the exact hex changes, through the hex field. Picking a different colour clears the shade.
-- The row is the wardrobe's `SwatchRow`, now taking a label per swatch, so the chosen shade's name is written beside it.
-- After the independent review: the steps spread over the room each colour has, so white gets no "lighter" shades darker than itself and black no repeated ones (a test now checks every palette colour: unique, strictly lighter left to right); lighter shades reduce chroma to fit the screen's gamut instead of clipping a channel; the item's own colour is offered too (a darker brown of a brown garment); a code typed by hand survives a colour change, a picked shade does not; the chosen shade is read out as "Shade: …".
-- App only, no deploy. Look at: an item, "...", "יש לי גם בצבע אחר", brown; `design/screens/2026-12-13-item-variant-shades-*`.
+- Why: Roy found darker browns missing; the palette has one hex per colour name, and real garments are often darker or lighter. Then, rightly: the fix must be the same for every colour, with no doubled code and no magic numbers.
+- The colour-variant sheet shows a "גוון" row under the colour chips: up to five shades of whichever colour is chosen, darkest first, the palette's own in the middle. The same rules for all 16 colours; nothing knows any colour by name.
+- A shade keeps the colour name (the engine reads the same colour); only the exact hex changes, through the hex field. The item's own colour is offered too, for a darker or lighter take on it. A code typed by hand survives a colour change; a picked shade does not. The chosen shade is read out as "Shade: …".
+- The steps spread over the room each colour has between a lightness floor and ceiling, so a colour near black or white gets fewer shades instead of repeats or a row that runs the wrong way; chroma is reduced only as far as needed to fit the screen's gamut, so the hue never shifts. Every number is in one documented `SHADE_RULES` object.
+- One shared colour module, `packages/schema/src/color.ts`: the palette hex per colour name (`PALETTE_HEX`), hex parsing, sRGB to linear light and OKLab both ways, gamut check and distance. It replaces three copies of the OKLab maths (the server recolour, the tile tone, the new shades), the engine's own sRGB step, and the palette table that was written out twice (the app and the sheet import, where denim keeps its own documented shade of blue). Behaviour of the recolour, tile tones and engine is unchanged; the committed engine bundle is rebuilt.
+- Tests: `color.test.ts` (19: parsing, every palette colour round-trips and fits sRGB, ordering, distance), `shades.test.ts` (every palette colour: unique, strictly lighter left to right, own hex included; mid colours a full step down with their hue).
+- App and shared code only, no deploy: the deployed Edge Functions compute the same results; they pick the shared module up on their next deploy.
+- Look at: an item, "...", "יש לי גם בצבע אחר", any colour, the "גוון" row; `design/screens/2026-12-13-item-variant-shades-*`.
 
 ## 2026-12-13 (The same garment in another colour, without a photo)
 

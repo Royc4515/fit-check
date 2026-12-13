@@ -1,132 +1,83 @@
+import { hexToOklab, inSrgbGamut, oklabToHex, type Oklab } from "@fit-check/schema";
+
 /**
- * Shades of one palette colour, for the colour-variant sheet (Roy, 2026-12-13: "darker browns are missing"). The
- * palette has one hex per colour name; a garment's real colour is often lighter or darker than it. The shades keep the
- * colour name (and so every rule the engine reads from it) and change only the exact hex.
+ * Shades of any palette colour, for the colour-variant sheet (Roy, 2026-12-13: the palette has one hex per colour
+ * name, and a real garment is often darker or lighter than it). A shade keeps the colour name, and so every rule the
+ * engine reads from it; only the exact hex changes. The same rules for every colour: nothing here knows any colour.
  *
- * Steps are in OKLab lightness, so each one looks like the same visible step whatever the colour. Chroma is scaled
- * with lightness on the dark side: a very dark colour cannot hold the base's saturation inside sRGB, and clamping
- * channel by channel would shift its hue. Pure: no I/O, the same input always gives the same output.
+ * Steps are in OKLab lightness, so each one is the same visible step whatever the colour. The colour maths is the
+ * shared one (packages/schema/src/color.ts). Pure: the same input always gives the same output.
  */
 
-type Lab = { L: number; a: number; b: number };
+/** Which of the five named shades a swatch is: 0 very dark, 2 the palette's own, 4 very light. */
+export type ShadeLevel = 0 | 1 | 2 | 3 | 4;
+export type Shade = { hex: string; level: ShadeLevel };
 
-/** The five steps, darkest first. The middle one is the base colour itself. */
-export const SHADE_STEPS = [-0.2, -0.1, 0, 0.08, 0.16] as const;
-export type ShadeIndex = 0 | 1 | 2 | 3 | 4;
-/** Lightness range a shade is kept in: below it every colour reads black, above it white. */
-const L_MIN = 0.18;
-const L_MAX = 0.93;
-
-const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const toSrgb = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
-
-function hexToLab(hex: string): Lab | null {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return null;
-  const n = parseInt(m[1]!, 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => toLinear(v / 255)) as [number, number, number];
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const mm = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return {
-    L: 0.2104542553 * l + 0.793617785 * mm - 0.0040720468 * s,
-    a: 1.9779984951 * l - 2.428592205 * mm + 0.4505937099 * s,
-    b: 0.0259040371 * l + 0.7827717662 * mm - 0.808675766 * s,
-  };
-}
-
-function labToHex({ L, a, b }: Lab): string {
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const rgb = [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ];
-  return `#${rgb
-    .map((c) => Math.round(Math.min(1, Math.max(0, toSrgb(Math.min(1, Math.max(0, c))))) * 255))
-    .map((v) => v.toString(16).padStart(2, "0"))
-    .join("")
-    .toUpperCase()}`;
-}
-
-/** Lab to linear sRGB, unclamped: a channel outside [0, 1] means the colour is out of the sRGB gamut. */
-function labToLinear({ L, a, b }: Lab): [number, number, number] {
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ];
-}
-
-const inGamut = (lab: Lab) => labToLinear(lab).every((c) => c >= -1e-4 && c <= 1 + 1e-4);
+/** Every number the shades depend on, with why. Tuned on the 16 palette colours (shades.test.ts runs them all). */
+export const SHADE_RULES = {
+  /**
+   * How far the farthest dark and light shades move in OKLab lightness; the near ones move half as far. Darker reaches
+   * further than lighter because garments are more often a darker take on their colour (Roy's darker browns), and a
+   * light step of 0.16 already turns a mid colour pastel.
+   */
+  darkestStep: 0.2,
+  lightestStep: 0.16,
+  /** Lightness a shade is kept within: below the floor every colour reads black, above the ceiling white. */
+  lightnessFloor: 0.18,
+  lightnessCeiling: 0.93,
+  /** Closer than this in lightness, two swatches read as the same colour, so the nearer one is left out. */
+  minStep: 0.03,
+  /** Halvings of the chroma search that fits a shade into the screen's gamut: 2^-20 of the base chroma is invisible. */
+  gamutSearchSteps: 20,
+} as const;
 
 /**
- * The colour at lightness `L` with the base's hue: chroma scaled with lightness on the dark side, then reduced only as
- * far as needed to fit sRGB (binary search), so no channel is clipped and the hue never shifts.
+ * The colour at lightness `L` with the base's hue. On the dark side chroma shrinks with lightness (a dark colour cannot
+ * hold the base's saturation); then chroma is reduced only as far as needed to fit sRGB, so no channel is clipped and
+ * the hue never shifts.
  */
-function shadeAt(base: Lab, L: number): Lab {
-  const k0 = L < base.L ? L / base.L : 1;
-  const at = (k: number): Lab => ({ L, a: base.a * k, b: base.b * k });
-  if (inGamut(at(k0))) return at(k0);
-  let lo = 0;
-  let hi = k0;
-  for (let i = 0; i < 20; i++) {
-    const mid = (lo + hi) / 2;
-    if (inGamut(at(mid))) lo = mid;
-    else hi = mid;
+function shadeAt(base: Oklab, L: number): Oklab {
+  const start = L < base.L ? L / base.L : 1;
+  const at = (k: number): Oklab => ({ L, a: base.a * k, b: base.b * k });
+  if (inSrgbGamut(at(start))) return at(start);
+  let fits = 0;
+  let clips = start;
+  for (let i = 0; i < SHADE_RULES.gamutSearchSteps; i++) {
+    const mid = (fits + clips) / 2;
+    if (inSrgbGamut(at(mid))) fits = mid;
+    else clips = mid;
   }
-  return at(lo);
+  return at(fits);
 }
 
-/** Smallest lightness step between neighbours: closer than this, two swatches read as the same colour. */
-const MIN_STEP = 0.03;
-
-export type Shade = {
-  hex: string;
-  /** Which of the five named shades it is (0 very dark, 2 the palette's own, 4 very light), for its label. */
-  level: ShadeIndex;
-};
-
 /**
- * Shades of `hex`, darkest first; the one at level 2 is `hex` itself (upper-cased). The steps are spread over the room
- * the colour actually has: a colour near black gets fewer darker shades, one near white fewer lighter ones, and a
- * shade that would sit within MIN_STEP of its neighbour is left out, so the row never shows two copies or runs the
- * wrong way (review of #107: white's "lighter" shades came out darker, black's two darker ones identical). An invalid
- * hex gives just itself.
+ * The shades of `hex`, darkest first; the level-2 one is `hex` itself, upper-cased. The steps spread over the room the
+ * colour actually has between the floor and the ceiling, so a colour near black gets fewer darker shades and one near
+ * white fewer lighter ones; a shade within `minStep` of its neighbour is left out. The row therefore never repeats a
+ * colour or runs the wrong way (review of #107). An invalid hex gives just itself.
  */
 export function shadesOf(hex: string): Shade[] {
-  const base = hexToLab(hex);
+  const base = hexToOklab(hex);
   if (!base) return [{ hex, level: 2 }];
-  const darkRoom = Math.max(0, base.L - L_MIN);
-  const lightRoom = Math.max(0, L_MAX - base.L);
-  const down = Math.min(-SHADE_STEPS[0], darkRoom);
-  const up = Math.min(SHADE_STEPS[4], lightRoom);
-  const wanted: { L: number; level: ShadeIndex }[] = [
+  const down = Math.min(SHADE_RULES.darkestStep, Math.max(0, base.L - SHADE_RULES.lightnessFloor));
+  const up = Math.min(SHADE_RULES.lightestStep, Math.max(0, SHADE_RULES.lightnessCeiling - base.L));
+  const wanted: { L: number; level: ShadeLevel }[] = [
     { L: base.L - down, level: 0 },
     { L: base.L - down / 2, level: 1 },
     { L: base.L, level: 2 },
     { L: base.L + up / 2, level: 3 },
     { L: base.L + up, level: 4 },
   ];
-  const out: Shade[] = [];
-  let lastL = -Infinity;
-  for (const w of wanted) {
-    if (w.level !== 2 && Math.abs(w.L - base.L) < MIN_STEP) continue;
-    if (w.L - lastL < MIN_STEP) continue;
-    const shadeHex = w.level === 2 ? labToHex(base) : labToHex(shadeAt(base, w.L));
-    if (out.some((o) => o.hex === shadeHex)) continue;
-    out.push({ hex: shadeHex, level: w.level });
-    lastL = w.L;
+  const shades: Shade[] = [];
+  let previousL = -Infinity;
+  for (const { L, level } of wanted) {
+    const isBase = level === 2;
+    if (!isBase && Math.abs(L - base.L) < SHADE_RULES.minStep) continue;
+    if (L - previousL < SHADE_RULES.minStep) continue;
+    const shadeHex = oklabToHex(isBase ? base : shadeAt(base, L));
+    if (shades.some((s) => s.hex === shadeHex)) continue;
+    shades.push({ hex: shadeHex, level });
+    previousL = L;
   }
-  return out;
-}
-
-/** OKLab lightness of a hex, for tests and ordering; null when it is not a hex. */
-export function lightnessOf(hex: string): number | null {
-  return hexToLab(hex)?.L ?? null;
+  return shades;
 }
