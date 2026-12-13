@@ -8,6 +8,8 @@
  * - expo-router's `Head` renders only inside a focused screen, and the pre-rendered HTML never reaches one (the root
  *   layout renders a quiet placeholder until it is mounted on the client).
  *
+ * Also writes `version.json` for the app's update check (see `versionJson`).
+ *
  * Usage: `node scripts/site-head.mjs dist`. Fails the build when it finds no page or a page without `<head>`, so a
  * change in Expo's output cannot silently drop the tags.
  */
@@ -91,6 +93,19 @@ export function writeSiteHead(dir, tags) {
   return pages.length;
 }
 
+/**
+ * The body of `dist/version.json`: the build id the app compares with its own (`src/features/update`), or null when
+ * the build has none (a local export), so no file is written and the app's check reads "unknown". Pure.
+ * The id comes from the same env values Expo inlined into the bundle, so the two can never disagree.
+ * @param {{ EXPO_PUBLIC_BUILD_ID?: string; EXPO_PUBLIC_BUILT_AT?: string }} env
+ * @returns {string | null}
+ */
+export function versionJson(env) {
+  const id = env.EXPO_PUBLIC_BUILD_ID?.trim();
+  if (!id) return null;
+  return JSON.stringify({ id, builtAt: env.EXPO_PUBLIC_BUILT_AT?.trim() || null });
+}
+
 const isMain = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const dir = process.argv[2];
@@ -105,4 +120,7 @@ if (isMain) {
   });
   const count = writeSiteHead(dir, tags);
   console.log(`site-head: ${count} pages`);
+  const version = versionJson({ EXPO_PUBLIC_BUILD_ID: process.env.EXPO_PUBLIC_BUILD_ID, EXPO_PUBLIC_BUILT_AT: process.env.EXPO_PUBLIC_BUILT_AT });
+  if (version) writeFileSync(join(dir, "version.json"), version);
+  console.log(version ? `site-head: version.json ${version}` : "site-head: no EXPO_PUBLIC_BUILD_ID, no version.json");
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-13 (web app: check for updates, update automatically)
+
+- Why: Fit Check on the home screen keeps the loaded page alive, so after a deploy it ran the old bundle until it was killed.
+- Build: `vercel.json` sets `EXPO_PUBLIC_BUILD_ID` (the commit SHA, or a timestamp) and `EXPO_PUBLIC_BUILT_AT` before `expo export`; `site-head.mjs` writes the same values to `dist/version.json`. That file is served `Cache-Control: no-store` and the catch-all rewrite no longer covers it (a missing file now 404s instead of answering with the app's HTML).
+- App (web only): Profile has "בדיקת עדכונים" (version, "check now", "update") and "עדכון אוטומטי" (on by default, stored on the device). With it on, the app checks on start, on return to the foreground and every 30 minutes while visible; it reloads only on start or return, and not while an intake or a try-on is in progress. Otherwise a one-line banner offers "update" / "later". A reload that did not bring the new page is not repeated for the same build (no loop on a stale cache).
+- Decision: automatic updates are on by default, since the point is to always run what was last deployed, and a reload never happens mid-action.
+- Tests: `version.test.ts` (19), `site-head.test.ts` (+3), `vercel-config.test.ts` (+3). No AI call, nothing spent, no migration.
+- Look at: Profile at the bottom of the settings rows; `design/screens/2026-12-13-profile-*`, `…-update-banner-390-he.png`.
+
 ## 2026-12-13 (ops-stats: AI features' health for the hub)
 
 - Why: late November the Gemini garment separation failed for days and nobody noticed. ops-hub can now alert the same day a feature keeps failing, if the site counts its calls.

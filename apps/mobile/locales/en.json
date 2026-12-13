@@ -319,6 +319,21 @@
     "observanceMeta": "Candle-lighting and end times, an outfit planned ahead for Shabbat and holidays, and Shabbat dress rules",
     "observanceFailed": "The change wasn't saved to your profile. Try again.",
     "archive": "Archive",
+    "update": {
+      "title": "Check for updates",
+      "version": "Version {{id}} · {{date}}",
+      "versionNoDate": "Version {{id}}",
+      "check": "Check now",
+      "checking": "Checking…",
+      "current": "You're on the latest version",
+      "available": "A new version is available",
+      "apply": "Update",
+      "failed": "The check didn't go through. Check your connection and try again.",
+      "auto": "Update automatically",
+      "autoOn": "On",
+      "autoOff": "Off",
+      "autoMeta": "The app updates when it opens or when you come back to it, never in the middle of something"
+    },
     "signOut": {
       "button": "Sign out",
       "title": "Sign out",
@@ -1339,5 +1354,9 @@
     "copied": "Link copied.",
     "shareFailed": "Couldn't share. You can copy the link above.",
     "failed": "Couldn't prepare your link."
+  },
+  "update": {
+    "banner": "A new version of Fit Check is available",
+    "later": "Later"
   }
 }

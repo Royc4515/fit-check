@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Platform, Text, View, useWindowDimensions } from "react-native";
 import { Button, Meta, PhotoTile, Sheet, StatusLine } from "../../components/ui";
 import { clearTryOnPending, pendingTryOn, quoteTryOn, renderTryOn, runningTryOn, type RenderResult } from "../../data/tryon";
+import { useHoldUpdates } from "../update/updateController";
 import {
   formatUsd,
   imageMaxWidth,
@@ -108,6 +109,8 @@ export function TryOnSheet({ open, onClose, garments }: Props) {
     .sort()
     .join(",");
   const [state, setState] = useState<TryOnState>(INITIAL);
+  // An open try-on (a paid render may be on its way): the automatic updater offers instead of reloading.
+  useHoldUpdates(open);
   // The reducer is fed the latest state, not the rendered copy: two presses in one tick must still be one request.
   const latest = useRef<TryOnState>(INITIAL);
   // Bumped on every open and close: an answer that arrives for an earlier opening is dropped.

@@ -12,6 +12,7 @@ import { needsRestartForDirection, setLanguage, type Locale } from "../../i18n";
 import { signOut } from "../auth/signOut";
 import { useIsDesktop } from "../shell/ShellTabBar";
 import { BuiltBy } from "./BuiltBy";
+import { UpdateSection } from "./UpdateSection";
 import { UsageSection } from "./UsageSection";
 
 /**
@@ -132,6 +133,8 @@ export function ProfileView() {
             <ListRow label={t("profile.archive")} value={archived === null ? undefined : String(archived)} onPress={() => router.push("/archive")} />
             <ListRow label={t("profile.invite")} onPress={() => router.push("/invite")} />
             <ListRow label={t("profile.contact")} onPress={() => router.push("/contact")} />
+            {/* Web only (a home-screen web app keeps running the old bundle after a deploy); nothing on native. */}
+            <UpdateSection />
           </View>
           {/* This month's usage (Roy, 2026-11-25): the user's own bar, or the whole account's for Roy. After the
               settings since 2026-12-06: the profile opened on three meters, a ledger before anything personal. */}

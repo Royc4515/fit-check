@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View, useWindowDimensions } from "react-native";
 import { PreviewBanner } from "../../components/PreviewBanner";
+import { UpdateBanner } from "../../components/UpdateBanner";
 import { ListRow, Sheet, TabBar, TopNav, type NavItem } from "../../components/ui";
 import { isPreview } from "../../data/preview";
 import { layout } from "../../theme/tokens";
@@ -91,6 +92,7 @@ export function ShellTabBar({ state, navigateToTab }: BottomTabBarProps) {
   return (
     <View>
       {isPreview() ? <PreviewBanner safeArea={false} /> : null}
+      <UpdateBanner safeArea={false} />
       <TabBar items={items} activeKey={activeKey} onSelect={onSelect} add={add} />
       {addSheet}
     </View>

@@ -29,6 +29,7 @@ import { GarmentReview, type Draft, type ReviewState } from "./GarmentReview";
 import { JobCard, type JobStatus } from "./JobCard";
 import { PendingQueue } from "./PendingQueue";
 import { usePendingQueue } from "./usePendingQueue";
+import { useHoldUpdates } from "../update/updateController";
 
 /** A garment from a photo: its crop, the tagger's proposal and the user's edits, and where it is in the flow. */
 type Garment = DetectedGarment &
@@ -309,6 +310,12 @@ export function IntakeView({ userId }: { userId: string }) {
 
   const [forClaude, setForClaude] = useState<ClaudeRun>(null);
   const queue = usePendingQueue(userId);
+  // A reload mid-intake would lose photos in flight and reviews not yet saved: the automatic updater offers instead.
+  useHoldUpdates(
+    running ||
+      forClaude === "sending" ||
+      jobs.some((j) => (j.status !== "done" && j.status !== "failed") || j.garments.some((g) => g.saved !== true)),
+  );
   // The photos that did not upload, so "try again" re-sends only those.
   const claudeFailedRef = useRef<PickedAsset[]>([]);
 
