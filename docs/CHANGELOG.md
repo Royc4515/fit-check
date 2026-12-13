@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-13 (The same garment in another colour, without a photo)
+
+- Why: Roy owns some garments in more than one colour and wants to add the second without photographing it.
+- DB: migration `0013_item_variants.sql` adds `items.variant_of` (`on delete set null`, partial index). Informational only; archiving the source leaves its variants alone. Not applied: it waits for Roy's go.
+- One core, `supabase/functions/_shared/variant.ts`, behind the MCP tool `item_duplicate` and the app's new Edge Function `item-variant`. It loads the source with the user filter, copies brand and every tag, takes the new colour and any tag patch, validates like `item_update`, and inserts with `variant_of`. It keeps the source's `source` value instead of a new enum value: older app builds parse `source` as a closed enum and would fail on the whole wardrobe.
+- The picture:
+  - "recolor" (default, free): `_shared/recolor.ts` moves the mean colour of the cutout's opaque pixels to the target in OKLab and keeps each pixel's deviation, so knit, ribbing and folds survive. Alpha is copied as is. Near-neutral outliers on a coloured fabric (the black neck label, a white print) keep their own colour.
+  - Quality gate: deltaE of the result mean against the target, the pattern tag (only solid and melange are safe), and the source's chroma spread (a two-colour garment). "poor" still saves, and suggests the AI redraw.
+  - "ai": the existing Gemini redraw with the source as reference and a colour-only prompt, logged in `ai_calls`, refused before anything is spent at the $8 Google cap or the user's allowance.
+  - "none": a colour swatch.
+  - No source picture, one outside the user's folder, or one that still has its background: no picture, with a note.
+- App: "יש לי גם בצבע אחר" in the item sheet opens `VariantSheet`: a palette colour or an exact hex, the name prefilled, a free preview before saving, and "שפר ב-AI (בתשלום)" with its price only when the recolour is rough or impossible. The save reuses the previewed picture, so nothing is recoloured or paid for twice. A source lists its variants as swatches. That read is its own query, so the wardrobe never depends on the new column.
+- Tried on Roy's real items, read-only (nothing written, nothing deployed): the light blue tee in brown #6B4E37 lands at deltaE 0.0017 and the navy waffle crew in blue-grey #6E8299 at 0.0008, both "good". See `design/screens/2026-12-13-recolor-*`. A few edge pixels of the tee label's white logo still come out warm-tinted.
+- Tests: `recolor_test.ts` (12), `mcp/variant_test.ts` (12), `item-variant/handler_test.ts` (8), `variantLive_test.ts` (1, the real codec), `packages/schema` `variant.test.ts` (8).
+- Deploy, after Roy's go, in this order: migration 0013, then `supabase functions deploy mcp` and `item-variant`, then the web app (merge).
+- Look at: an item, then "...", then "יש לי גם בצבע אחר"; `design/screens/2026-12-13-item-variant-*`.
+
 ## 2026-12-13 (web app: check for updates, update automatically)
 
 - Why: Fit Check on the home screen keeps the loaded page alive, so after a deploy it ran the old bundle until it was killed.
