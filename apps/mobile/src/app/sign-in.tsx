@@ -2,7 +2,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createURL } from "expo-linking";
 import { Platform, Text, useWindowDimensions, View } from "react-native";
-import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Monogram } from "../components/brand/Monogram";
 import { LayeredCover } from "../components/brand/LayeredCover";
@@ -22,6 +29,9 @@ const PRIVACY_HREF = Platform.OS === "web" ? "/privacy" : createURL("privacy");
  * rest of the hero takes about 490px); on a 390x844 phone the cap does not bind.
  */
 const COVER_SHARE = 0.37;
+
+/** The masthead keeps this share of the scroll as a lag: it moves up at 55% of the page's speed, so it sinks behind the cover. */
+const MASTHEAD_SINK = 0.45;
 
 /** How much of the story under the hero shows on a tall screen: its rule and label, the cue that there is more. */
 const STORY_PEEK = 48;
@@ -49,6 +59,16 @@ export default function SignIn() {
   const storyTop = useSharedValue(Number.NaN);
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollY.set(e.contentOffset.y);
+  });
+  const reduce = useReducedMotion();
+  const masthead = useAnimatedStyle(() => {
+    if (reduce) return {};
+    const s = Math.max(0, scrollY.get());
+    const h = heroHeight.get();
+    return {
+      transform: [{ translateY: s * MASTHEAD_SINK }],
+      opacity: h > 0 ? interpolate(s, [h * 0.1, h * 0.55], [1, 0], Extrapolation.CLAMP) : 1,
+    };
   });
 
   const onPress = async () => {
@@ -82,7 +102,9 @@ export default function SignIn() {
               fallback with wide gaps between words. Mono is for numbers only. */}
           {day?.hebrewDate ? <Text className="font-body text-body-sm text-ink-soft">{day.hebrewDate[locale]}</Text> : null}
         </View>
-        <View className="mt-12">
+        {/* The masthead sinks: it falls behind at a fraction of the page's speed and fades, and the cover, painted after
+            it, slides over it, so the name passes behind the garments (the layered sites' signature move). */}
+        <Animated.View className="mt-12" style={masthead}>
           {/* don't touch / start-aligned box, not text alignment: react-native-web gives text dir="auto", so the Latin
               name sat on the left edge of an RTL screen while everything else hugged the right. */}
           <View style={{ alignItems: "flex-start" }}>
@@ -91,7 +113,7 @@ export default function SignIn() {
             </Display>
           </View>
           <Text className="mt-3 font-body text-body text-ink-soft">{t("auth.tagline")}</Text>
-        </View>
+        </Animated.View>
         {/* The composition takes the free height and centres in it, so a tall screen has no dead band above the
             button. Capped width: one object in a lot of air, not a poster. */}
         <View style={{ flexGrow: 1, justifyContent: "center", paddingVertical: 48 }}>
@@ -110,16 +132,8 @@ export default function SignIn() {
           <BuiltBy />
         </View>
       </View>
-      <View
-        onLayout={(e) => storyTop.set(e.nativeEvent.layout.y)}
-        style={{
-          width: "100%",
-          maxWidth: layout.maxContentWidth,
-          alignSelf: "center",
-          paddingHorizontal: layout.gutter,
-          paddingBottom: insets.bottom + 96,
-        }}
-      >
+      {/* Full width: the story keeps its own columns, because its last chapter's ground runs edge to edge. */}
+      <View onLayout={(e) => storyTop.set(e.nativeEvent.layout.y)}>
         <SignInStory scrollY={scrollY} top={storyTop} />
       </View>
     </Animated.ScrollView>

@@ -628,7 +628,13 @@
       "label": "How it works",
       "closet": {
         "title": "Every garment, on its own",
-        "body": "Photograph your clothes; each one is cut out of its background and tagged with its type, colour and season."
+        "body": "Photograph your clothes; each one is cut out of its background and tagged with its type, colour and season.",
+        "tags": {
+          "sweater": "Knit",
+          "shirt": "Shirt",
+          "chinos": "Chinos",
+          "loafers": "Loafers"
+        }
       },
       "morning": {
         "title": "One outfit every morning",

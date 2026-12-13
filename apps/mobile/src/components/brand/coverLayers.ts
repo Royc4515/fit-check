@@ -67,11 +67,34 @@ export const POSES: Readonly<Record<PoseName, Pose>> = {
   },
 };
 
+// don't touch / first in the file: a worklet's closure is captured when the function is defined (on web, at module
+// load), so every worklet below that uses this must come after it, or the bundle dies on "access before initialization".
 const clamp01 = (v: number): number => {
   "worklet";
   // NaN (a layout not measured yet) reads as "not started", never as a half-done pose.
   return v > 0 ? (v < 1 ? v : 1) : 0;
 };
+
+/**
+ * Where a garment's label sits in the "spread" chapter: under its layer, centred, except the sweater's, which goes
+ * above it (under the sweater lies the shirt). Physical sides: the photo is not mirrored in RTL.
+ */
+export const LABEL_SIDE: Readonly<Record<LayerId, "above" | "below">> = {
+  sweater: "above",
+  shirt: "below",
+  chinos: "below",
+  loafers: "below",
+};
+
+/**
+ * A label's opacity for a pose share: it waits until the garments are half apart, then fades in with the rest of
+ * the way, so a word never sits on a garment that has not moved off its neighbour yet.
+ * @param t - the pose share, 0..1 (clamped, NaN is 0).
+ */
+export function labelOpacity(t: number): number {
+  "worklet";
+  return clamp01((t - 0.5) * 2);
+}
 
 /**
  * One layer of a pose, a share `t` of the way from rest.

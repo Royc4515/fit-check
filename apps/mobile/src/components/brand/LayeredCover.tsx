@@ -1,10 +1,13 @@
 import { Image } from "expo-image";
 import { useEffect, useRef } from "react";
 import { Platform, useWindowDimensions, View } from "react-native";
+import { Swatch } from "../ui/Swatch";
+import { Meta } from "../ui/Type";
 import Animated, {
   Easing,
   useAnimatedReaction,
   useAnimatedStyle,
+  useDerivedValue,
   useReducedMotion,
   useSharedValue,
   withDelay,
@@ -22,6 +25,8 @@ import {
   COVER_LAYERS,
   POSES,
   heroProgress,
+  LABEL_SIDE,
+  labelOpacity,
   layerAt,
   offsetOf,
   revealProgress,
@@ -44,9 +49,12 @@ const scrub = Easing.bezierFn(...motion.easeOut);
  * `chapter`: a picture in the story under the sign-in. It moves into `pose` as it scrolls up to the window's middle.
  * `top` is its measured top in page coordinates.
  */
+/** A garment's caption in the "spread" chapter: its kind and its colour, as a wardrobe tile shows them. */
+export type CoverLabel = { text: string; color: string };
+
 export type CoverMode =
   | { kind: "hero"; heroHeight: SharedValue<number> }
-  | { kind: "chapter"; pose: PoseName; top: SharedValue<number> };
+  | { kind: "chapter"; pose: PoseName; top: SharedValue<number>; labels?: Partial<Record<LayerId, CoverLabel>> };
 
 /**
  * The sign-in's men's outfit laid flat (generated in Google Flow, design/cover/2026-11-25-sign-in-cover.md), as four
@@ -158,6 +166,7 @@ function LayerView({ layer, order, mode, scrollY, viewport, unit, arrived, point
   const heroHeight = hero ? mode.heroHeight : null;
   const top = hero ? null : mode.top;
   const pose = hero ? null : POSES[mode.pose];
+  const label = hero ? undefined : mode.labels?.[layer.id];
 
   useAnimatedReaction(
     () => arrived.get(),
@@ -172,10 +181,14 @@ function LayerView({ layer, order, mode, scrollY, viewport, unit, arrived, point
     },
   );
 
+  // How far into its pose the chapter is; the hero has none.
+  const t = useDerivedValue(() =>
+    reduce ? 1 : top ? scrub(revealProgress(scrollY.get(), viewport, top.get(), unit.get() * COVER_FRAME.height)) : 0,
+  );
+
   const style = useAnimatedStyle(() => {
     const k = unit.get();
-    const t = reduce ? 1 : top ? scrub(revealProgress(scrollY.get(), viewport, top.get(), k * COVER_FRAME.height)) : 0;
-    const shift = layerAt(pose, layer.id, t);
+    const shift = layerAt(pose, layer.id, t.get());
     const off = reduce
       ? { dx: shift.dx, dy: shift.dy }
       : offsetOf(layer, shift, heroHeight ? heroProgress(scrollY.get(), heroHeight.get()) : 0, pointerX.get(), pointerY.get());
@@ -186,6 +199,8 @@ function LayerView({ layer, order, mode, scrollY, viewport, unit, arrived, point
       transform: [{ translateX: off.dx * k }, { translateY: off.dy * k + rise }, { scale: shift.scale }],
     };
   });
+
+  const labelStyle = useAnimatedStyle(() => ({ opacity: labelOpacity(t.get()) }));
 
   const { x, y, w, h } = layer.box;
   return (
@@ -202,6 +217,24 @@ function LayerView({ layer, order, mode, scrollY, viewport, unit, arrived, point
       ]}
     >
       <Image source={SOURCES[layer.id]} contentFit="fill" style={{ width: "100%", height: "100%" }} onLoad={onArrive} onError={onArrive} />
+      {label ? (
+        // Twice the garment's width and centred on it, so a word longer than a narrow garment (the loafers) stays on
+        // one line instead of wrapping into a column.
+        <Animated.View
+          style={[
+            { position: "absolute", left: "-50%", right: "-50%", alignItems: "center" },
+            LABEL_SIDE[layer.id] === "above" ? { bottom: "100%", paddingBottom: 8 } : { top: "100%", paddingTop: 8 },
+            labelStyle,
+          ]}
+        >
+          <View className="flex-row items-center" style={{ gap: 4 }}>
+            <Swatch color={label.color} size={12} accessibilityLabel={label.text} />
+            <Meta tone="text-ink-soft" numberOfLines={1}>
+              {label.text}
+            </Meta>
+          </View>
+        </Animated.View>
+      ) : null}
     </Animated.View>
   );
 }

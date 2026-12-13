@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { COVER_FRAME, COVER_LAYERS, POSES, REST, SEAM_LIMIT, heroProgress, layerAt, offsetOf, revealProgress, type LayerId } from "./coverLayers";
+import { COVER_FRAME, COVER_LAYERS, POSES, REST, SEAM_LIMIT, heroProgress, labelOpacity, layerAt, offsetOf, revealProgress, type LayerId } from "./coverLayers";
 
 const byId = (id: LayerId) => COVER_LAYERS.find((l) => l.id === id)!;
 
@@ -112,5 +112,15 @@ describe("heroProgress", () => {
     // iOS overscroll pulls the offset below zero.
     expect(heroProgress(-60, 800)).toBe(0);
     expect(heroProgress(100, 0)).toBe(0);
+  });
+});
+
+describe("labelOpacity", () => {
+  it("waits for the garments to be half apart, then fades in", () => {
+    expect(labelOpacity(0)).toBe(0);
+    expect(labelOpacity(0.5)).toBe(0);
+    expect(labelOpacity(0.75)).toBeCloseTo(0.5);
+    expect(labelOpacity(1)).toBe(1);
+    expect(labelOpacity(Number.NaN)).toBe(0);
   });
 });
