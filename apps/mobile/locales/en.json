@@ -623,6 +623,27 @@
       "failed": "Signing in with Google didn't finish.",
       "classic": "Sign in the usual way",
       "back": "Back to sign-in"
+    },
+    "story": {
+      "label": "How it works",
+      "closet": {
+        "title": "Every garment, on its own",
+        "body": "Photograph your clothes; each one is cut out of its background and tagged with its type, colour and season.",
+        "tags": {
+          "sweater": "Knit",
+          "shirt": "Shirt",
+          "chinos": "Chinos",
+          "loafers": "Loafers"
+        }
+      },
+      "morning": {
+        "title": "One outfit every morning",
+        "body": "Picked for the weather and for your day, without repeating what you wore lately."
+      },
+      "shabbat": {
+        "title": "Shabbat, planned ahead",
+        "body": "If you keep Shabbat, Friday also brings a Shabbat outfit, white shirt and all, for every day until havdalah."
+      }
     }
   },
   "location": {
