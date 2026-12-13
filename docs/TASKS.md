@@ -179,6 +179,7 @@ New open minor from the recheck: when the two tabs have a different number of st
 | R10 | Anonymous visit counts (ops-hub tracker) on the web app, privacy screen updated | lead | review | `site-head.mjs` adds the deferred script; 1 test; privacy `useBody` and `providersBody` in he and en. Needs Roy's go: it changes the privacy promise |
 | R11 | Direct Google sign-in: report why it failed, fall back to the classic flow by itself | lead | review | Finer reasons (`no_token`, `no_pending`, `google_error`), `reportDirectFailure` to the hub, automatic classic fallback; 3 test cases |
 | R12 | The first address's home page redirects to the current one (the `no_pending` sign-ins) | lead | review | `vercel.json` rule for `/`; 2 tests. Cause found by R11's counter |
+| R13 | ops-stats reports each AI feature's successes and failures, so ops-hub alerts the same day a feature keeps failing | lead | review | `features` (optional, ops-stats v1): separate, cutout, tag, style, tryon from `ai_calls` (head counts in the range, last failure's error and time). Why: late November the Gemini separation failed for days unnoticed. 2 Deno tests. Read-only, no migration, no AI call. Needs a redeploy of `ops-stats` after merge; ops-hub reads it from its PR #11 |
 
 ## Design pass (2026-12-06; Roy: "everything to feel and be perfectly beautiful, pretty and smooth")
 

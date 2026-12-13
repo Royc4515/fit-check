@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-13 (ops-stats: AI features' health for the hub)
+
+- Why: late November the Gemini garment separation failed for days and nobody noticed. ops-hub can now alert the same day a feature keeps failing, if the site counts its calls.
+- `ops-stats` answers a new optional `features` field (ops-stats v1, additive): for separate, cutout, tag, style and tryon, how many `ai_calls` rows in the range succeeded and failed, and the last failure's error (cut to 120 characters) and time. Head counts, so a 90-day range is exact. A failed read leaves the field out; the rest of the answer is unchanged.
+- `core.ts`: `FEATURES`, `featureHealth`, `israelDayStart` (the range's Israeli days in UTC, as `ops_stats` does). 2 new Deno tests.
+- No migration, no AI call, nothing spent. Deploy after merge: `supabase functions deploy ops-stats --use-api --no-verify-jwt --import-map supabase/functions/deno.json`.
+- Look at: ops-hub `/sites/fit-check`, block "בריאות הפיצ'רים" (once ops-hub #11 is merged).
+
 ## 2026-12-06 (In rain, the coat that takes it)
 
 - Why: the coat change promised that in rain a coat that takes water ranks higher; only the gate was built (suede and cotton out). Every coat that passed scored the same, so on a wet day the wool coat and the softshell were equal.

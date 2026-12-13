@@ -105,3 +105,66 @@ export function withBudgets(
   }
   return { ...stats, kpis, alerts };
 }
+
+/**
+ * The features ops-hub watches, one per AI task in `ai_calls` that a user waits for. Late November the Gemini
+ * separation failed for days and nobody noticed; the hub now alerts the same day (its `features` field, ops-stats
+ * v1). `thumb`, `embed` and `receipt` are left out: a backfill nobody waits on, and two tasks not in use.
+ */
+export const FEATURES = [
+  { task: "separate", label: "הפרדת בגדים מתמונה (Gemini)" },
+  { task: "cutout", label: "הסרת רקע" },
+  { task: "tag", label: "תיוג פריטים (Claude)" },
+  { task: "style", label: "המלצת לבוש (Claude)" },
+  { task: "tryon", label: "מדידה על דמות" },
+] as const;
+
+export interface FeatureHealth {
+  key: string;
+  label: string;
+  ok: number;
+  failed: number;
+  lastError?: string;
+  lastFailedAt?: string;
+}
+
+/** One task's counts in the range, as index.ts reads them. */
+export interface TaskCounts {
+  task: string;
+  ok: number;
+  failed: number;
+  last: { error: string | null; at: string } | null;
+}
+
+/**
+ * Every watched feature in FEATURES order; one with no row is 0 and 0, which the hub reads as unused. The error is
+ * cut short: the hub shows it as is, and a provider message can run long.
+ */
+export function featureHealth(counts: TaskCounts[]): FeatureHealth[] {
+  const byTask = new Map(counts.map((c) => [c.task, c]));
+  return FEATURES.map(({ task, label }) => {
+    const c = byTask.get(task);
+    return {
+      key: task,
+      label,
+      ok: c?.ok ?? 0,
+      failed: c?.failed ?? 0,
+      lastError: c?.last?.error ? c.last.error.slice(0, 120) : undefined,
+      lastFailedAt: c?.last?.at,
+    };
+  });
+}
+
+/**
+ * The UTC instant an Israeli calendar day starts, as ops_stats does with `at time zone 'Asia/Jerusalem'`. Israel
+ * changes clocks at 02:00, never at midnight, so the offset at UTC midnight of that date is the day's own.
+ */
+export function israelDayStart(day: string): Date {
+  const utc = new Date(`${day}T00:00:00Z`);
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Jerusalem", timeZoneName: "longOffset" })
+    .formatToParts(utc)
+    .find((p) => p.type === "timeZoneName")?.value ?? "GMT";
+  const m = /GMT([+-])(\d{2}):(\d{2})/.exec(name);
+  const minutes = m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
+  return new Date(utc.getTime() - minutes * 60_000);
+}
