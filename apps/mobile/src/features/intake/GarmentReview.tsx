@@ -78,10 +78,10 @@ type Props = {
   /** Paid redraw with the composer's spec. */
   onEnhance: (spec: RedrawSpec) => void;
   /** A care-label photo, shot or picked here (the camera leads; the gallery is the second way). */
-  onLabel: (asset: PickedAsset) => void;
+  onLabel: (asset: PickedAsset) => void | Promise<unknown>;
   onRetryTag: () => void;
   /** A new photo of this garment alone, shot or picked here; it runs as a new one-garment photo. */
-  onRetake: (assets: PickedAsset[]) => void;
+  onRetake: (assets: PickedAsset[]) => void | Promise<unknown>;
   /** Answers to the duplicate notice: not the same garment / skip this one / use this photo on the existing item. */
   onNotDuplicate: () => void;
   onReplaceExisting: () => void;
@@ -354,7 +354,7 @@ export function GarmentReview({
           {d ? (
             <PhotoSourceButtons
               camera={photos.camera}
-              onPick={(source) => photos.pick(source, 1, ([asset]) => asset && onLabel(asset))}
+              onPick={(source) => void photos.pick(source, 1, ([asset]) => (asset ? onLabel(asset) : undefined))}
               lead="camera"
               layout="row"
               cameraLabel={g.labelling ? t("intake.review.labelling") : t("intake.review.labelPhoto")}
@@ -365,7 +365,7 @@ export function GarmentReview({
           {g.issues.length > 0 && !g.enhanced ? (
             <PhotoSourceButtons
               camera={photos.camera}
-              onPick={(source) => photos.pick(source, 1, onRetake)}
+              onPick={(source) => void photos.pick(source, 1, onRetake)}
               lead="camera"
               layout="row"
               cameraLabel={t("intake.retake")}

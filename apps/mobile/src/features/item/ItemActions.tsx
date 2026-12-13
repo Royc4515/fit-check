@@ -5,7 +5,7 @@ import { Text, View } from "react-native";
 import { Button, ListRow, PhotoSourceButtons, Sheet, StatusLine } from "../../components/ui";
 import { enhanceCutout, preparePhoto, reasonOf, removeBackground, sourceCropPath, wholePhotoGarment } from "../../data/intake";
 import { quoteRedraw, saveRedrawSpec } from "../../data/redraw";
-import type { PhotoIssue, PickedAsset } from "../photos/photoRules";
+import type { PhotoIssue, PhotoSource, PickedAsset } from "../photos/photoRules";
 import { usePhotoPicker } from "../photos/usePhotoPicker";
 import { failureMessage, isRetryable } from "../intake/failure";
 import { normalizeTags } from "../intake/tagRules";
@@ -20,7 +20,7 @@ export type ImageStatus =
   | { kind: "kept-uncut" }
   | { kind: "failed"; message: string; retry?: () => void }
   /** The camera gave no photo: refused or failed to open (`PhotoIssueLine`). */
-  | { kind: "photo"; issue: PhotoIssue; retry: () => void };
+  | { kind: "photo"; issue: PhotoIssue; source: PhotoSource; retry: () => void };
 
 type Props = {
   item: Item;
@@ -107,7 +107,7 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
   };
 
   // The sheet closes before the camera or library opens, so a refused camera is said under the hero, not here.
-  const photos = usePhotoPicker({ onIssue: (issue, retry) => onImageStatus({ kind: "photo", issue, retry }) });
+  const photos = usePhotoPicker({ onIssue: (issue, source, retry) => onImageStatus({ kind: "photo", issue, source, retry }) });
 
   /** A new photo of the same garment (shot or picked): uploaded as a fresh crop, cut out when the worker can. */
   const replacePhoto = async (asset: PickedAsset) => {
@@ -262,10 +262,17 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
           <View className="border-t border-hairline">
             <PhotoSourceButtons
               camera={photos.camera}
-              onPick={(source) => {
-                close();
-                photos.pick(source, 1, ([asset]) => asset && void replacePhoto(asset));
-              }}
+              // don't touch / the picker opens while the sheet is still up, and the sheet closes once a photo came back
+              // or the pick ended: presenting the camera from a Modal that is mid-dismissal can fail on iOS, which
+              // would show nothing at all (review of #103).
+              onPick={(source) =>
+                void photos
+                  .pick(source, 1, ([asset]) => {
+                    close();
+                    return asset ? replacePhoto(asset) : undefined;
+                  })
+                  .finally(close)
+              }
               lead="library"
               layout="rows"
               libraryLabel={t("item.edit.replacePhoto")}

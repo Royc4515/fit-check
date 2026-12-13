@@ -2,7 +2,7 @@ import type { DetectedGarment, RedrawSpec } from "@fit-check/schema";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { Button, Meta, PhotoIssueLine, PhotoSourceButtons, PhotoTile, ScreenHeader, Segmented, StatusLine } from "../../components/ui";
+import { Meta, PhotoIssueLine, PhotoSourceButtons, ScreenHeader, Segmented, ShotTray, StatusLine } from "../../components/ui";
 import { useWardrobe } from "../../data/WardrobeProvider";
 import {
   cropGarment,
@@ -23,7 +23,7 @@ import {
 import { setItemImage } from "../../data/items";
 import { saveRedrawSpec } from "../../data/redraw";
 import { layout } from "../../theme/tokens";
-import { addShots, MAX_PHOTOS, shotsLeft, type PhotoSource, type PickedAsset } from "../photos/photoRules";
+import { addShots, MAX_PHOTOS, type PhotoSource, type PickedAsset } from "../photos/photoRules";
 import { usePhotoPicker } from "../photos/usePhotoPicker";
 import { failureMessage, isRetryable } from "./failure";
 import { GarmentReview, type Draft, type ReviewState } from "./GarmentReview";
@@ -69,8 +69,6 @@ type ClaudeRun = null | "sending" | { sent: number; failed: number; reason?: str
 const TWO_UP_MIN = 1200;
 const COLUMN_WIDTH = 720;
 const CARD_GAP = 32;
-/** Side of a shot's thumbnail in the tray of photos taken but not added yet. */
-const SHOT_THUMB = 64;
 
 /** Meta is uppercase and tracked in English; the tips and hints are sentences. */
 const SENTENCE = { textTransform: "none", letterSpacing: 0 } as const;
@@ -336,7 +334,7 @@ export function IntakeView({ userId }: { userId: string }) {
 
   /** Parks photos for Claude (MCP intake_pending): upload only, no detection or tagging, so no paid call. */
   const claudePhotos = usePhotoPicker();
-  const sendToClaude = (assets: PickedAsset[]) => void uploadBatchForClaude(assets, { sent: 0 });
+  const sendToClaude = (assets: PickedAsset[]) => uploadBatchForClaude(assets, { sent: 0 });
 
   const retryClaude = async () => {
     const assets = claudeFailedRef.current;
@@ -390,7 +388,7 @@ export function IntakeView({ userId }: { userId: string }) {
   /** Library photos run at once; a camera shot goes to the tray (clamped there at MAX_PHOTOS). */
   const onMainPhotos = (assets: PickedAsset[], source: PhotoSource) => {
     if (source === "camera") setShots((all) => addShots(all, assets));
-    else void runAssets(assets, mode === "single");
+    else return runAssets(assets, mode === "single");
   };
 
   /** The tray's photos go through the same pipeline as picked ones, in the mode chosen now. */
@@ -465,7 +463,7 @@ export function IntakeView({ userId }: { userId: string }) {
             {/* The screen's one accent: the library. The camera, where there is one, under it. */}
             <PhotoSourceButtons
               camera={mainPhotos.camera && shots.length === 0}
-              onPick={(source) => mainPhotos.pick(source, MAX_PHOTOS, onMainPhotos)}
+              onPick={(source) => void mainPhotos.pick(source, MAX_PHOTOS, onMainPhotos)}
               lead="library"
               leadVariant="primary"
               layout="stack"
@@ -474,28 +472,22 @@ export function IntakeView({ userId }: { userId: string }) {
             />
           </View>
           {shots.length > 0 ? (
-            <View className="mt-4" style={{ gap: 12 }}>
-              <View className="flex-row flex-wrap" style={{ gap: 8 }}>
-                {shots.map((s, i) => (
-                  <PhotoTile key={s.uri} uri={s.uri} width={SHOT_THUMB} aspect={1} fit="cover" size="grid" accessibilityLabel={t("intake.camera.shot", { n: i + 1 })} />
-                ))}
-              </View>
-              <Meta style={SENTENCE}>
-                {shotsLeft(shots.length) > 0 ? t("intake.camera.count", { count: shots.length, max: MAX_PHOTOS }) : t("intake.camera.full", { max: MAX_PHOTOS })}
-              </Meta>
-              <View className="flex-row flex-wrap items-center" style={{ columnGap: 12, rowGap: 8 }}>
-                {/* Ink, not accent: the accent stays on "pick photos". Waits while an earlier batch still runs. */}
-                <Button variant="ink" label={t("intake.camera.send", { count: shots.length })} disabled={running} onPress={() => void sendShots()} />
-                {shotsLeft(shots.length) > 0 ? <Button variant="outline" label={t("intake.camera.more")} onPress={() => mainPhotos.pick("camera", 1, onMainPhotos)} /> : null}
-                <Button variant="text" label={t("intake.camera.discard")} onPress={() => setShots([])} />
-              </View>
+            <View className="mt-4">
+              <ShotTray
+                shots={shots}
+                max={MAX_PHOTOS}
+                onSend={() => void sendShots()}
+                onMore={() => void mainPhotos.pick("camera", 1, onMainPhotos)}
+                onDiscard={() => setShots([])}
+                sendDisabled={running}
+              />
             </View>
           ) : null}
           <PhotoIssueLine {...mainPhotos.issueProps} />
           <View className="mt-3 flex-row flex-wrap items-center" style={{ columnGap: 12, rowGap: 8 }}>
             <PhotoSourceButtons
               camera={claudePhotos.camera}
-              onPick={(source) => claudePhotos.pick(source, MAX_PHOTOS, sendToClaude)}
+              onPick={(source) => void claudePhotos.pick(source, MAX_PHOTOS, sendToClaude)}
               lead="library"
               layout="row"
               libraryLabel={forClaude === "sending" ? t("intake.forClaude.sending") : t("intake.forClaude.action")}
@@ -535,9 +527,9 @@ export function IntakeView({ userId }: { userId: string }) {
                       onSkip={() => updateGarment(job.id, g.path, { skipped: true })}
                       description={g.description}
                       onEnhance={(spec) => void enhance(job.id, g.path, spec)}
-                      onLabel={(asset) => void addLabel(job.id, g.path, asset)}
+                      onLabel={(asset) => addLabel(job.id, g.path, asset)}
                       onRetryTag={() => void tag(job.id, g)}
-                      onRetake={(assets) => void runAssets(assets, true)}
+                      onRetake={(assets) => runAssets(assets, true)}
                       onNotDuplicate={() => updateGarment(job.id, g.path, { duplicate: null })}
                       onReplaceExisting={() => void replaceExisting(job.id, g.path)}
                       onRetryCut={() => void cut(job.id, g.path)}

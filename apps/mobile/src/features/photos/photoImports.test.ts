@@ -16,9 +16,9 @@ function sources(dir: string): string[] {
 }
 
 describe("photo picking", () => {
-  it("only pickPhotos.ts imports expo-image-picker", () => {
+  it("only pickPhotos.ts names expo-image-picker (static, dynamic or side-effect import)", () => {
     const offenders = sources(SRC)
-      .filter((path) => /from ["']expo-image-picker["']|require\(["']expo-image-picker["']\)/.test(readFileSync(path, "utf8")))
+      .filter((path) => /["'`]expo-image-picker["'`]/.test(readFileSync(path, "utf8")))
       .map((path) => relative(SRC, path).split("\\").join("/"))
       .filter((path) => path !== ALLOWED);
     expect(offenders).toEqual([]);

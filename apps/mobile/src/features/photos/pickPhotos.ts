@@ -20,17 +20,42 @@ export function canUseCamera(): boolean {
  * browser owns the permission: the file input with `capture` opens the camera, and a blocked camera reads as
  * cancelled. Photos come at full quality: `preparePhoto` (data/intake.ts) downsizes every photo, from either
  * source, the same way before upload, so a large camera photo is handled like a library one. A thrown error is
- * `failed`; this never throws. Automatic web updates are held while it is open (see below).
+ * `failed`; this never throws. It holds nothing itself: `usePhotoPicker` holds automatic updates around the pick
+ * AND the use of its photos (`holdForPick`).
  */
-export async function pickPhotos(request: { source: PhotoSource; limit: number }): Promise<PickResult> {
-  // don't touch / the picker hides the page (Android Chrome, the iOS camera): coming back must not reload before the
-  // photos land (#102). Held here once, so no screen has to remember it.
+export function pickPhotos(request: { source: PhotoSource; limit: number }): Promise<PickResult> {
+  return launch(request);
+}
+
+/** How long after the page comes back a pick that never answered stops holding updates. */
+const RETURN_GRACE_MS = 60_000;
+
+/**
+ * Holds automatic web updates (#102) for one pick and the work on its photos; returns the release (idempotent).
+ * The picker hides the page (Android Chrome, the iOS camera), and a reload on coming back would lose the photos.
+ * don't touch / the fallback: on the web the picker's promise settles only on the input's `change` or `cancel`, and
+ * browsers without `cancel` (Safari before 16.4, old WebViews) never settle it when the user backs out. Without
+ * this, updates would stay held for the life of the page. So once the page is visible again, a pick that has not
+ * finished within RETURN_GRACE_MS releases anyway.
+ */
+export function holdForPick(): () => void {
   const release = holdUpdates();
-  try {
-    return await launch(request);
-  } finally {
+  if (Platform.OS !== "web" || typeof document === "undefined" || typeof window === "undefined") return release;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const onBack = () => {
+    if (document.visibilityState !== "visible") return;
+    clearTimeout(timer);
+    timer = setTimeout(done, RETURN_GRACE_MS);
+  };
+  function done() {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", onBack);
+    window.removeEventListener("focus", onBack);
     release();
   }
+  document.addEventListener("visibilitychange", onBack);
+  window.addEventListener("focus", onBack);
+  return done;
 }
 
 async function launch({ source, limit }: { source: PhotoSource; limit: number }): Promise<PickResult> {

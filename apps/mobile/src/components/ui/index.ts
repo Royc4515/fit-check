@@ -25,6 +25,7 @@ export { SearchField } from "./SearchField";
 export { PhotoIssueLine } from "./PhotoIssueLine";
 export { PhotoSourceButtons, type PhotoSource } from "./PhotoSourceButtons";
 export { PhotoTile } from "./PhotoTile";
+export { ShotTray } from "./ShotTray";
 export { PickerGrid, usePickerTileWidth, type PickerTile } from "./PickerGrid";
 export { Segmented, type Segment } from "./Segmented";
 export { Sheet } from "./Sheet";
