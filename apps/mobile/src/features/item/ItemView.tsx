@@ -8,7 +8,8 @@ import { BackHandler, Platform, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ItemArt, useCutoutSource } from "../../components/item-art/ItemArt";
-import { Button, Display, StatusLine } from "../../components/ui";
+import { openPhotoSettings } from "../photos/pickPhotos";
+import { Button, Display, PhotoIssueLine, StatusLine } from "../../components/ui";
 import { useRtl } from "../../components/ui/interaction";
 import { tileTone } from "../../theme/tileTone";
 import { colors, layout } from "../../theme/tokens";
@@ -147,6 +148,8 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
       <StatusLine message={t("item.recut.busy")} />
     ) : imageStatus.kind === "kept-uncut" ? (
       <StatusLine message={t("item.image.keptUncut")} action={{ label: t("ui.close"), onPress: () => setImageStatus(null) }} />
+    ) : imageStatus.kind === "photo" ? (
+      <PhotoIssueLine issue={imageStatus.issue} onRetry={imageStatus.retry} onOpenSettings={openPhotoSettings} onDismiss={() => setImageStatus(null)} />
     ) : imageStatus.retry ? (
       <StatusLine
         variant="error"

@@ -1,9 +1,8 @@
 import type { DetectedGarment, RedrawSpec } from "@fit-check/schema";
-import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { Button, Meta, ScreenHeader, Segmented, StatusLine } from "../../components/ui";
+import { Button, Meta, PhotoIssueLine, PhotoSourceButtons, PhotoTile, ScreenHeader, Segmented, StatusLine } from "../../components/ui";
 import { useWardrobe } from "../../data/WardrobeProvider";
 import {
   cropGarment,
@@ -24,12 +23,14 @@ import {
 import { setItemImage } from "../../data/items";
 import { saveRedrawSpec } from "../../data/redraw";
 import { layout } from "../../theme/tokens";
+import { addShots, MAX_PHOTOS, shotsLeft, type PhotoSource, type PickedAsset } from "../photos/photoRules";
+import { usePhotoPicker } from "../photos/usePhotoPicker";
 import { failureMessage, isRetryable } from "./failure";
 import { GarmentReview, type Draft, type ReviewState } from "./GarmentReview";
 import { JobCard, type JobStatus } from "./JobCard";
 import { PendingQueue } from "./PendingQueue";
 import { usePendingQueue } from "./usePendingQueue";
-import { holdUpdates, useHoldUpdates } from "../update/updateController";
+import { useHoldUpdates } from "../update/updateController";
 
 /** A garment from a photo: its crop, the tagger's proposal and the user's edits, and where it is in the flow. */
 type Garment = DetectedGarment &
@@ -47,7 +48,6 @@ type Garment = DetectedGarment &
     redrawSpec?: RedrawSpec;
     model?: string;
   };
-type PickedAsset = { uri: string; width: number; height: number };
 type Job = {
   id: string;
   preview: string;
@@ -65,33 +65,12 @@ type Mode = "several" | "single";
 /** The "send to Claude" run: idle, uploading, or finished with counts and the reason of the last failure. */
 type ClaudeRun = null | "sending" | { sent: number; failed: number; reason?: string };
 
-/** One photo at a time: predictable cost, and the user sees results arrive in the order they picked them. */
-const MAX_PHOTOS_PER_BATCH = 10;
 /** The wide layout: from here the controls keep a 720 column and review cards sit two to a row. */
 const TWO_UP_MIN = 1200;
 const COLUMN_WIDTH = 720;
 const CARD_GAP = 32;
-
-/** Picks photos from the library; empty when cancelled. */
-async function pickImages(limit: number): Promise<PickedAsset[]> {
-  // The picker hides the page (Android Chrome, the iOS camera): coming back must not reload before the photos land.
-  const release = holdUpdates();
-  try {
-    return await launchPicker(limit);
-  } finally {
-    release();
-  }
-}
-
-async function launchPicker(limit: number): Promise<PickedAsset[]> {
-  const picked = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ["images"],
-    allowsMultipleSelection: limit > 1,
-    selectionLimit: limit,
-    quality: 1,
-  });
-  return picked.canceled ? [] : picked.assets.slice(0, limit);
-}
+/** Side of a shot's thumbnail in the tray of photos taken but not added yet. */
+const SHOT_THUMB = 64;
 
 /** Meta is uppercase and tracked in English; the tips and hints are sentences. */
 const SENTENCE = { textTransform: "none", letterSpacing: 0 } as const;
@@ -231,11 +210,10 @@ export function IntakeView({ userId }: { userId: string }) {
     await cutRedraw(jobId, path, result.path);
   };
 
-  /** A photo of the garment's care label: the composition on it settles wool versus cotton. */
-  const addLabel = async (jobId: string, path: string) => {
-    const [asset] = await pickImages(1);
+  /** A photo of the garment's care label (camera or gallery): the composition on it settles wool versus cotton. */
+  const addLabel = async (jobId: string, path: string, asset: PickedAsset) => {
     const g = findGarment(jobId, path);
-    if (!asset || !g) return;
+    if (!g) return;
     updateGarment(jobId, path, { labelling: true, tagError: undefined });
     try {
       const photo = await preparePhoto(asset.uri, asset.width, asset.height);
@@ -320,10 +298,14 @@ export function IntakeView({ userId }: { userId: string }) {
 
   const [forClaude, setForClaude] = useState<ClaudeRun>(null);
   const queue = usePendingQueue(userId);
-  // A reload mid-intake would lose photos in flight and reviews not yet saved: the automatic updater offers instead.
+  // Shots wait here until the user adds them, so several garments can be shot in a row before anything runs.
+  const [shots, setShots] = useState<PickedAsset[]>([]);
+  // A reload mid-intake would lose photos in flight, shots not yet added and reviews not yet saved: the automatic
+  // updater offers instead.
   useHoldUpdates(
     running ||
       forClaude === "sending" ||
+      shots.length > 0 ||
       jobs.some((j) => (j.status !== "done" && j.status !== "failed") || j.garments.some((g) => g.saved !== true && g.skipped !== true)),
   );
   // The photos that did not upload, so "try again" re-sends only those.
@@ -353,11 +335,8 @@ export function IntakeView({ userId }: { userId: string }) {
   };
 
   /** Parks photos for Claude (MCP intake_pending): upload only, no detection or tagging, so no paid call. */
-  const sendToClaude = async () => {
-    const assets = await pickImages(MAX_PHOTOS_PER_BATCH);
-    if (assets.length === 0) return;
-    await uploadBatchForClaude(assets, { sent: 0 });
-  };
+  const claudePhotos = usePhotoPicker();
+  const sendToClaude = (assets: PickedAsset[]) => void uploadBatchForClaude(assets, { sent: 0 });
 
   const retryClaude = async () => {
     const assets = claudeFailedRef.current;
@@ -387,10 +366,8 @@ export function IntakeView({ userId }: { userId: string }) {
     }
   };
 
-  /** Runs each picked photo through upload, separation and tagging. `retake` is one photo of one garment. */
-  const pick = async (retake = false) => {
-    const single = retake || mode === "single";
-    const assets = await pickImages(retake ? 1 : MAX_PHOTOS_PER_BATCH);
+  /** Runs photos (picked or shot) through upload, separation and tagging, one after the other. */
+  const runAssets = async (assets: PickedAsset[], single: boolean) => {
     if (assets.length === 0) return;
     const batch: Job[] = assets.map((a, i) => ({
       id: `${Date.now()}-${i}`,
@@ -407,6 +384,20 @@ export function IntakeView({ userId }: { userId: string }) {
     setRunning(true);
     for (const job of batch) await runJob(job);
     setRunning(false);
+  };
+
+  const mainPhotos = usePhotoPicker();
+  /** Library photos run at once; a camera shot goes to the tray (clamped there at MAX_PHOTOS). */
+  const onMainPhotos = (assets: PickedAsset[], source: PhotoSource) => {
+    if (source === "camera") setShots((all) => addShots(all, assets));
+    else void runAssets(assets, mode === "single");
+  };
+
+  /** The tray's photos go through the same pipeline as picked ones, in the mode chosen now. */
+  const sendShots = async () => {
+    const assets = shots;
+    setShots([]);
+    await runAssets(assets, mode === "single");
   };
 
   /** Runs a failed photo again from the start; its earlier result is cleared. */
@@ -471,18 +462,48 @@ export function IntakeView({ userId }: { userId: string }) {
           <Text className="mt-3 font-body text-body-sm text-ink-soft">{t(`intake.tips.${mode}`)}</Text>
 
           <View className="mt-8">
-            {/* The screen's one accent. */}
-            <Button variant="primary" label={t("intake.pick")} fullWidth disabled={running} onPress={() => void pick(false)} />
-          </View>
-          <View className="mt-3">
-            <Button
-              variant="outline"
-              label={forClaude === "sending" ? t("intake.forClaude.sending") : t("intake.forClaude.action")}
-              fullWidth
-              disabled={running || forClaude === "sending"}
-              onPress={() => void sendToClaude()}
+            {/* The screen's one accent: the library. The camera, where there is one, under it. */}
+            <PhotoSourceButtons
+              camera={mainPhotos.camera && shots.length === 0}
+              onPick={(source) => mainPhotos.pick(source, MAX_PHOTOS, onMainPhotos)}
+              lead="library"
+              leadVariant="primary"
+              layout="stack"
+              libraryLabel={t("intake.pick")}
+              disabled={running}
             />
           </View>
+          {shots.length > 0 ? (
+            <View className="mt-4" style={{ gap: 12 }}>
+              <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+                {shots.map((s, i) => (
+                  <PhotoTile key={s.uri} uri={s.uri} width={SHOT_THUMB} aspect={1} fit="cover" size="grid" accessibilityLabel={t("intake.camera.shot", { n: i + 1 })} />
+                ))}
+              </View>
+              <Meta style={SENTENCE}>
+                {shotsLeft(shots.length) > 0 ? t("intake.camera.count", { count: shots.length, max: MAX_PHOTOS }) : t("intake.camera.full", { max: MAX_PHOTOS })}
+              </Meta>
+              <View className="flex-row flex-wrap items-center" style={{ columnGap: 12, rowGap: 8 }}>
+                {/* Ink, not accent: the accent stays on "pick photos". Waits while an earlier batch still runs. */}
+                <Button variant="ink" label={t("intake.camera.send", { count: shots.length })} disabled={running} onPress={() => void sendShots()} />
+                {shotsLeft(shots.length) > 0 ? <Button variant="outline" label={t("intake.camera.more")} onPress={() => mainPhotos.pick("camera", 1, onMainPhotos)} /> : null}
+                <Button variant="text" label={t("intake.camera.discard")} onPress={() => setShots([])} />
+              </View>
+            </View>
+          ) : null}
+          <PhotoIssueLine {...mainPhotos.issueProps} />
+          <View className="mt-3 flex-row flex-wrap items-center" style={{ columnGap: 12, rowGap: 8 }}>
+            <PhotoSourceButtons
+              camera={claudePhotos.camera}
+              onPick={(source) => claudePhotos.pick(source, MAX_PHOTOS, sendToClaude)}
+              lead="library"
+              layout="row"
+              libraryLabel={forClaude === "sending" ? t("intake.forClaude.sending") : t("intake.forClaude.action")}
+              cameraLabel={t("intake.forClaude.shoot")}
+              disabled={running || forClaude === "sending"}
+            />
+          </View>
+          <PhotoIssueLine {...claudePhotos.issueProps} />
           <Meta style={SENTENCE} className="mt-2">
             {t("intake.forClaude.hint")}
           </Meta>
@@ -514,9 +535,9 @@ export function IntakeView({ userId }: { userId: string }) {
                       onSkip={() => updateGarment(job.id, g.path, { skipped: true })}
                       description={g.description}
                       onEnhance={(spec) => void enhance(job.id, g.path, spec)}
-                      onLabel={() => void addLabel(job.id, g.path)}
+                      onLabel={(asset) => void addLabel(job.id, g.path, asset)}
                       onRetryTag={() => void tag(job.id, g)}
-                      onRetake={() => void pick(true)}
+                      onRetake={(assets) => void runAssets(assets, true)}
                       onNotDuplicate={() => updateGarment(job.id, g.path, { duplicate: null })}
                       onReplaceExisting={() => void replaceExisting(job.id, g.path)}
                       onRetryCut={() => void cut(job.id, g.path)}

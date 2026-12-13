@@ -22,6 +22,8 @@ export { OUTFIT_TILE_CAPTION_HEIGHT, OutfitTile, OutfitTileSkeleton } from "./Ou
 export { ScreenColumn } from "./ScreenColumn";
 export { ScreenHeader } from "./ScreenHeader";
 export { SearchField } from "./SearchField";
+export { PhotoIssueLine } from "./PhotoIssueLine";
+export { PhotoSourceButtons, type PhotoSource } from "./PhotoSourceButtons";
 export { PhotoTile } from "./PhotoTile";
 export { PickerGrid, usePickerTileWidth, type PickerTile } from "./PickerGrid";
 export { Segmented, type Segment } from "./Segmented";

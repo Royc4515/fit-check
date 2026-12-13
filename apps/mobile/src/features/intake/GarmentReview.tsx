@@ -14,8 +14,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TextInput, View } from "react-native";
 import { cutoutSources } from "../../components/item-art/ItemArt";
-import { Button, Meta, PhotoTile, Skeleton, StatusLine } from "../../components/ui";
+import { Button, Meta, PhotoIssueLine, PhotoSourceButtons, PhotoTile, Skeleton, StatusLine } from "../../components/ui";
 import { tileTone } from "../../theme/tileTone";
+import type { PickedAsset } from "../photos/photoRules";
+import { usePhotoPicker } from "../photos/usePhotoPicker";
 import { RedrawComposer } from "../redraw/RedrawComposer";
 import { Row } from "./ChoiceRow";
 import { failureMessage, isRetryable } from "./failure";
@@ -75,9 +77,11 @@ type Props = {
   onSkip: () => void;
   /** Paid redraw with the composer's spec. */
   onEnhance: (spec: RedrawSpec) => void;
-  onLabel: () => void;
+  /** A care-label photo, shot or picked here (the camera leads; the gallery is the second way). */
+  onLabel: (asset: PickedAsset) => void;
   onRetryTag: () => void;
-  onRetake: () => void;
+  /** A new photo of this garment alone, shot or picked here; it runs as a new one-garment photo. */
+  onRetake: (assets: PickedAsset[]) => void;
   /** Answers to the duplicate notice: not the same garment / skip this one / use this photo on the existing item. */
   onNotDuplicate: () => void;
   onReplaceExisting: () => void;
@@ -129,6 +133,8 @@ export function GarmentReview({
 }: Props) {
   const { t, i18n } = useTranslation();
   const [composing, setComposing] = useState(false);
+  // One picker for the label and the retake: their refused-camera line shows once, under the garment.
+  const photos = usePhotoPicker();
   const d = g.draft;
   const unsure = new Set(g.proposal?.uncertain ?? []);
   const setTags = (patch: Partial<ItemTags>) => d && onChange({ ...d, tags: normalizeTags({ ...d.tags, ...patch }) });
@@ -223,6 +229,7 @@ export function GarmentReview({
       <View className="mt-2">
         {g.tagging ? <StatusLine variant="info" message={t("intake.review.tagging")} /> : null}
         {g.labelling ? <StatusLine variant="info" message={t("intake.review.labelling")} /> : null}
+        <PhotoIssueLine {...photos.issueProps} disabled={busy} />
         {g.tagError ? (
           <StatusLine
             variant="error"
@@ -345,9 +352,27 @@ export function GarmentReview({
             <Button variant="ink" label={g.saving ? t("intake.review.saving") : t("intake.review.save")} disabled={busy || g.saving === true} onPress={onSave} />
           ) : null}
           {d ? (
-            <Button variant="outline" label={g.labelling ? t("intake.review.labelling") : t("intake.review.labelPhoto")} disabled={busy} onPress={onLabel} />
+            <PhotoSourceButtons
+              camera={photos.camera}
+              onPick={(source) => photos.pick(source, 1, ([asset]) => asset && onLabel(asset))}
+              lead="camera"
+              layout="row"
+              cameraLabel={g.labelling ? t("intake.review.labelling") : t("intake.review.labelPhoto")}
+              libraryLabel={t("intake.review.labelFromGallery")}
+              disabled={busy}
+            />
           ) : null}
-          {g.issues.length > 0 && !g.enhanced ? <Button variant="outline" label={t("intake.retake")} disabled={busy} onPress={onRetake} /> : null}
+          {g.issues.length > 0 && !g.enhanced ? (
+            <PhotoSourceButtons
+              camera={photos.camera}
+              onPick={(source) => photos.pick(source, 1, onRetake)}
+              lead="camera"
+              layout="row"
+              cameraLabel={t("intake.retake")}
+              libraryLabel={t("intake.retakeFromGallery")}
+              disabled={busy}
+            />
+          ) : null}
           {d && !g.enhanced && !composing ? (
             <Button variant="text" label={g.enhancing ? t("intake.enhancing") : t("intake.enhance")} disabled={g.enhancing === true} onPress={() => setComposing(true)} />
           ) : null}

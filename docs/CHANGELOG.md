@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-13 (Shoot clothes with the camera, everywhere a photo goes in)
+
+- Why: Roy wants to photograph clothes straight from the camera (the web app on his phone's home screen, and the Android build); then: "camera everywhere it is needed in the site, smart, uniform and organized, not the same code duplicated a million times".
+- One way to get a photo: `features/photos/pickPhotos.ts` is the only file that imports `expo-image-picker` (`photoImports.test.ts` fails otherwise). It asks for the camera permission on native, returns `photos` / `cancelled` / `denied` / `failed`, and gives every photo the same `PickedAsset` shape. `photoRules.ts` holds the pure rules (limit, result, desktop visibility, the tray). `usePhotoPicker` adds the refused/failed state and a haptic on a native shot. UI: `PhotoSourceButtons` (camera and gallery; `stack`, `row` or `rows`) and `PhotoIssueLine` in `components/ui`. Shared strings under `photos.*`.
+- Used everywhere a photo goes in: add clothes ("צלם" under "בחירת תמונות"; shots wait in a tray with "צלם עוד" up to 10, then "הוסף N תמונות" runs them through the same pipeline and quotas as picked photos), "צלם ושלח ל-Claude", the care label (the camera leads, "תווית מהגלריה" second), the retake ("צלם שוב לבד", "תמונה אחרת מהגלריה"), the item sheet ("צילום תמונה חדשה" under "החלפת תמונה"). No paid call added.
+- A refused permission says so with "פתח הגדרות" (`Linking.openSettings`): on the add screen, under the garment, or under the item's photo. A camera that fails to open says so with a retry. A cancel changes nothing.
+- Web: the camera is offered only on a touch-first device (`pointer: coarse`), where the picker's file input opens the camera; hidden on desktop, where it would be a second file chooser. `cameraType: back` makes the input `capture="environment"` (without it the picker writes the non-standard `capture="camera"`).
+- Updates (#102): `pickPhotos` holds automatic reloads while the camera or library is open (the page is hidden; coming back must not reload before the photos land), once for every call site; Add clothes also holds while shots wait in the tray.
+- Size and orientation: every photo, shot or picked, goes through `preparePhoto` before upload (1600 px long edge, JPEG 0.85); it stays the one place for that, and runs per photo in the pipeline so the job cards appear at once. The Android picker reports width and height after EXIF rotation, so the resize keeps the aspect.
+- Tests: `photoRules.test.ts` (8), `photoImports.test.ts` (1). Screenshots `design/screens/2026-12-13-intake-camera-*`.
+- Look at: Add clothes on the phone: "צלם", two shots, "הוסף את שתי התמונות"; a garment's "צלם תווית"; an item's "..." sheet. Not verified: native Android and iOS (the denied-permission path in particular), a real phone browser.
+
 ## 2026-12-13 (web app: check for updates, update automatically)
 
 - Why: Fit Check on the home screen keeps the loaded page alive, so after a deploy it ran the old bundle until it was killed.
