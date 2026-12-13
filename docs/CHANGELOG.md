@@ -6,6 +6,7 @@
 - Now the item sheet shows "שיפור עם AI" on a variant too. It opens a confirm step with the price on the button, then draws the variant from its source garment in the variant's own colour, through the already deployed `item-variant` (Google cap and the user's allowance checked before anything is spent), and sets the result as its picture.
 - While it draws, the picture pulses under the hero with a WaitLine and a clock (as in #105); a refusal or failure says why there.
 - App only: no migration, no deploy. The variant's source is read when the sheet opens, so the wardrobe read is unchanged.
+- After the independent review: the row is not offered when the source has no picture (it would be refused after a paid-looking tap); the failure lines speak of drawing, not of separating or uploading; the photo rows wait while a drawing runs, so a late result cannot overwrite a new photo; a failed read is asked again on the next opening; the paid button waits for its price.
 - Look at: a variant item, then "...", then "שיפור עם AI"; `design/screens/2026-12-13-item-variant-actions-*` and `-ai-confirm-*`.
 
 ## 2026-12-13 (The same garment in another colour, without a photo)

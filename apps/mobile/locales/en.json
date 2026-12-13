@@ -610,6 +610,8 @@
       "saveNoPicture": "Save with a colour square",
       "noPicture": "This garment's picture still has its background, so it cannot be recoloured. It can be drawn with AI, or saved with a colour square.",
       "noSource": "This garment has no picture to recolour or draw from. It can be saved with a colour square.",
+      "drawFailed": "The AI drawing failed. You can try again.",
+      "monthlyLimit": "This month's AI budget is used up. The free recolour still works, and drawing comes back next month.",
       "redrawTitle": "Redraw this garment with AI?",
       "redrawBody": "This garment has no photo of its own, so the drawing starts from the picture of the garment it was made from, in this garment's colour. It replaces the current picture.",
       "variants": "The same garment in other colours"

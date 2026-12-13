@@ -97,7 +97,12 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
   // until asked, null when the item is not a variant.
   const [variantSource, setVariantSource] = useState<string | null | undefined>(undefined);
   const canDrawVariant = !canRedraw && typeof variantSource === "string";
+  // A ref for the guard (the confirm button's closure is from an earlier render) and state for the rows: while the
+  // drawing runs, a replaced photo would be overwritten by its late result, so the picture rows wait.
   const drawingVariant = useRef(false);
+  const [drawingVariantNow, setDrawingVariantNow] = useState(false);
+  // Asked once per opening, until it has an answer: a failed read asks again next time.
+  const [sourceAsk, setSourceAsk] = useState(0);
   const [recutting, setRecutting] = useState(false);
   // The variant sheet: mounted from its first opening, with a fresh key per opening so it starts clean each time.
   const [variantOpen, setVariantOpen] = useState(false);
@@ -114,7 +119,7 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
     return () => {
       live = false;
     };
-  }, [wantsSource, item.id]);
+  }, [wantsSource, item.id, sourceAsk]);
 
   // The price is free to ask for; it is on the row before anything is spent. Asked once, on the first opening.
   const wantsQuote = open && (canRedraw || canDrawVariant);
@@ -128,6 +133,7 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
   }, [wantsQuote, quote]);
 
   const close = () => {
+    if (variantSource === undefined) setSourceAsk((n) => n + 1);
     setStep("rows");
     setRemoveFailed(false);
     onClose();
@@ -232,6 +238,7 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
     close();
     if (!variantSource || drawingVariant.current) return;
     drawingVariant.current = true;
+    setDrawingVariantNow(true);
     onImageStatus({ kind: "drawing" });
     try {
       const drawn = await redrawVariant(variantSource, item.tags.color_name, item.tags.color_hex);
@@ -241,10 +248,23 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
     } catch (error) {
       console.error("Variant drawing failed", error);
       const reason = error instanceof ReasonError ? error.reason : reasonOf(error);
-      onImageStatus({ kind: "failed", message: KNOWN_REASONS.has(reason) ? t(`intake.reason.${reason}`) : t("item.edit.failed.enhancing") });
+      onImageStatus({ kind: "failed", message: variantFailure(reason) });
     } finally {
       drawingVariant.current = false;
+      setDrawingVariantNow(false);
     }
+  };
+
+  /**
+   * The failure line of a variant drawing. The intake's lines speak of separating and uploading photos, which a
+   * variant never does, so only the reasons that mean the same thing here are reused.
+   */
+  const variantFailure = (reason: string) => {
+    if (reason === "ai_failed") return t("item.variant.drawFailed");
+    if (reason === "not_found" || reason === "no_picture" || reason === "has_background") return t("item.variant.noSource");
+    if (reason === "monthly_limit") return t("item.variant.monthlyLimit");
+    if (reason === "user_monthly_limit" || reason === "network" || reason === "preview") return t(`intake.reason.${reason}`);
+    return t("item.edit.failed.enhancing");
   };
 
   /** Not removing after all: the confirm step and its failure line go together (an error belongs to its action). */
@@ -305,7 +325,8 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
             <Text className="font-body text-body text-ink">{t("item.variant.redrawTitle")}</Text>
             <Text className="font-body text-body-sm text-ink-soft">{t("item.variant.redrawBody")}</Text>
             <View className="flex-row flex-wrap items-center" style={{ columnGap: 24, rowGap: 8 }}>
-              <Button variant="ink" label={price ? t("item.variant.aiPrice", { price }) : t("item.variant.ai")} onPress={() => void drawVariant()} />
+              {/* No paid tap without its price: the button waits for the quote (money rule). */}
+              <Button variant="ink" label={price ? t("item.variant.aiPrice", { price }) : t("item.variant.ai")} disabled={!price} onPress={() => void drawVariant()} />
               <Button variant="text" label={t("item.recut.cancel")} onPress={() => setStep("rows")} />
             </View>
           </View>
@@ -338,9 +359,10 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
               layout="rows"
               libraryLabel={t("item.edit.replacePhoto")}
               cameraLabel={t("item.edit.takePhoto")}
+              disabled={drawingVariantNow}
             />
             {canRedraw ? <ListRow label={t("intake.enhance")} value={price ?? undefined} onPress={openComposer} /> : null}
-            {canDrawVariant ? <ListRow label={t("intake.enhance")} value={price ?? undefined} onPress={() => setStep("variantAi")} /> : null}
+            {canDrawVariant ? <ListRow label={t("intake.enhance")} value={price ?? undefined} onPress={() => setStep("variantAi")} disabled={drawingVariantNow} /> : null}
             {/* Free, so no price on the row; only when there is a source crop to cut from. */}
             {canRedraw ? (
               <ListRow

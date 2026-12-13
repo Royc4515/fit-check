@@ -65,15 +65,22 @@ export async function fetchVariantIds(itemId: string): Promise<string[] | null> 
 }
 
 /**
- * The garment a colour variant was made from, or null: not a variant, its source is gone, or the read failed. Asked
- * when the item's sheet opens, so the wardrobe read never depends on the variant_of column.
+ * The garment a colour variant can be drawn from: its id when the item is a variant and its source still has a
+ * picture; null when it is not a variant, the source is gone, or the source has no picture (saved as a colour
+ * swatch), since the AI would then refuse after the user tapped a paid row. Undefined when the read failed, so the
+ * caller asks again next time instead of hiding the row for good. Asked when the item's sheet opens, so the wardrobe
+ * read never depends on the variant_of column. RLS scopes both reads to the signed-in user.
  */
-export async function fetchVariantSource(itemId: string): Promise<string | null> {
+export async function fetchVariantSource(itemId: string): Promise<string | null | undefined> {
   if (isPreview()) return null;
-  const { data, error } = await supabase.from("items").select("variant_of").eq("id", itemId).maybeSingle();
-  if (error || !data) return null;
-  const source = (data as { variant_of: string | null }).variant_of;
-  return typeof source === "string" ? source : null;
+  const own = await supabase.from("items").select("variant_of").eq("id", itemId).maybeSingle();
+  if (own.error) return undefined;
+  const source = (own.data as { variant_of: string | null } | null)?.variant_of;
+  if (typeof source !== "string") return null;
+  const src = await supabase.from("items").select("cutout_path").eq("id", source).maybeSingle();
+  if (src.error) return undefined;
+  const picture = (src.data as { cutout_path: string | null } | null)?.cutout_path;
+  return typeof picture === "string" && picture.length > 0 ? source : null;
 }
 
 /**
