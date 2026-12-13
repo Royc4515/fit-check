@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-13 (MCP OAuth discovery proxy for Gemini and strict RFC 9728 clients)
+
+- Why: connecting Fit Check's `mcp` Edge Function in Google Gemini (`gemini.google.com/customize/connectors`) failed with *"This MCP server uses an authentication method that Gemini doesn't support. Gemini requires standard OAuth"*. Supabase Edge Functions cannot serve `/.well-known/oauth-protected-resource` at the `*.supabase.co` origin root, so `supabase/functions/mcp/index.ts` serves it under `/functions/v1/mcp/.well-known/...` — which Claude accepts, but strict RFC 9728 clients reject when probing the root.
+- New Cloudflare Worker `worker/mcp-proxy/` (`fit-check-mcp`, free tier, zero bindings):
+  - Serves RFC 9728 protected-resource metadata (`200`) at `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp`, pointing `authorization_servers` at `${SUPABASE_URL}/auth/v1`.
+  - Proxies `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration` from Supabase Auth for fallback clients.
+  - Proxies `/mcp` to `${SUPABASE_URL}/functions/v1/mcp` and rewrites `401 WWW-Authenticate` to `${origin}/.well-known/oauth-protected-resource/mcp`.
+  - `supabase/functions/mcp` is untouched, so existing Claude connectors are unaffected.
+- Tests: `node --test worker/mcp-proxy/index.test.mjs` (15 tests).
+- Deploy: `cd worker/mcp-proxy && npx wrangler deploy && npx wrangler secret put SUPABASE_URL`, then add `https://fit-check-mcp.<subdomain>.workers.dev/mcp` in Gemini.
+- Look at: `worker/mcp-proxy/index.js`, `worker/mcp-proxy/index.test.mjs`, `worker/README.md`.
+
 ## 2026-12-13 (The same garment in another colour, without a photo)
 
 - Why: Roy owns some garments in more than one colour and wants to add the second without photographing it.

@@ -1,0 +1,9 @@
+// fit-check-mcp: RFC 9728 / OAuth-discovery front door for the `mcp` Supabase Edge Function. See worker/README.md.
+{
+  "name": "fit-check-mcp",
+  "main": "index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true
+  // Secret, set once (keeps the live project ref out of git):
+  //   npx wrangler secret put SUPABASE_URL   ->  https://<project-ref>.supabase.co
+}
