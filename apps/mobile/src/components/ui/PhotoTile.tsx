@@ -2,10 +2,11 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View, type DimensionValue } from "react-native";
+import Animated from "react-native-reanimated";
 import type { TileTone } from "../../theme/tileTone";
 import { colors, motion } from "../../theme/tokens";
 import { Icon } from "./Icon";
-import { Skeleton } from "./Skeleton";
+import { Skeleton, usePulse } from "./Skeleton";
 import { Meta } from "./Type";
 import { FRAME, type TileSize } from "./Tile";
 
@@ -31,6 +32,13 @@ type Props = {
    * Keeps a place at its final size for something that has not been made yet (the try-on sheet before "generate").
    */
   emptyLabel?: string;
+  /**
+   * The picture shown is being redone (an AI redraw, background removal, a new photo): it stays in place and pulses
+   * in the skeleton's rhythm until the new one arrives, instead of vanishing into a blank box.
+   */
+  developing?: boolean;
+  /** How the next picture comes in: `quick` (180ms, any image) or `slow` (420ms, a result the user waited for). */
+  reveal?: "quick" | "slow";
   accessibilityLabel: string;
 };
 
@@ -40,8 +48,9 @@ type Props = {
  * image loads, no frame. Not pressable; `Tile` stays the one component for items. If the image cannot be read it
  * shows an error glyph on the ground, never an endless pulse.
  */
-export function PhotoTile({ uri: primaryUri, fallbackUri, tone = "tile", size = "grid", width = "100%", aspect, fit = "contain", loading = false, onError, emptyLabel, accessibilityLabel }: Props) {
+export function PhotoTile({ uri: primaryUri, fallbackUri, tone = "tile", size = "grid", width = "100%", aspect, fit = "contain", loading = false, onError, emptyLabel, developing = false, reveal = "quick", accessibilityLabel }: Props) {
   const { t } = useTranslation();
+  const pulse = usePulse(developing);
   const frame = FRAME[size];
   // Keyed by the primary address, like the two below, so a new photo in the box starts from its own primary.
   const [fellBackFrom, setFellBackFrom] = useState<string | null>(null);
@@ -50,6 +59,9 @@ export function PhotoTile({ uri: primaryUri, fallbackUri, tone = "tile", size = 
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const loaded = loadedUri === uri;
+  // The picture this tile showed last, while a new address loads: it stays as the placeholder, so the new picture
+  // dissolves over it instead of over a blank pulsing box (DESIGN.md section 5, "stays in place").
+  const earlier = loadedUri && !loaded ? loadedUri : null;
   const failed = failedUri === uri;
   const reserved = loading || !uri;
   const pad = fit === "cover" ? 0 : frame.pad;
@@ -72,13 +84,15 @@ export function PhotoTile({ uri: primaryUri, fallbackUri, tone = "tile", size = 
         </View>
       ) : (
         <>
-          <View style={{ flex: 1, padding: pad }}>
+          <Animated.View style={[{ flex: 1, padding: pad }, pulse]}>
             <Image
               source={{ uri }}
+              placeholder={earlier ? { uri: earlier } : undefined}
+              placeholderContentFit={fit}
               contentFit={fit}
               cachePolicy="memory-disk"
               recyclingKey={uri ?? ""}
-              transition={{ duration: motion.stateMs, effect: "cross-dissolve" }}
+              transition={{ duration: reveal === "slow" ? motion.screenMs : motion.stateMs, effect: "cross-dissolve" }}
               onLoad={() => setLoadedUri(uri ?? null)}
               onError={() => {
                 if (fallbackUri && primaryUri && uri === primaryUri) {
@@ -91,9 +105,9 @@ export function PhotoTile({ uri: primaryUri, fallbackUri, tone = "tile", size = 
               style={{ width: "100%", height: "100%" }}
               accessibilityIgnoresInvertColors
             />
-          </View>
-          {/* Until the first paint, the reserved box pulses; the image fades in over it. */}
-          {loaded ? null : (
+          </Animated.View>
+          {/* Until the first paint, the reserved box pulses; the image fades in over it. Not over an earlier picture. */}
+          {loaded || earlier ? null : (
             <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }}>
               <Skeleton height="100%" tone={tone} radius="none" />
             </View>

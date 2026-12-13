@@ -28,7 +28,7 @@ import {
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
-import { Button, Chip, Meta, Sheet, StatusLine } from "../../components/ui";
+import { Button, Chip, Meta, Sheet, StatusLine, WaitLine } from "../../components/ui";
 import { hoverProps } from "../../components/ui/interaction";
 import { fetchRedrawHistory, previousSpec, quoteRedraw } from "../../data/redraw";
 import { colors, layout } from "../../theme/tokens";
@@ -180,7 +180,7 @@ export function RedrawComposer(props: Props) {
     );
 
   if (!suggestion || !choices) {
-    return frame(<StatusLine message={t("redraw.loading")} />, null);
+    return frame(<WaitLine message={t("redraw.loading")} />, null);
   }
 
   // don't touch / the garment is re-derived from the live tags on every render, so a word changed here or in the
@@ -391,6 +391,8 @@ export function RedrawComposer(props: Props) {
   const actions = (
     <View style={{ gap: 8 }}>
       {props.error ? <StatusLine variant="error" message={props.error} /> : null}
+      {/* The draw takes seconds: a line with a clock, not only the button's word, says it is still working. */}
+      {props.busy ? <WaitLine message={t("intake.review.drawing")} clock /> : null}
       <View className="flex-row flex-wrap items-center" style={{ columnGap: 24, rowGap: 8 }}>
         <Button
           variant="ink"

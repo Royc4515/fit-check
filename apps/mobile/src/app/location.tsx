@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button, ListRow, MetaLink, ScreenHeader, SearchField, StatusLine } from "../components/ui";
+import { Button, ListRow, MetaLink, ScreenHeader, SearchField, StatusLine, WaitLine } from "../components/ui";
 import { cachedPlaceName, currentPosition, getSavedLocation, onPlaceNameChange, readLocationFacts, saveLocation, searchCities, type SavedLocation } from "../data/location";
 import { locationNotice, type LocationFacts } from "../data/locationNotice";
 import { useObservesShabbat } from "../data/useObservance";
@@ -23,6 +23,10 @@ export default function LocationScreen() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<City[]>([]);
   const [searched, setSearched] = useState(false);
+  // The query the shown results answer: while it differs from what is typed, a search is on its way.
+  const [resultsFor, setResultsFor] = useState("");
+  // The location fix after a tap on "current location": a GPS fix can take seconds, and the tap must answer.
+  const [locating, setLocating] = useState(false);
   // A tap on "my current location" that came back with no position; cleared by the next tap.
   const [tapFailed, setTapFailed] = useState(false);
   const [facts, setFacts] = useState<Pick<LocationFacts, "permission" | "hasStoredFix"> | null>(null);
@@ -73,13 +77,20 @@ export default function LocationScreen() {
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) return;
+    // An answer for an earlier query can arrive after a later one; only the current query's answer counts.
+    let live = true;
     const timer = setTimeout(() => {
       void searchCities(q, i18n.language === "en" ? "en" : "he").then((r) => {
+        if (!live) return;
         setResults(r);
         setSearched(true);
+        setResultsFor(q);
       });
     }, 300);
-    return () => clearTimeout(timer);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [query, i18n.language]);
 
   // A deep link to /location has no history, so back would do nothing; Profile is where the location row lives.
@@ -92,7 +103,8 @@ export default function LocationScreen() {
 
   const chooseCurrent = async () => {
     // Ask now, while the user is looking at the button, rather than silently on the next app start.
-    const fix = await currentPosition();
+    setLocating(true);
+    const fix = await currentPosition().finally(() => setLocating(false));
     if (!fix) {
       setTapFailed(true);
       // A refusal changes the permission and a fix would have changed the stored position: read both again.
@@ -139,6 +151,7 @@ export default function LocationScreen() {
             onPress={() => void chooseCurrent()}
           />
           {/* Directly under the row it is about. */}
+          {locating ? <WaitLine message={t("location.locating")} clock /> : null}
           {noPermission ? (
             <View className="py-3">
               <StatusLine variant="error" message={t("location.denied")} />
@@ -154,7 +167,8 @@ export default function LocationScreen() {
           {(searching ? results : []).map((c) => (
             <ListRow key={c.geonameid} label={c.name} meta={c.region ?? undefined} selected={isCity(c)} onPress={() => void choose(c)} />
           ))}
-          {searching && searched && results.length === 0 ? <Text className="mt-4 font-body text-body-sm text-ink-soft">{t("location.noResults")}</Text> : null}
+          {searching && resultsFor !== query.trim() ? <WaitLine message={t("location.searching")} /> : null}
+          {searching && searched && resultsFor === query.trim() && results.length === 0 ? <Text className="mt-4 font-body text-body-sm text-ink-soft">{t("location.noResults")}</Text> : null}
         </View>
         {/* The names come from OpenStreetMap on web only (data/location.ts); its licence asks for this credit. */}
         {Platform.OS === "web" ? (

@@ -9,15 +9,17 @@ const MAX_STAGGERED = 4;
 
 /**
  * Entrance for one block of a screen: opacity 0->1 and 8px rise over 180ms ease-out (DESIGN.md section 4, the
- * generic motion), delayed by its index so blocks arrive in reading order. Reduced motion: opacity only.
+ * generic motion), delayed by its index so blocks arrive in reading order. Reduced motion: opacity only, no delay.
  * Runs once on mount, on the UI thread; nothing re-renders during it.
  */
 export function Reveal({ index = 0, children }: { index?: number; children: ReactNode }) {
   const reduce = useReducedMotion();
   const p = useSharedValue(0);
   useEffect(() => {
-    p.set(withDelay(Math.min(index, MAX_STAGGERED) * STAGGER_MS, withTiming(1, { duration: motion.stateMs, easing: Easing.bezier(...motion.easeOut) })));
-  }, [p, index]);
+    // Reduced motion cancels the stagger too (DESIGN.md section 5): everything fades in together.
+    const delay = reduce ? 0 : Math.min(index, MAX_STAGGERED) * STAGGER_MS;
+    p.set(withDelay(delay, withTiming(1, { duration: motion.stateMs, easing: Easing.bezier(...motion.easeOut) })));
+  }, [p, index, reduce]);
   const style = useAnimatedStyle(() => ({
     opacity: p.get(),
     transform: [{ translateY: reduce ? 0 : (1 - p.get()) * 8 }],

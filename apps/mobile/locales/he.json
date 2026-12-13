@@ -629,7 +629,9 @@
     "currentMetaWeatherOnly": "מזג האוויר לפי המקום שבו אתה נמצא",
     "currentWithPlace": "מיקום נוכחי · {{place}}",
     "currentNoPermission": "מיקום נוכחי · אין הרשאה",
-    "osmCredit": "שמות מקומות: © OpenStreetMap"
+    "osmCredit": "שמות מקומות: © OpenStreetMap",
+    "searching": "מחפש",
+    "locating": "מאתר את המיקום"
   },
   "intake": {
     "title": "הוספת בגדים",
@@ -699,7 +701,8 @@
       "skip": "דלג",
       "cutting": "מסיר רקע",
       "photo": "תמונת הבגד",
-      "labelFromGallery": "תווית מהגלריה"
+      "labelFromGallery": "תווית מהגלריה",
+      "drawing": "מצייר מחדש עם AI, עד חצי דקה"
     },
     "duplicate": {
       "title": "נראה שהבגד הזה כבר בארון: {{name}}",
@@ -713,6 +716,7 @@
     "forClaude": {
       "action": "שלח ל-Claude בלי תיוג",
       "sending": "מעלה…",
+      "sendingWait": "שולח את התמונות ל-Claude",
       "hint": "תמונה אחת לכל בגד. Claude יתייג ויוסיף מהצ'אט, בלי עלות AI.",
       "done": "{{count}} תמונות מחכות ל-Claude. בצ'אט: \"תוסיף את הבגדים שהעליתי\".",
       "failed": "{{count}} לא עלו.",
