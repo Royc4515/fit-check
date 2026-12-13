@@ -1,11 +1,12 @@
 import type { IntakeQuoteResult, Item, ItemTags, RedrawSpec } from "@fit-check/schema";
-import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Button, ListRow, Sheet, StatusLine } from "../../components/ui";
+import { Button, ListRow, PhotoSourceButtons, Sheet, StatusLine } from "../../components/ui";
 import { enhanceCutout, preparePhoto, reasonOf, removeBackground, sourceCropPath, wholePhotoGarment } from "../../data/intake";
 import { quoteRedraw, saveRedrawSpec } from "../../data/redraw";
+import type { PhotoIssue, PhotoSource, PickedAsset } from "../photos/photoRules";
+import { usePhotoPicker } from "../photos/usePhotoPicker";
 import { failureMessage, isRetryable } from "../intake/failure";
 import { normalizeTags } from "../intake/tagRules";
 import { RedrawComposer } from "../redraw/RedrawComposer";
@@ -18,7 +19,9 @@ export type ImageStatus =
   | { kind: "replacing" }
   | { kind: "recutting" }
   | { kind: "kept-uncut" }
-  | { kind: "failed"; message: string; retry?: () => void };
+  | { kind: "failed"; message: string; retry?: () => void }
+  /** The camera gave no photo: refused or failed to open (`PhotoIssueLine`). */
+  | { kind: "photo"; issue: PhotoIssue; source: PhotoSource; retry: () => void };
 
 type Props = {
   item: Item;
@@ -107,12 +110,11 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
     onClose();
   };
 
-  /** A new photo of the same garment: uploaded as a fresh crop, cut out when the worker can. */
-  const replacePhoto = async () => {
-    close();
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
-    const asset = picked.canceled ? undefined : picked.assets[0];
-    if (!asset) return;
+  // The sheet closes before the camera or library opens, so a refused camera is said under the hero, not here.
+  const photos = usePhotoPicker({ onIssue: (issue, source, retry) => onImageStatus({ kind: "photo", issue, source, retry }) });
+
+  /** A new photo of the same garment (shot or picked): uploaded as a fresh crop, cut out when the worker can. */
+  const replacePhoto = async (asset: PickedAsset) => {
     onImageStatus({ kind: "replacing" });
     try {
       const photo = await preparePhoto(asset.uri, asset.width, asset.height);
@@ -262,7 +264,24 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
           </View>
         ) : (
           <View className="border-t border-hairline">
-            <ListRow label={t("item.edit.replacePhoto")} onPress={() => void replacePhoto()} />
+            <PhotoSourceButtons
+              camera={photos.camera}
+              // don't touch / the picker opens while the sheet is still up, and the sheet closes once a photo came back
+              // or the pick ended: presenting the camera from a Modal that is mid-dismissal can fail on iOS, which
+              // would show nothing at all (review of #103).
+              onPick={(source) =>
+                void photos
+                  .pick(source, 1, ([asset]) => {
+                    close();
+                    return asset ? replacePhoto(asset) : undefined;
+                  })
+                  .finally(close)
+              }
+              lead="library"
+              layout="rows"
+              libraryLabel={t("item.edit.replacePhoto")}
+              cameraLabel={t("item.edit.takePhoto")}
+            />
             {canRedraw ? <ListRow label={t("intake.enhance")} value={price ?? undefined} onPress={openComposer} /> : null}
             {/* Free, so no price on the row; only when there is a source crop to cut from. */}
             {canRedraw ? (

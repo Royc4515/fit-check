@@ -521,7 +521,8 @@
         "enhancing": "Improving failed. Try again later.",
         "replacing": "Replacing the photo failed. Try again.",
         "removing": "Removing failed. Try again."
-      }
+      },
+      "takePhoto": "Take a new photo"
     },
     "sleeve": {
       "short": "Short",
@@ -709,7 +710,8 @@
       "labelling": "Reading the label",
       "skip": "Skip",
       "cutting": "Removing the background",
-      "photo": "Garment photo"
+      "photo": "Garment photo",
+      "labelFromGallery": "Label from gallery"
     },
     "duplicate": {
       "title": "This garment looks like one already in the wardrobe: {{name}}",
@@ -725,7 +727,8 @@
       "sending": "Uploading…",
       "hint": "One photo per garment. Claude tags and adds them from the chat, no AI cost.",
       "done": "{{count}} photos are waiting for Claude. In the chat: \"add the clothes I uploaded\".",
-      "failed": "{{count}} failed."
+      "failed": "{{count}} failed.",
+      "shoot": "Shoot and send to Claude"
     },
     "modeLabel": "Add mode",
     "photo": "The chosen photo",
@@ -758,7 +761,8 @@
         "hourOne": "1 hour ago",
         "hourTwo": "2 hours ago"
       }
-    }
+    },
+    "retakeFromGallery": "Another photo from gallery"
   },
   "oauth": {
     "title": "Connect to Fit Check",
@@ -1378,5 +1382,23 @@
   "update": {
     "banner": "A new version of Fit Check is available",
     "later": "Later"
+  },
+  "photos": {
+    "camera": "Take photo",
+    "library": "From gallery",
+    "denied": "No camera permission. You can allow it in the phone settings.",
+    "openSettings": "Open settings",
+    "failed": "The camera did not open. Try again or pick a photo from the gallery.",
+    "retry": "Try again",
+    "libraryFailed": "The gallery did not open or the photo could not be read. Try again.",
+    "tray": {
+      "more": "Take another",
+      "send_one": "Add the photo",
+      "send_other": "Add {{count}} photos",
+      "count": "{{count}} of {{max}} photos. Shoot another garment or add these.",
+      "full": "You have {{max}} photos. Add them; you can shoot more after.",
+      "discard": "Discard the shots",
+      "shot": "Shot {{n}}"
+    }
   }
 }
