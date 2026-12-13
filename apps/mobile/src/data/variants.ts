@@ -18,7 +18,7 @@ const failure = (r: { ok: false; reason: string }): VariantFailure => ({ ok: fal
 
 /**
  * The source garment in `colorHex`: a free recolour, or the paid AI redraw (`image: "ai"`, refused at the cap). A
- * source with no picture to recolour answers reason `no_picture`. Never throws.
+ * source whose picture still has its background answers reason `has_background` (the AI can draw it), one with no picture `no_picture`. Never throws.
  */
 export async function previewVariant(sourceId: string, colorName: ColorName, colorHex: string, image: "recolor" | "ai"): Promise<VariantPreview | VariantFailure> {
   const r = await invoke({ action: "preview", source_id: sourceId, color_name: colorName, color_hex: colorHex, image }, z.union([VariantPreviewSchema, VariantFailureSchema]), "item-variant");

@@ -13,7 +13,13 @@
   - No source picture, one outside the user's folder, or one that still has its background: no picture, with a note.
 - App: "יש לי גם בצבע אחר" in the item sheet opens `VariantSheet`: a palette colour or an exact hex, the name prefilled, a free preview before saving, and "שפר ב-AI (בתשלום)" with its price only when the recolour is rough or impossible. The save reuses the previewed picture, so nothing is recoloured or paid for twice. A source lists its variants as swatches. That read is its own query, so the wardrobe never depends on the new column.
 - Tried on Roy's real items, read-only (nothing written, nothing deployed): the light blue tee in brown #6B4E37 lands at deltaE 0.0017 and the navy waffle crew in blue-grey #6E8299 at 0.0008, both "good". See `design/screens/2026-12-13-recolor-*`. A few edge pixels of the tee label's white logo still come out warm-tinted.
-- Tests: `recolor_test.ts` (12), `mcp/variant_test.ts` (12), `item-variant/handler_test.ts` (8), `variantLive_test.ts` (1, the real codec), `packages/schema` `variant.test.ts` (8).
+- After the independent review:
+  - The recolour measures a sample of at most 250,000 pixels, with a lightness histogram instead of a sort, and computes each distinct colour once. At the worker's 2048 px maximum the whole decode, recolour, encode and thumbnail takes about 0.3 s, down from 4.3 s for the recolour alone, inside the Edge runtime's CPU limit.
+  - A preview is tied to the colour it was made for, so a colour picked while one is on its way can never be saved under the wrong name. A failed AI attempt keeps the recolour on screen.
+  - "No picture" splits in two: `has_background` (the AI can still draw it, so the AI button shows) and `no_picture` (nothing to draw from: colour swatch only).
+  - Variant pictures are named `<uid>/variants/v<ts>-…`, so a variant offers no recut or redraw of an original photo it does not have.
+  - The MCP "poor" note asks to archive the rough variant before redrawing, so no duplicate stays behind. The handler answers JSON with CORS on any unexpected error.
+- Tests: `recolor_test.ts` (12), `mcp/variant_test.ts` (12), `item-variant/handler_test.ts` (10), `variantLive_test.ts` (1, the real codec), `packages/schema` `variant.test.ts` (8), `apps/mobile` `cropPath.test.ts` (2).
 - Deploy, after Roy's go, in this order: migration 0013, then `supabase functions deploy mcp` and `item-variant`, then the web app (merge).
 - Look at: an item, then "...", then "יש לי גם בצבע אחר"; `design/screens/2026-12-13-item-variant-*`.
 

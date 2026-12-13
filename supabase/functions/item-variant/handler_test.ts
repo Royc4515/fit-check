@@ -22,7 +22,7 @@ Deno.test("preview makes the picture and saves no item", async () => {
   const res = await call(w, { action: "preview", ...brown });
   const body = await res.json();
   assertEquals([res.status, body.ok, body.image, body.recolor_quality], [200, true, "recolor", "good"]);
-  assert(body.image_path.startsWith(`${ROY}/variants/`));
+  assert(body.image_path.startsWith(`${ROY}/variants/v`));
   assertEquals(w.items.length, 0);
 });
 
@@ -53,10 +53,26 @@ Deno.test("AI preview at the cap: 402, nothing spent", async () => {
   assertEquals([res.status, (await res.json()).reason, w.enhanceCalls], [402, "budget", 0]);
 });
 
-Deno.test("no picture to recolour: 422 no_picture", async () => {
+Deno.test("no source picture: 422 no_picture, for the AI preview too (nothing to draw from, nothing spent)", async () => {
   const w = world({ source: { cutout_path: null } });
   const res = await call(w, { action: "preview", ...brown });
   assertEquals([res.status, (await res.json()).reason], [422, "no_picture"]);
+  const ai = await call(w, { action: "preview", ...brown, image: "ai" });
+  assertEquals([ai.status, (await ai.json()).reason, w.enhanceCalls], [422, "no_picture", 0]);
+});
+
+Deno.test("a source picture that still has its background: 422 has_background, the case the AI can draw", async () => {
+  const w = world();
+  w.files.set(`${ROY}/intake/1/1-cutout.png`, new Uint8Array(16 * 16 * 4).fill(255));
+  const res = await call(w, { action: "preview", ...brown });
+  assertEquals([res.status, (await res.json()).reason], [422, "has_background"]);
+});
+
+Deno.test("an unexpected throw is still a JSON 500 with CORS", async () => {
+  const w = world();
+  w.deps.store.read = () => Promise.reject(new Error("r2 down"));
+  const res = await call(w, { action: "preview", ...brown });
+  assertEquals([res.status, (await res.json()).reason, res.headers.get("access-control-allow-origin")], [500, "storage", "*"]);
 });
 
 Deno.test("a swatch save stores no picture even if paths are sent", async () => {

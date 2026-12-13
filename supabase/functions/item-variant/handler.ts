@@ -28,10 +28,22 @@ const STATUS: Record<string, number> = { not_found: 404, bad_tags: 400, budget: 
  *
  * Responses: 200 the preview or { ok, id, name } | 400 bad_input or bad_tags | 401 unauthorized | 402 budget (the
  * Google cap) or quota (the user's allowance), before any money is spent | 404 not_found | 405 | 500 storage or
- * insert | 422 no_picture (no source picture, or one that still has its background: the app then offers the AI
- * redraw or saving with a colour swatch) | 502 ai_failed.
+ * insert, or an unexpected error (still JSON with CORS) | 422 has_background (the source picture still has its
+ * background: the app offers the AI redraw or a colour swatch) or no_picture (nothing to recolour or draw from: a
+ * colour swatch only) | 502 ai_failed.
  */
 export async function handleItemVariant(req: Request, deps: ItemVariantDeps): Promise<Response> {
+  try {
+    return await handle(req, deps);
+  } catch (e) {
+    // A codec or storage throw would otherwise reach the runtime, whose bare 500 has no CORS headers: the browser
+    // then reports a network error instead of a failure the app can word.
+    console.error("item-variant", e);
+    return json(500, { ok: false, reason: "storage", message: e instanceof Error ? e.message : "Unexpected error." });
+  }
+}
+
+async function handle(req: Request, deps: ItemVariantDeps): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { ok: false, reason: "method", message: "POST only" });
   const auth = await deps.authenticate(req);
@@ -54,7 +66,8 @@ export async function handleItemVariant(req: Request, deps: ItemVariantDeps): Pr
     if (!source) return json(404, { ok: false, reason: "not_found", message: "No garment with that id in this wardrobe." });
     const pic = await variantImage(core, source, input.image, input.color_name, input.color_hex);
     if ("reason" in pic) return json(STATUS[pic.reason] ?? 500, pic);
-    if (pic.mode === "none" || !pic.image_path) return json(422, { ok: false, reason: "no_picture", message: pic.note ?? "No picture could be made." });
+    // has_background apart: only there can the paid AI redraw still draw the garment, so only there does the app offer it.
+    if (pic.mode === "none" || !pic.image_path) return json(422, { ok: false, reason: pic.missing === "has_background" ? "has_background" : "no_picture", message: pic.note ?? "No picture could be made." });
     return json(200, {
       ok: true,
       image: pic.mode,

@@ -33,7 +33,8 @@ export async function itemDuplicate(args: unknown, ctx: ToolContext, deps: Varia
   if (image.recolor_quality === "poor") {
     notes.push(
       `The free recolour is rough (${image.reasons.join("; ")}). An AI redraw (image "ai", about $${ENHANCE_PRICE_USD}) would look right: ` +
-        "offer it to Roy and do not call it without his yes.",
+        `offer it to Roy and do not call it without his yes. With his yes, item_archive this variant (${created.id}) first, then ` +
+        'call item_duplicate again with image "ai", so the wardrobe does not keep two copies.',
     );
   }
   const content: ToolContent[] = [

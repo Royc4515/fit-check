@@ -113,6 +113,11 @@ export type VariantImage = {
   reasons: string[];
   /** Why the requested mode was not used, for the caller to say. */
   note: string | null;
+  /**
+   * Why there is no picture, when there is none: `no_source` (the source has none, so the AI cannot draw from it
+   * either), `has_background` (the AI redraw can still draw it), `unreadable` or `empty`.
+   */
+  missing?: "no_source" | "has_background" | "unreadable" | "empty";
 };
 
 export type Failure = { ok: false; reason: "not_found" | "bad_tags" | "budget" | "quota" | "ai_failed" | "storage" | "insert"; message: string };
@@ -129,8 +134,13 @@ export function variantTags(source: ItemTags, colorName: ColorName, colorHex: st
 
 const isOwnPath = (userId: string, path: string | null): path is string => !!path && path.startsWith(`${userId}/`) && !path.includes("..");
 
-/** `<uid>/variants/<ts>`: every variant picture under its own new name, so the immutable cache stays correct. */
-const variantStem = (deps: VariantDeps) => `${deps.userId}/variants/${deps.now()}`;
+/**
+ * `<uid>/variants/v<ts>`: every variant picture under its own new name, so the immutable cache stays correct.
+ */
+// don't touch / the "v": a name that starts with digits matches the intake's "<ts>-cutout.png" pattern, and the item
+// screen and the MCP tools would then look for an original photo `<ts>.jpg` that does not exist and offer a recut
+// and a paid redraw that can only fail (2026-12-13 review).
+const variantStem = (deps: VariantDeps) => `${deps.userId}/variants/v${deps.now()}`;
 
 /** True when this path is a variant picture this user made (the app's save sends back the preview's paths). */
 export const isOwnVariantPath = (userId: string, path: string | null) => isOwnPath(userId, path) && path!.startsWith(`${userId}/variants/`);
@@ -143,7 +153,15 @@ async function storePair(deps: VariantDeps, stem: string, png: Uint8Array): Prom
   return { image, thumb };
 }
 
-const none = (note: string | null): VariantImage => ({ mode: "none", image_path: null, thumb_path: null, recolor_quality: null, reasons: [], note });
+const none = (note: string | null, missing?: VariantImage["missing"]): VariantImage => ({
+  mode: "none",
+  image_path: null,
+  thumb_path: null,
+  recolor_quality: null,
+  reasons: [],
+  note,
+  ...(missing ? { missing } : {}),
+});
 
 /**
  * Makes the variant's picture. "recolor" never fails the request: a missing or unreadable source cutout, or one that
@@ -154,7 +172,7 @@ export async function variantImage(deps: VariantDeps, source: SourceRow, mode: V
   if (mode === "none") return none(null);
   const sourcePath = source.cutout_path;
   // don't touch / the user check on the path: a row's cutout_path is data, and the store would read any key.
-  if (!isOwnPath(deps.userId, sourcePath)) return none("The source has no picture to start from, so the variant shows a colour swatch.");
+  if (!isOwnPath(deps.userId, sourcePath)) return none("The source has no picture to start from, so the variant shows a colour swatch.", "no_source");
 
   if (mode === "ai") {
     const spent = await deps.googleSpend();
@@ -173,14 +191,14 @@ export async function variantImage(deps: VariantDeps, source: SourceRow, mode: V
 
   const bytes = await deps.store.read(sourcePath);
   const decoded = bytes ? await deps.codec.decode(bytes).catch(() => null) : null;
-  if (!decoded) return none("The source picture could not be read, so the variant shows a colour swatch.");
+  if (!decoded) return none("The source picture could not be read, so the variant shows a colour swatch.", "unreadable");
   // A crop whose background was never removed is opaque everywhere: recolouring it would tint the floor and the
   // closet behind the garment too.
   let transparent = 0;
   for (let i = 3; i < decoded.rgba.length; i += 4) if (decoded.rgba[i]! < 128) transparent++;
-  if (transparent < decoded.rgba.length / 4 / 50) return none("The source picture still has its background, so it cannot be recoloured; the variant shows a colour swatch (an AI redraw can draw it).");
+  if (transparent < decoded.rgba.length / 4 / 50) return none("The source picture still has its background, so it cannot be recoloured; the variant shows a colour swatch (an AI redraw can draw it).", "has_background");
   const out = recolorPixels(decoded.rgba, colorHex);
-  if (!out) return none("The source picture has no garment pixels to recolour.");
+  if (!out) return none("The source picture has no garment pixels to recolour.", "empty");
   const png = await deps.codec.encodePng(decoded.width, decoded.height, out.pixels);
   const stored = await storePair(deps, variantStem(deps), png);
   if (!stored) return fail("storage", "The recoloured picture could not be stored.");

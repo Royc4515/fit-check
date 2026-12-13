@@ -35,7 +35,7 @@ export type RecolorStats = {
   resultLightnessSd: number;
   /** Standard deviation of chroma in the source: high for two-colour garments (stripes, colour blocks, prints). */
   sourceChromaSd: number;
-  /** Pixels with alpha above OPAQUE_MIN that were recoloured. */
+  /** Pixels with alpha above OPAQUE_MIN among those measured (every pixel of a small image, a sample of a large one). */
   opaquePixels: number;
 };
 
@@ -64,14 +64,30 @@ const CHROMATIC_FULL = 0.035;
 /** Patterns one global shift recolours well. Stripes, check, print and denim (blue warp, white weft) do not. */
 const SAFE_PATTERNS = new Set(["solid", "melange"]);
 
-const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+/** sRGB byte to linear light, precomputed: the per-pixel pow was most of the recolour's CPU time. */
+const SRGB_TO_LINEAR = (() => {
+  const t = new Float64Array(256);
+  for (let i = 0; i < 256; i++) {
+    const c = i / 255;
+    t[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }
+  return t;
+})();
 const linearToSrgb = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+/**
+ * Stats are measured on at most this many pixels, spread evenly over the image. The mean and spreads of a quarter
+ * million pixels match the full image to the third decimal, and a 2048 px cutout has four million (2026-12-13 review:
+ * measuring every pixel took most of the Edge Function's CPU budget).
+ */
+const SAMPLE_PIXELS = 250_000;
+/** Lightness histogram bins for the percentiles, instead of sorting every sample. */
+const L_BINS = 1024;
 
 /** sRGB 0-255 to OKLab (Bjorn Ottosson's matrices). */
 export function rgbToOklab(r: number, g: number, b: number): Lab {
-  const lr = srgbToLinear(r / 255);
-  const lg = srgbToLinear(g / 255);
-  const lb = srgbToLinear(b / 255);
+  const lr = SRGB_TO_LINEAR[r & 255]!;
+  const lg = SRGB_TO_LINEAR[g & 255]!;
+  const lb = SRGB_TO_LINEAR[b & 255]!;
   const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
   const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
   const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
@@ -106,46 +122,60 @@ export const deltaE = (x: Lab, y: Lab) => Math.hypot(x.L - y.L, x.a - y.a, x.b -
 
 type Moments = { mean: Lab; lSd: number; chromaSd: number; lLow: number; lHigh: number; count: number };
 
-/** Alpha-weighted mean and spreads of the opaque pixels; null when there are none. */
-function moments(px: Uint8Array): Moments | null {
+/** Pixel step that keeps a measurement under SAMPLE_PIXELS; 1 for anything small (the tests' fixtures). */
+const sampleStride = (px: Uint8Array) => Math.max(1, Math.ceil(px.length / 4 / SAMPLE_PIXELS));
+
+/**
+ * Alpha-weighted mean and spreads of the opaque pixels, read every `stride` pixels; null when there are none. One pass
+ * of sums (variance as E[x^2] - E[x]^2) and a lightness histogram for the percentiles, so memory stays flat.
+ */
+function moments(px: Uint8Array, stride: number): Moments | null {
   let w = 0;
   let sL = 0;
   let sA = 0;
   let sB = 0;
+  let sL2 = 0;
+  let sC = 0;
+  let sC2 = 0;
   let count = 0;
-  const ls: number[] = [];
-  const cs: number[] = [];
-  const ws: number[] = [];
-  for (let i = 0; i < px.length; i += 4) {
+  const hist = new Uint32Array(L_BINS);
+  for (let i = 0; i < px.length; i += 4 * stride) {
     const alpha = px[i + 3]!;
     if (alpha <= OPAQUE_MIN) continue;
     const lab = rgbToOklab(px[i]!, px[i + 1]!, px[i + 2]!);
     const wt = alpha / 255;
+    const c = Math.hypot(lab.a, lab.b);
     w += wt;
     sL += lab.L * wt;
     sA += lab.a * wt;
     sB += lab.b * wt;
-    ls.push(lab.L);
-    cs.push(Math.hypot(lab.a, lab.b));
-    ws.push(wt);
+    sL2 += lab.L * lab.L * wt;
+    sC += c * wt;
+    sC2 += c * c * wt;
+    hist[Math.min(L_BINS - 1, Math.max(0, Math.floor(lab.L * L_BINS)))]!++;
     count++;
   }
   if (count === 0 || w === 0) return null;
   const mean = { L: sL / w, a: sA / w, b: sB / w };
-  let vL = 0;
-  let mC = 0;
-  for (let i = 0; i < count; i++) mC += cs[i]! * ws[i]!;
-  mC /= w;
-  let vC = 0;
-  for (let i = 0; i < count; i++) {
-    vL += (ls[i]! - mean.L) ** 2 * ws[i]!;
-    vC += (cs[i]! - mC) ** 2 * ws[i]!;
-  }
-  const sorted = [...ls].sort((x, y) => x - y);
+  const mC = sC / w;
   // 2nd and 98th percentiles: the real range of the fabric, ignoring a few specks at the cutout's edge.
-  const lLow = sorted[Math.floor((sorted.length - 1) * 0.02)]!;
-  const lHigh = sorted[Math.floor((sorted.length - 1) * 0.98)]!;
-  return { mean, lSd: Math.sqrt(vL / w), chromaSd: Math.sqrt(vC / w), lLow, lHigh, count };
+  const percentile = (q: number) => {
+    const rank = Math.floor((count - 1) * q);
+    let seen = 0;
+    for (let bin = 0; bin < L_BINS; bin++) {
+      seen += hist[bin]!;
+      if (seen > rank) return (bin + 0.5) / L_BINS;
+    }
+    return 1;
+  };
+  return {
+    mean,
+    lSd: Math.sqrt(Math.max(0, sL2 / w - mean.L * mean.L)),
+    chromaSd: Math.sqrt(Math.max(0, sC2 / w - mC * mC)),
+    lLow: percentile(0.02),
+    lHigh: percentile(0.98),
+    count,
+  };
 }
 
 /**
@@ -156,7 +186,8 @@ export function recolorPixels(rgba: Uint8Array | Uint8ClampedArray, targetHex: s
   const target = hexToOklab(targetHex);
   const px = rgba instanceof Uint8Array ? rgba : new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength);
   if (!target || px.length % 4 !== 0) return null;
-  const src = moments(px);
+  const stride = sampleStride(px);
+  const src = moments(px, stride);
   if (!src) return null;
 
   // Lightness spread that still fits [0.02, 0.98] around the target; 1 keeps the source texture exactly.
@@ -169,6 +200,23 @@ export function recolorPixels(rgba: Uint8Array | Uint8ClampedArray, targetHex: s
   scale = Math.max(0.35, scale);
 
   const fabricChromatic = Math.min(1, Math.max(0, (Math.hypot(src.mean.a, src.mean.b) - CHROMATIC_FROM) / (CHROMATIC_FULL - CHROMATIC_FROM)));
+  /** The new colour of one source colour; a pure function of it, so each distinct colour is computed once. */
+  const recolour = (r: number, g: number, b: number): number => {
+    const lab = rgbToOklab(r, g, b);
+    const z = Math.abs(lab.L - src.mean.L) / Math.max(src.lSd, MIN_FABRIC_SD);
+    const far = Math.min(1, Math.max(0, (z - OUTLIER_FROM) / (OUTLIER_TO - OUTLIER_FROM)));
+    const neutral = Math.min(1, Math.max(0, (NEUTRAL_NONE - Math.hypot(lab.a, lab.b)) / (NEUTRAL_NONE - NEUTRAL_FULL)));
+    const keep = far * neutral * fabricChromatic;
+    if (keep >= 1) return (r << 16) | (g << 8) | b;
+    const shifted = { L: target.L + (lab.L - src.mean.L) * scale, a: target.a + (lab.a - src.mean.a), b: target.b + (lab.b - src.mean.b) };
+    const [nr, ng, nb] = oklabToRgb({
+      L: shifted.L + (lab.L - shifted.L) * keep,
+      a: shifted.a + (lab.a - shifted.a) * keep,
+      b: shifted.b + (lab.b - shifted.b) * keep,
+    });
+    return (nr << 16) | (ng << 8) | nb;
+  };
+  const cache = new Map<number, number>();
   const out = new Uint8Array(px.length);
   for (let i = 0; i < px.length; i += 4) {
     const alpha = px[i + 3]!;
@@ -181,29 +229,18 @@ export function recolorPixels(rgba: Uint8Array | Uint8ClampedArray, targetHex: s
       out[i + 2] = px[i + 2]!;
       continue;
     }
-    const lab = rgbToOklab(px[i]!, px[i + 1]!, px[i + 2]!);
-    const z = Math.abs(lab.L - src.mean.L) / Math.max(src.lSd, MIN_FABRIC_SD);
-    const far = Math.min(1, Math.max(0, (z - OUTLIER_FROM) / (OUTLIER_TO - OUTLIER_FROM)));
-    const neutral = Math.min(1, Math.max(0, (NEUTRAL_NONE - Math.hypot(lab.a, lab.b)) / (NEUTRAL_NONE - NEUTRAL_FULL)));
-    const keep = far * neutral * fabricChromatic;
-    if (keep >= 1) {
-      out[i] = px[i]!;
-      out[i + 1] = px[i + 1]!;
-      out[i + 2] = px[i + 2]!;
-      continue;
+    const key = (px[i]! << 16) | (px[i + 1]! << 8) | px[i + 2]!;
+    let rgb = cache.get(key);
+    if (rgb === undefined) {
+      rgb = recolour(px[i]!, px[i + 1]!, px[i + 2]!);
+      cache.set(key, rgb);
     }
-    const shifted = { L: target.L + (lab.L - src.mean.L) * scale, a: target.a + (lab.a - src.mean.a), b: target.b + (lab.b - src.mean.b) };
-    const [r, g, b] = oklabToRgb({
-      L: shifted.L + (lab.L - shifted.L) * keep,
-      a: shifted.a + (lab.a - shifted.a) * keep,
-      b: shifted.b + (lab.b - shifted.b) * keep,
-    });
-    out[i] = r;
-    out[i + 1] = g;
-    out[i + 2] = b;
+    out[i] = rgb >> 16;
+    out[i + 1] = (rgb >> 8) & 255;
+    out[i + 2] = rgb & 255;
   }
 
-  const res = moments(out)!;
+  const res = moments(out, stride)!;
   return {
     pixels: out,
     stats: {

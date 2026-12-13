@@ -13,22 +13,28 @@ type Props = {
   item: Item;
   open: boolean;
   onClose: () => void;
-  /** The new variant is saved: the screen reloads the wardrobe and opens it. */
+  /** The new variant is saved: the screen reloads, and the variant appears in this item's list. */
   onSaved: (id: string) => void;
 };
 
 /** What the sheet is doing; each step's failure stays with it until the next action (an error belongs to its action). */
 type Step =
   | { kind: "idle" }
-  | { kind: "previewing"; ai: boolean }
-  | { kind: "shown"; preview: VariantPreview }
-  | { kind: "noPicture" }
-  | { kind: "failed"; reason: string; preview?: VariantPreview }
-  | { kind: "saving"; preview: VariantPreview | null };
+  | { kind: "previewing"; ai: boolean; earlier?: Shown }
+  | { kind: "shown"; preview: Shown }
+  /** `canDraw`: the source picture still has its background, which the paid AI can draw from; false when there is no picture at all. */
+  | { kind: "noPicture"; canDraw: boolean }
+  | { kind: "failed"; reason: string; preview?: Shown }
+  | { kind: "saving"; preview: Shown | null };
+
+/**
+ * A preview together with the colour it was made for. The save sends this colour, never the one picked since, so a
+ * picture can never be saved under another colour's name and tags (2026-12-13 review).
+ */
+type Shown = VariantPreview & { color: ColorName; hex: string };
 
 const HEX = /^#?([0-9A-Fa-f]{6})$/;
 const PREVIEW_ASPECT = 4 / 3;
-const PREVIEW_WIDTH = 200;
 
 /** The first colour that is not the item's own: the sheet never opens on "the same colour". */
 const firstOther = (own: ColorName) => COLOR_NAMES.find((c) => c !== own) ?? COLOR_NAMES[0];
@@ -47,6 +53,8 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
   // Once the user typed a name, a colour change no longer rewrites it.
   const nameEdited = useRef(false);
   const [step, setStep] = useState<Step>({ kind: "idle" });
+  // Bumped by every colour change and every new preview: an answer for an earlier one is dropped on arrival.
+  const generation = useRef(0);
   const [quote, setQuote] = useState<IntakeQuoteResult | null>(null);
 
   const typedHex = HEX.exec(hexText.trim());
@@ -63,26 +71,39 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
     };
   }, [open, quote]);
 
-  const pickColor = (c: ColorName) => {
-    setColor(c);
+  /** A new colour drops the preview, and any preview still on its way. Ignored while saving: the save is already sent. */
+  const changeColour = (apply: () => void) => {
+    if (step.kind === "saving") return;
+    generation.current++;
+    apply();
     setStep({ kind: "idle" });
-    if (!nameEdited.current) setName(variantName(item.name, item.tags.color_name, c));
   };
+
+  const pickColor = (c: ColorName) =>
+    changeColour(() => {
+      setColor(c);
+      if (!nameEdited.current) setName(variantName(item.name, item.tags.color_name, c));
+    });
 
   const preview = async (ai: boolean) => {
-    setStep({ kind: "previewing", ai });
-    const r = await previewVariant(item.id, color, hex, ai ? "ai" : "recolor");
-    if (r.ok) setStep({ kind: "shown", preview: r });
-    else if (r.reason === "no_picture") setStep({ kind: "noPicture" });
-    else setStep((s) => ({ kind: "failed", reason: r.reason, preview: s.kind === "shown" ? s.preview : undefined }));
+    // Kept so a failed AI attempt falls back to the recolour already on screen instead of an empty sheet.
+    const earlier = step.kind === "shown" ? step.preview : undefined;
+    const mine = ++generation.current;
+    const asked = { color, hex };
+    setStep({ kind: "previewing", ai, earlier });
+    const r = await previewVariant(item.id, asked.color, asked.hex, ai ? "ai" : "recolor");
+    if (mine !== generation.current) return;
+    if (r.ok) setStep({ kind: "shown", preview: { ...r, ...asked } });
+    else if (r.reason === "has_background" || r.reason === "no_picture") setStep({ kind: "noPicture", canDraw: r.reason === "has_background" });
+    else setStep({ kind: "failed", reason: r.reason, preview: earlier });
   };
 
-  const save = async (shown: VariantPreview | null) => {
+  const save = async (shown: Shown | null) => {
     setStep({ kind: "saving", preview: shown });
     const r = await saveVariant({
       sourceId: item.id,
-      colorName: color,
-      colorHex: hex,
+      colorName: shown?.color ?? color,
+      colorHex: shown?.hex ?? hex,
       name: name.trim(),
       image: shown ? shown.image : "none",
       imagePath: shown?.image_path ?? null,
@@ -92,7 +113,8 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
     else setStep({ kind: "failed", reason: r.reason, preview: shown ?? undefined });
   };
 
-  const shown = step.kind === "shown" ? step.preview : step.kind === "failed" || step.kind === "saving" ? (step.preview ?? null) : null;
+  const shown =
+    step.kind === "shown" ? step.preview : step.kind === "failed" || step.kind === "saving" ? (step.preview ?? null) : step.kind === "previewing" ? (step.earlier ?? null) : null;
   const busy = step.kind === "previewing" || step.kind === "saving";
   const price = quote?.ok ? `$${quote.price_usd.toFixed(3)}` : null;
   const aiLabel = price ? t("item.variant.aiPrice", { price }) : t("item.variant.ai");
@@ -100,7 +122,7 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
 
   return (
     <Sheet open={open} onClose={onClose} title={t("item.variant.title")}>
-      <View style={{ gap: 16 }}>
+      <View className="gap-4">
         <Row
           title={t("item.spec.color")}
           unsure={false}
@@ -114,10 +136,7 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
         <TextField
           label={t("item.variant.hex")}
           value={hexText}
-          onChangeText={(v) => {
-            setHexText(v);
-            setStep({ kind: "idle" });
-          }}
+          onChangeText={(v) => changeColour(() => setHexText(v))}
           placeholder={COLOR_HEX[color]}
           maxLength={7}
         />
@@ -133,7 +152,7 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
         />
 
         {shown ? (
-          <View style={{ width: PREVIEW_WIDTH }}>
+          <View className="w-1/2">
             <PhotoTile uri={shown.url} aspect={PREVIEW_ASPECT} accessibilityLabel={t("item.variant.picture")} />
           </View>
         ) : null}
@@ -147,11 +166,11 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
             <StatusLine variant="ok" message={t("item.variant.good")} />
           )
         ) : null}
-        {step.kind === "noPicture" ? <StatusLine message={t("item.variant.noPicture")} /> : null}
+        {step.kind === "noPicture" ? <StatusLine message={t(step.canDraw ? "item.variant.noPicture" : "item.variant.noSource")} /> : null}
         {step.kind === "failed" ? <StatusLine variant="error" message={failureMessage(t, step.reason)} /> : null}
 
-        <View className="flex-row flex-wrap items-center" style={{ columnGap: 12, rowGap: 8 }}>
-          {shown ? (
+        <View className="flex-row flex-wrap items-center gap-x-3 gap-y-2">
+          {shown && step.kind !== "previewing" ? (
             <Button variant="ink" label={t("item.variant.save")} disabled={busy || !nameOk} onPress={() => void save(shown)} />
           ) : step.kind === "noPicture" ? (
             <Button variant="ink" label={t("item.variant.saveNoPicture")} disabled={busy || !nameOk} onPress={() => void save(null)} />
@@ -159,7 +178,7 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
             <Button variant="ink" label={t("item.variant.preview")} disabled={busy} onPress={() => void preview(false)} />
           )}
           {/* Paid: offered only when the free recolour is rough or impossible, never pressed for the user. */}
-          {(shown?.recolor_quality === "poor" && shown.image === "recolor") || step.kind === "noPicture" ? (
+          {(shown?.recolor_quality === "poor" && shown.image === "recolor") || (step.kind === "noPicture" && step.canDraw) ? (
             <Button variant="text" label={aiLabel} disabled={busy} onPress={() => void preview(true)} />
           ) : null}
         </View>
