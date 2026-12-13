@@ -6,7 +6,7 @@ function assertEquals(actual: unknown, expected: unknown) {
 }
 const assert = (v: boolean) => assertEquals(v, true);
 const assertFalse = (v: boolean) => assertEquals(v, false);
-import { budgetWindow, RangeSchema, safeEqual, withBudgets } from "./core.ts";
+import { budgetWindow, FEATURES, featureHealth, israelDayStart, RangeSchema, safeEqual, withBudgets } from "./core.ts";
 
 Deno.test("RangeSchema accepts real ordered days only", () => {
   assert(RangeSchema.safeParse({ from: "2026-11-01", to: "2026-11-07" }).success);
@@ -59,4 +59,27 @@ Deno.test("withBudgets: a past month gets its meter and name, but no 'features s
   });
   assertEquals(past.kpis.map((k) => k.label), ["תקציב Google בנובמבר"]);
   assertEquals(past.alerts, []);
+});
+
+Deno.test("israelDayStart: midnight in Israel, winter and summer", () => {
+  assertEquals(israelDayStart("2026-12-13").toISOString(), "2026-12-12T22:00:00.000Z");
+  assertEquals(israelDayStart("2026-07-01").toISOString(), "2026-06-30T21:00:00.000Z");
+});
+
+Deno.test("featureHealth: every feature, in order, with counts and the last failure", () => {
+  const out = featureHealth([
+    { task: "separate", ok: 0, failed: 4, last: { error: "HTTP 503 " + "x".repeat(300), at: "2026-11-27T10:00:00Z" } },
+    { task: "tag", ok: 12, failed: 0, last: null },
+  ]);
+  assertEquals(out.map((f) => f.key), FEATURES.map((f) => f.task));
+  assertEquals(out[0].ok, 0);
+  assertEquals(out[0].failed, 4);
+  assertEquals(out[0].lastFailedAt, "2026-11-27T10:00:00Z");
+  assert((out[0].lastError ?? "").startsWith("HTTP 503"));
+  assert((out[0].lastError ?? "").length <= 120);
+  assertEquals(out.find((f) => f.key === "tag")?.ok, 12);
+  // a feature with no row reads as idle (0 and 0), not as missing
+  const tryon = out.find((f) => f.key === "tryon");
+  assertEquals((tryon?.ok ?? -1) + (tryon?.failed ?? -1), 0);
+  assertEquals(tryon?.lastError, undefined);
 });
