@@ -63,3 +63,25 @@ export async function fetchVariantIds(itemId: string): Promise<string[] | null> 
   if (error) return null;
   return (data ?? []).map((r: { id: string }) => r.id);
 }
+
+/**
+ * The garment a colour variant was made from, or null: not a variant, its source is gone, or the read failed. Asked
+ * when the item's sheet opens, so the wardrobe read never depends on the variant_of column.
+ */
+export async function fetchVariantSource(itemId: string): Promise<string | null> {
+  if (isPreview()) return null;
+  const { data, error } = await supabase.from("items").select("variant_of").eq("id", itemId).maybeSingle();
+  if (error || !data) return null;
+  const source = (data as { variant_of: string | null }).variant_of;
+  return typeof source === "string" ? source : null;
+}
+
+/**
+ * The paid AI picture of a colour variant (Roy, 2026-12-13: a variant has no photo of its own, so the usual redraw had
+ * nothing to start from). The same item-variant call as the sheet's "improve with AI": the source garment's picture,
+ * redrawn in the variant's colour, refused before anything is spent at the Google cap or the user's allowance. It
+ * returns the new picture's paths; the caller sets them on the variant. Never throws.
+ */
+export function redrawVariant(sourceId: string, colorName: ColorName, colorHex: string): Promise<VariantPreview | VariantFailure> {
+  return previewVariant(sourceId, colorName, colorHex, "ai");
+}

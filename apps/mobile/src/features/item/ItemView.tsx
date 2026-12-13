@@ -81,17 +81,17 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
   const [imageStatus, setImageStatus] = useState<ImageStatus | null>(null);
   // The picture is being redone in place: it pulses until the new one is there, which then fades in slowly. Only
   // then: a fade on the first display would fight the shared-element flight (the origin hides on display).
-  const redoing = imageStatus?.kind === "replacing" || imageStatus?.kind === "recutting";
+  const redoing = imageStatus?.kind === "replacing" || imageStatus?.kind === "recutting" || imageStatus?.kind === "drawing";
   const heroPulse = usePulse(redoing);
   const [revealNext, setRevealNext] = useState(false);
   const reportImage = useCallback((next: ImageStatus | null) => {
-    if (next?.kind === "replacing" || next?.kind === "recutting") setRevealNext(true);
+    if (next?.kind === "replacing" || next?.kind === "recutting" || next?.kind === "drawing") setRevealNext(true);
     // No new picture is coming: the next change of address is an ordinary one and takes no slow fade.
     if (next?.kind === "failed") setRevealNext(false);
     setImageStatus(next);
   }, []);
   // A reload mid-upload would lose the new picture; the automatic updater offers instead (#102).
-  useHoldUpdates(imageStatus?.kind === "replacing" || imageStatus?.kind === "recutting");
+  useHoldUpdates(redoing);
 
   useEffect(() => {
     // Hardware back is an Android thing; react-native-web's BackHandler is a stub that logs an error.
@@ -166,6 +166,8 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
       <WaitLine message={t("item.edit.replacing")} clock />
     ) : imageStatus.kind === "recutting" ? (
       <WaitLine message={t("item.recut.busy")} clock />
+    ) : imageStatus.kind === "drawing" ? (
+      <WaitLine message={t("item.variant.drawing")} clock />
     ) : imageStatus.kind === "kept-uncut" ? (
       <StatusLine message={t("item.image.keptUncut")} action={{ label: t("ui.close"), onPress: () => setImageStatus(null) }} />
     ) : imageStatus.kind === "photo" ? (
