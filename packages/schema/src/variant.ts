@@ -61,6 +61,7 @@ export const ItemVariantInputSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("preview"),
     source_id: z.string().uuid(),
+    color_name: z.enum(COLOR_NAMES),
     color_hex: hex,
     image: z.enum(["recolor", "ai"]).default("recolor"),
   }),
@@ -87,6 +88,7 @@ export const VariantPreviewSchema = z.object({
   reasons: z.array(z.string()),
 });
 export const VariantSavedSchema = z.object({ ok: z.literal(true), id: z.string().uuid(), name: z.string() });
+/** `reason`: not_found, bad_tags, budget, quota, ai_failed, storage, insert, bad_input, unauthorized, method. */
 export const VariantFailureSchema = z.object({ ok: z.literal(false), reason: z.string(), message: z.string() });
 export const ItemVariantResultSchema = z.union([VariantPreviewSchema, VariantSavedSchema, VariantFailureSchema]);
 export type ItemVariantResult = z.infer<typeof ItemVariantResultSchema>;

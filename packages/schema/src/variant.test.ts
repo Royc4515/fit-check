@@ -33,10 +33,10 @@ describe("variantPrompt", () => {
 describe("ItemVariantInputSchema", () => {
   const id = "8f613ffe-cf2c-4de6-b399-90aa00c5682d";
   it("preview defaults to the free recolour", () => {
-    expect(ItemVariantInputSchema.parse({ action: "preview", source_id: id, color_hex: "#6B4E37" })).toMatchObject({ image: "recolor" });
+    expect(ItemVariantInputSchema.parse({ action: "preview", source_id: id, color_name: "brown", color_hex: "#6B4E37" })).toMatchObject({ image: "recolor" });
   });
   it("rejects a bad hex and an unknown colour", () => {
-    expect(ItemVariantInputSchema.safeParse({ action: "preview", source_id: id, color_hex: "brown" }).success).toBe(false);
+    expect(ItemVariantInputSchema.safeParse({ action: "preview", source_id: id, color_name: "brown", color_hex: "brown" }).success).toBe(false);
     expect(
       ItemVariantInputSchema.safeParse({ action: "save", source_id: id, color_name: "teal", color_hex: "#000000", name: "Tee", image: "none", image_path: null, thumb_path: null }).success,
     ).toBe(false);
