@@ -9,6 +9,7 @@ import { quoteRedraw, saveRedrawSpec } from "../../data/redraw";
 import { failureMessage, isRetryable } from "../intake/failure";
 import { normalizeTags } from "../intake/tagRules";
 import { RedrawComposer } from "../redraw/RedrawComposer";
+import { VariantSheet } from "./VariantSheet";
 import { colorHexFor, type ItemEdits } from "./edit";
 import { recutReplacesImproved } from "./recut";
 
@@ -83,6 +84,9 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
   const [drawError, setDrawError] = useState<string | null>(null);
   const canRedraw = sourceCropPath(item.cutout_path) !== null;
   const [recutting, setRecutting] = useState(false);
+  // The variant sheet: mounted from its first opening, with a fresh key per opening so it starts clean each time.
+  const [variantOpen, setVariantOpen] = useState(false);
+  const [variantKey, setVariantKey] = useState(0);
   // A ref, not the state: the retry on the failure line is a closure from an earlier render.
   const recutBusy = useRef(false);
 
@@ -268,10 +272,30 @@ export function ItemActions({ item, edits, open, onClose, onRemoved, beforeRemov
                 disabled={recutting}
               />
             ) : null}
+            <ListRow
+              label={t("item.variant.row")}
+              onPress={() => {
+                close();
+                setVariantKey((n) => n + 1);
+                setVariantOpen(true);
+              }}
+            />
             <ListRow label={t("item.edit.remove")} onPress={() => setStep("remove")} />
           </View>
         )}
       </Sheet>
+      {variantKey > 0 ? (
+        <VariantSheet
+          key={variantKey}
+          item={item}
+          open={variantOpen}
+          onClose={() => setVariantOpen(false)}
+          onSaved={() => {
+            setVariantOpen(false);
+            edits.reload?.();
+          }}
+        />
+      ) : null}
       {composing ? (
         <RedrawComposer
           key={opening}

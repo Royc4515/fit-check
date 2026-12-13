@@ -589,6 +589,26 @@
       "failed": "Not saved. {{reason}}",
       "failedUnknown": "Check the connection and try again.",
       "retry": "Try again"
+    },
+    "variant": {
+      "row": "I also have it in another colour",
+      "title": "Same garment, another colour",
+      "hex": "Colour code (optional)",
+      "hexBad": "A colour code looks like #6B4E37. The list colour is used meanwhile.",
+      "name": "Name",
+      "preview": "Show how it will look",
+      "previewing": "Recolouring the picture",
+      "drawing": "Drawing with AI, up to half a minute",
+      "picture": "The picture in the new colour",
+      "good": "The colour is changed. If it looks right, save it.",
+      "poor": "The recolour is rough (stripes, a print, or a colour far from the original). An AI drawing will look right.",
+      "ai": "Improve with AI (paid)",
+      "aiPrice": "Improve with AI (paid, {{price}})",
+      "save": "Save to wardrobe",
+      "saving": "Saving",
+      "saveNoPicture": "Save with a colour square",
+      "noPicture": "This garment has no picture to recolour. It can be drawn with AI, or saved with a colour square.",
+      "variants": "The same garment in other colours"
     }
   },
   "auth": {
