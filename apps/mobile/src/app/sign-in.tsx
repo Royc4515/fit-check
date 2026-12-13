@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createURL } from "expo-linking";
-import { Platform, ScrollView, Text, View } from "react-native";
+import { Platform, Text, useWindowDimensions, View } from "react-native";
+import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Monogram } from "../components/brand/Monogram";
-import { CoverPhoto } from "../components/brand/CoverPhoto";
+import { LayeredCover } from "../components/brand/LayeredCover";
 import { Button, Display, MetaLink, StatusLine } from "../components/ui";
 import { useDayContext } from "../data/useDayContext";
 import { signInWithGoogle } from "../features/auth/signIn";
+import { SignInStory } from "../features/auth/SignInStory";
 import { BuiltBy } from "../features/profile/BuiltBy";
 import { layout } from "../theme/tokens";
 
@@ -16,8 +18,19 @@ import { layout } from "../theme/tokens";
 const PRIVACY_HREF = Platform.OS === "web" ? "/privacy" : createURL("privacy");
 
 /**
+ * The cover's height as a share of the window. At 0.37 the Google button stays on screen at 1366x768 and 1280x800 (the
+ * rest of the hero takes about 490px); on a 390x844 phone the cap does not bind.
+ */
+const COVER_SHARE = 0.37;
+
+/** How much of the story under the hero shows on a tall screen: its rule and label, the cue that there is more. */
+const STORY_PEEK = 48;
+
+/**
  * Sign-in, laid out as a magazine cover (DESIGN.md section 8, Kinfolk): the app name is the one serif moment, the
- * cover photo (CoverPhoto) is the one object, and the Google button is the screen's single primary action in the thumb zone.
+ * cover (LayeredCover) is the one object, and the Google button is the screen's single primary action in the thumb zone.
+ * Under it, for a visitor who scrolls, a short story of what the app does (SignInStory); the hero still fills the
+ * window, so the button never moves below the fold for it.
  * Google is the only provider (PRD section 2). Shown only while signed out; the root layout's route guard keeps
  * signed-in users away from it. A cancelled sign-in shows nothing; only a real failure gets a message.
  */
@@ -29,6 +42,14 @@ export default function SignIn() {
   const locale = i18n.language === "en" ? "en" : "he";
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const { height: viewport } = useWindowDimensions();
+  // The page's scroll, on the UI thread: the cover and the story's pictures move with it, never through React state.
+  const scrollY = useSharedValue(0);
+  const heroHeight = useSharedValue(0);
+  const storyTop = useSharedValue(Number.NaN);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.set(e.contentOffset.y);
+  });
 
   const onPress = async () => {
     setBusy(true);
@@ -40,11 +61,13 @@ export default function SignIn() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-ivory" contentContainerStyle={{ flexGrow: 1 }}>
-      {/* flexGrow keeps the button at the bottom on tall screens; short screens scroll instead of clipping it. */}
+    <Animated.ScrollView className="flex-1 bg-ivory" onScroll={onScroll} scrollEventThrottle={16}>
+      {/* The hero is a window tall less the peek, so the button sits at the bottom on tall screens; short screens
+          scroll instead of clipping it. */}
       <View
+        onLayout={(e) => heroHeight.set(e.nativeEvent.layout.height)}
         style={{
-          flexGrow: 1,
+          minHeight: viewport - STORY_PEEK,
           width: "100%",
           maxWidth: layout.maxContentWidth,
           alignSelf: "center",
@@ -73,7 +96,7 @@ export default function SignIn() {
             button. Capped width: one object in a lot of air, not a poster. */}
         <View style={{ flexGrow: 1, justifyContent: "center", paddingVertical: 48 }}>
           <View style={{ width: "72%", alignSelf: "center" }}>
-            <CoverPhoto />
+            <LayeredCover scrollY={scrollY} mode={{ kind: "hero", heroHeight }} heightShare={COVER_SHARE} />
           </View>
         </View>
         <Text className="mb-3 font-body text-body-sm text-ink-soft">{t("auth.prompt")}</Text>
@@ -87,6 +110,18 @@ export default function SignIn() {
           <BuiltBy />
         </View>
       </View>
-    </ScrollView>
+      <View
+        onLayout={(e) => storyTop.set(e.nativeEvent.layout.y)}
+        style={{
+          width: "100%",
+          maxWidth: layout.maxContentWidth,
+          alignSelf: "center",
+          paddingHorizontal: layout.gutter,
+          paddingBottom: insets.bottom + 96,
+        }}
+      >
+        <SignInStory scrollY={scrollY} top={storyTop} />
+      </View>
+    </Animated.ScrollView>
   );
 }

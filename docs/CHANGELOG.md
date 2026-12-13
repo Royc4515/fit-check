@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-13 (Sign-in cover in layers, and "how it works")
+
+- Why: Roy sent a video of scroll sites built from image layers with Nano Banana 3 ("I want this") and left the choice to the lead. The only screen a visitor sees is the sign-in, so that is where it went.
+- No model and no cost: the cover was already cut out, so `scripts/split-cover.py` splits it locally into sweater, shirt, trousers and loafers (alpha, then colour for the shirt over the knit, with a small matte at their seam). Stacked, the layers are the old cover.
+- `LayeredCover` replaces `CoverPhoto`. The four layers arrive back to front once all have loaded; in the hero they rise at different speeds as it scrolls away and lean toward a desktop mouse. Under the Google button, `SignInStory`: three chapters (every garment on its own, one outfit every morning, Shabbat planned ahead), each with a small copy of the cover that moves into its pose as it scrolls to the middle of the window. Reduced motion: a fade, and each chapter shows its pose still.
+- Limit: the knit under the shirt is not in the photo; a 24px strip is filled, so the shirt may move at most 16 frame px against the sweater (`SEAM_LIMIT`, tested). Nano Banana 3 layers would remove it, as a file swap.
+- Tests: `coverLayers.test.ts` (13). Lint, typecheck and all app tests pass.
+- Look at: the sign-in page signed out, and scroll; `design/screens/2026-12-13-sign-in-layered-*`, `-sign-in-story-*`.
+
 ## 2026-12-13 (The same garment in another colour, without a photo)
 
 - Why: Roy owns some garments in more than one colour and wants to add the second without photographing it.
