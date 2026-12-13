@@ -84,8 +84,8 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
   const pickColor = (c: ColorName) =>
     changeColour(() => {
       setColor(c);
-      // A shade or code picked for the previous colour does not carry over to this one.
-      setHexText("");
+      // A shade of the previous colour does not carry over to this one; a code the user typed does.
+      if (typedHex && shadesOf(COLOR_HEX[color]).some((s) => s.hex === hex)) setHexText("");
       if (!nameEdited.current) setName(variantName(item.name, item.tags.color_name, c));
     });
 
@@ -126,8 +126,9 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
   // The chosen colour's shades, darkest first; the middle one is the palette's own. A shade is an exact hex under the
   // same colour name, so it goes through the hex field: picking one fills it, picking it again empties it.
   const shades = shadesOf(COLOR_HEX[color]);
-  const pickedShade = shades.indexOf(typedHex ? hex : COLOR_HEX[color].toUpperCase());
-  const shadeLabel = (h: string) => t(`item.variant.shade.${Math.max(0, shades.indexOf(h))}`);
+  const base = shades.find((s) => s.level === 2)?.hex ?? COLOR_HEX[color].toUpperCase();
+  const picked = shades.find((s) => s.hex === (typedHex ? hex : base))?.hex;
+  const shadeLabel = (h: string) => t(`item.variant.shade.${shades.find((s) => s.hex === h)?.level ?? 2}`);
 
   return (
     <Sheet open={open} onClose={onClose} title={t("item.variant.title")}>
@@ -135,7 +136,7 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
         <Row
           title={t("item.spec.color")}
           unsure={false}
-          values={COLOR_NAMES.filter((c) => c !== item.tags.color_name)}
+          values={COLOR_NAMES}
           proposed={undefined}
           selected={color}
           label={(v) => t(`wardrobe.color.${v}`)}
@@ -145,12 +146,13 @@ export function VariantSheet({ item, open, onClose, onSaved }: Props) {
         <View className="gap-2">
           <Meta tone="text-ink-soft">{t("item.variant.shades")}</Meta>
           <SwatchRow
-            swatches={shades.map((h) => ({ name: h, hex: h }))}
-            selected={pickedShade >= 0 ? shades[pickedShade] : undefined}
-            onToggle={(h) => changeColour(() => setHexText(h === shades[pickedShade] || h === shades[2] ? "" : h))}
+            swatches={shades.map((s) => ({ name: s.hex, hex: s.hex }))}
+            selected={picked}
+            onToggle={(h) => changeColour(() => setHexText(h === picked || h === base ? "" : h))}
             inset={0}
             label={shadeLabel}
             rowLabel={t("item.variant.shades")}
+            selectedLabel={(name) => t("item.variant.shadeSelected", { shade: name })}
           />
         </View>
         <TextField

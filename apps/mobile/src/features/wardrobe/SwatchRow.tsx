@@ -14,6 +14,8 @@ type Props = {
   label?: (name: string) => string;
   /** What the row is, for screen readers. Default: the wardrobe's colours. */
   rowLabel?: string;
+  /** How the chosen name is read out, given that name. Default: "Colour: <name>". */
+  selectedLabel?: (name: string) => string;
 };
 
 // A swatch is 32 with its ring space; 12 between them makes each one a whole 44 target without overlapping slop.
@@ -24,7 +26,7 @@ const SWATCH_GAP = 12;
  * The chosen colour's name is written at the row's end: the ring alone would be meaning by colour only. The name
  * sits outside the scrolling part, so it stays readable however far the row is scrolled.
  */
-export function SwatchRow({ swatches, selected, onToggle, inset, label, rowLabel }: Props) {
+export function SwatchRow({ swatches, selected, onToggle, inset, label, rowLabel, selectedLabel }: Props) {
   const { t } = useTranslation();
   if (swatches.length === 0) return null;
   const nameOf = label ?? ((name: string) => t(`wardrobe.color.${name}`));
@@ -51,7 +53,7 @@ export function SwatchRow({ swatches, selected, onToggle, inset, label, rowLabel
       {selectedName ? (
         // A hairline at its start separates the name from the swatches that scroll under it.
         <View className="border-s border-hairline ps-3" style={{ paddingEnd: inset }} accessibilityLiveRegion="polite">
-          <Text className="font-body text-body-sm text-ink" numberOfLines={1} accessibilityLabel={t("wardrobe.colorSelected", { color: selectedName })}>
+          <Text className="font-body text-body-sm text-ink" numberOfLines={1} accessibilityLabel={selectedLabel ? selectedLabel(selectedName) : t("wardrobe.colorSelected", { color: selectedName })}>
             {selectedName}
           </Text>
         </View>

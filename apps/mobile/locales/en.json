@@ -611,6 +611,7 @@
       "noPicture": "This garment's picture still has its background, so it cannot be recoloured. It can be drawn with AI, or saved with a colour square.",
       "noSource": "This garment has no picture to recolour or draw from. It can be saved with a colour square.",
       "shades": "Shade",
+      "shadeSelected": "Shade: {{shade}}",
       "shade": {
         "0": "Very dark",
         "1": "Dark",

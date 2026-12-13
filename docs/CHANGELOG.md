@@ -7,6 +7,7 @@
 - Shades are computed in OKLab lightness steps, with chroma scaled down on the dark side so a dark shade keeps its hue (`apps/mobile/src/features/item/shades.ts`, 4 tests).
 - A shade keeps the colour name (the engine still reads "brown"); only the exact hex changes, through the hex field. Picking a different colour clears the shade.
 - The row is the wardrobe's `SwatchRow`, now taking a label per swatch, so the chosen shade's name is written beside it.
+- After the independent review: the steps spread over the room each colour has, so white gets no "lighter" shades darker than itself and black no repeated ones (a test now checks every palette colour: unique, strictly lighter left to right); lighter shades reduce chroma to fit the screen's gamut instead of clipping a channel; the item's own colour is offered too (a darker brown of a brown garment); a code typed by hand survives a colour change, a picked shade does not; the chosen shade is read out as "Shade: …".
 - App only, no deploy. Look at: an item, "...", "יש לי גם בצבע אחר", brown; `design/screens/2026-12-13-item-variant-shades-*`.
 
 ## 2026-12-13 (The same garment in another colour, without a photo)
