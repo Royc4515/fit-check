@@ -1054,7 +1054,10 @@ export function TodayView({
     <View>
       {/* Pull quote: the one sentence that says why, set in the display face under a 1px ink rule. */}
       <View className="border-t border-ink pt-4">
-        <Display level={null}>{explanation.lead}</Display>
+        {/* The stylist's sentence lands a moment after the template's (style-outfit): a still fade, not a jump in text. */}
+        <CrossFade swapKey={explanation.lead}>
+          <Display level={null}>{explanation.lead}</Display>
+        </CrossFade>
         {explanation.notes.map((n) => (
           <Text key={n} className="mt-2 font-body text-body-sm text-ink-soft">
             {n}

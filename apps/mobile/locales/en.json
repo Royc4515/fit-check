@@ -622,7 +622,9 @@
     "currentMetaWeatherOnly": "Weather for where you are",
     "currentWithPlace": "Current location · {{place}}",
     "currentNoPermission": "Current location · no permission",
-    "osmCredit": "Place names: © OpenStreetMap"
+    "osmCredit": "Place names: © OpenStreetMap",
+    "searching": "Searching",
+    "locating": "Finding your location"
   },
   "intake": {
     "title": "Add clothes",
