@@ -2,7 +2,7 @@ import type { DetectedGarment, RedrawSpec } from "@fit-check/schema";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { Meta, PhotoIssueLine, PhotoSourceButtons, ScreenHeader, Segmented, ShotTray, StatusLine } from "../../components/ui";
+import { Meta, PhotoIssueLine, PhotoSourceButtons, ScreenHeader, Segmented, ShotTray, StatusLine, WaitLine } from "../../components/ui";
 import { useWardrobe } from "../../data/WardrobeProvider";
 import {
   cropGarment,
@@ -22,6 +22,7 @@ import {
 } from "../../data/intake";
 import { setItemImage } from "../../data/items";
 import { saveRedrawSpec } from "../../data/redraw";
+import { Reveal } from "../../components/editorial/Reveal";
 import { layout } from "../../theme/tokens";
 import { addShots, MAX_PHOTOS, type PhotoSource, type PickedAsset } from "../photos/photoRules";
 import { usePhotoPicker } from "../photos/usePhotoPicker";
@@ -499,6 +500,7 @@ export function IntakeView({ userId }: { userId: string }) {
           <Meta style={SENTENCE} className="mt-2">
             {t("intake.forClaude.hint")}
           </Meta>
+          {forClaude === "sending" ? <WaitLine message={t("intake.forClaude.sending")} clock /> : null}
           {claudeLine}
           <PendingQueue state={queue.state} onRetry={queue.reload} now={queue.checkedAt} />
         </View>
@@ -516,29 +518,32 @@ export function IntakeView({ userId }: { userId: string }) {
               onRetry={running ? undefined : () => void retryJob(job)}
             >
               <View className="mt-4 flex-row flex-wrap" style={{ columnGap: CARD_GAP, rowGap: 24 }}>
-                {job.garments.map((g) => (
+                {job.garments.map((g, i) => (
                   <View key={g.path} style={cardWidth ? { width: cardWidth } : { width: "100%" }}>
-                    <GarmentReview
-                      garment={g}
-                      // A write for this garment is in flight: save, skip and the like wait for it.
-                      busy={g.saving === true || g.syncing === true || g.labelling === true}
-                      onChange={(draft) => updateGarment(job.id, g.path, { draft })}
-                      onSave={() => void save(job.id, g.path)}
-                      onSkip={() => updateGarment(job.id, g.path, { skipped: true })}
-                      description={g.description}
-                      onEnhance={(spec) => void enhance(job.id, g.path, spec)}
-                      onLabel={(asset) => addLabel(job.id, g.path, asset)}
-                      onRetryTag={() => void tag(job.id, g)}
-                      onRetake={(assets) => runAssets(assets, true)}
-                      onNotDuplicate={() => updateGarment(job.id, g.path, { duplicate: null })}
-                      onReplaceExisting={() => void replaceExisting(job.id, g.path)}
-                      onRetryCut={() => void cut(job.id, g.path)}
-                      onRetryRedrawCut={() => {
-                        const redrawPath = findGarment(job.id, g.path)?.enhancedPath;
-                        if (redrawPath) void cutRedraw(job.id, g.path, redrawPath);
-                      }}
-                      onRetrySync={() => void syncSaved(job.id, g.path)}
-                    />
+                    {/* The cards come into the place the job card held for them, in reading order. */}
+                    <Reveal index={i}>
+                      <GarmentReview
+                        garment={g}
+                        // A write for this garment is in flight: save, skip and the like wait for it.
+                        busy={g.saving === true || g.syncing === true || g.labelling === true}
+                        onChange={(draft) => updateGarment(job.id, g.path, { draft })}
+                        onSave={() => void save(job.id, g.path)}
+                        onSkip={() => updateGarment(job.id, g.path, { skipped: true })}
+                        description={g.description}
+                        onEnhance={(spec) => void enhance(job.id, g.path, spec)}
+                        onLabel={(asset) => addLabel(job.id, g.path, asset)}
+                        onRetryTag={() => void tag(job.id, g)}
+                        onRetake={(assets) => runAssets(assets, true)}
+                        onNotDuplicate={() => updateGarment(job.id, g.path, { duplicate: null })}
+                        onReplaceExisting={() => void replaceExisting(job.id, g.path)}
+                        onRetryCut={() => void cut(job.id, g.path)}
+                        onRetryRedrawCut={() => {
+                          const redrawPath = findGarment(job.id, g.path)?.enhancedPath;
+                          if (redrawPath) void cutRedraw(job.id, g.path, redrawPath);
+                        }}
+                        onRetrySync={() => void syncSaved(job.id, g.path)}
+                      />
+                    </Reveal>
                   </View>
                 ))}
               </View>

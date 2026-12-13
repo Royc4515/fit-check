@@ -14,7 +14,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TextInput, View } from "react-native";
 import { cutoutSources } from "../../components/item-art/ItemArt";
-import { Button, Meta, PhotoIssueLine, PhotoSourceButtons, PhotoTile, Skeleton, StatusLine } from "../../components/ui";
+import { Button, Meta, PhotoIssueLine, PhotoSourceButtons, PhotoTile, Skeleton, StatusLine, WaitLine } from "../../components/ui";
 import { tileTone } from "../../theme/tileTone";
 import type { PickedAsset } from "../photos/photoRules";
 import { usePhotoPicker } from "../photos/usePhotoPicker";
@@ -101,6 +101,8 @@ const SENTENCE = { textTransform: "none", letterSpacing: 0 } as const;
 const IMAGE_ASPECT = 1.25;
 /** The image takes this share of the card's width next to the name; the rest is the name and its notes. */
 const IMAGE_SHARE = "40%";
+/** The tag rows a garment usually gets (type, colour, pattern, material, sleeve or leg, fit). */
+const TAG_ROWS = 6;
 
 /** The saved-failure line: the preview block, an HTTP status, or the plain "did not save". */
 function saveMessage(t: TFunction, reason: string): string {
@@ -200,7 +202,17 @@ export function GarmentReview({
   return (
     <View>
       <View className="flex-row" style={{ gap: 16 }}>
-        <PhotoTile uri={g.url} tone={tone} size="grid" width={IMAGE_SHARE} aspect={IMAGE_ASPECT} accessibilityLabel={t("intake.review.photo")} />
+        {/* While the background comes off or the AI redraws it, the picture stays and pulses, and the result fades in slowly. */}
+        <PhotoTile
+          uri={g.url}
+          tone={tone}
+          size="grid"
+          width={IMAGE_SHARE}
+          aspect={IMAGE_ASPECT}
+          developing={g.cutting === true || g.enhancing === true}
+          reveal="slow"
+          accessibilityLabel={t("intake.review.photo")}
+        />
         <View className="flex-1" style={{ gap: 8 }}>
           {g.proposal?.label_composition ? <Meta tone="text-ink-soft" style={SENTENCE}>{t("intake.review.label", { text: g.proposal.label_composition })}</Meta> : null}
           {g.issues.length > 0 && !g.enhanced ? (
@@ -227,8 +239,9 @@ export function GarmentReview({
       </View>
 
       <View className="mt-2">
-        {g.tagging ? <StatusLine variant="info" message={t("intake.review.tagging")} /> : null}
-        {g.labelling ? <StatusLine variant="info" message={t("intake.review.labelling")} /> : null}
+        {g.tagging ? <WaitLine message={t("intake.review.tagging")} clock /> : null}
+        {g.labelling ? <WaitLine message={t("intake.review.labelling")} clock /> : null}
+        {g.enhancing ? <WaitLine message={t("intake.review.drawing")} clock /> : null}
         <PhotoIssueLine {...photos.issueProps} disabled={busy} />
         {g.tagError ? (
           <StatusLine
@@ -238,7 +251,7 @@ export function GarmentReview({
             disabled={busy}
           />
         ) : null}
-        {g.cutting ? <StatusLine variant="info" message={t("intake.review.cutting")} /> : null}
+        {g.cutting ? <WaitLine message={t("intake.review.cutting")} clock /> : null}
         {g.cutError ? (
           <StatusLine
             variant="error"
@@ -270,6 +283,18 @@ export function GarmentReview({
         {g.specError ? <StatusLine variant="info" message={t("intake.fail.spec")} /> : null}
         {g.correctionError ? <StatusLine variant="info" message={t("intake.fail.correction")} /> : null}
       </View>
+
+      {!d && g.tagging ? (
+        // The choice rows' own places while the tagger works, so the card does not grow when the tags arrive.
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {Array.from({ length: TAG_ROWS }, (_, i) => (
+            <View key={i} className="mt-4" style={{ gap: 8 }}>
+              <Skeleton width="24%" height={12} radius="sm" />
+              <Skeleton height={36} />
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {d && !g.saved ? (
         <>

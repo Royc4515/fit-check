@@ -10,10 +10,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ItemArt, useCutoutSource } from "../../components/item-art/ItemArt";
 import { openPhotoSettings } from "../photos/pickPhotos";
 import { useHoldUpdates } from "../update/updateController";
-import { Button, Display, PhotoIssueLine, StatusLine } from "../../components/ui";
+import { Button, Display, PhotoIssueLine, StatusLine, usePulse, WaitLine } from "../../components/ui";
 import { useRtl } from "../../components/ui/interaction";
 import { tileTone } from "../../theme/tileTone";
-import { colors, layout } from "../../theme/tokens";
+import { colors, layout, motion } from "../../theme/tokens";
 import type { ItemEdits } from "./edit";
 import { heroGeometry } from "./geometry";
 import { ItemActions, type ImageStatus } from "./ItemActions";
@@ -79,6 +79,15 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const [actionsOpen, setActionsOpen] = useState(false);
   const [imageStatus, setImageStatus] = useState<ImageStatus | null>(null);
+  // The picture is being redone in place: it pulses until the new one is there, which then fades in slowly. Only
+  // then: a fade on the first display would fight the shared-element flight (the origin hides on display).
+  const redoing = imageStatus?.kind === "replacing" || imageStatus?.kind === "recutting";
+  const heroPulse = usePulse(redoing);
+  const [revealNext, setRevealNext] = useState(false);
+  const reportImage = useCallback((next: ImageStatus | null) => {
+    if (next?.kind === "replacing" || next?.kind === "recutting") setRevealNext(true);
+    setImageStatus(next);
+  }, []);
   // A reload mid-upload would lose the new picture; the automatic updater offers instead (#102).
   useHoldUpdates(imageStatus?.kind === "replacing" || imageStatus?.kind === "recutting");
 
@@ -121,34 +130,40 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
         {originTone && originTone !== heroTone ? <Animated.View style={[fill, { backgroundColor: colors[originTone] }, flight.originToneStyle]} /> : null}
       </Animated.View>
       <Animated.View style={[{ position: "absolute", top: pad, bottom: pad, start: pad, end: pad }, flight.imageStyle]}>
-        {heroSource.uri ? (
-          <Image
-            // don't touch / the full cutout, never the thumbnail: the hero is the largest the picture is ever shown.
-            source={{ uri: heroSource.uri }}
-            onError={heroSource.onError}
-            contentFit="contain"
-            cachePolicy="memory-disk"
-            onLoad={(e: ImageLoadEventData) => {
-              const { width, height } = e.source;
-              if (width > 0 && height > 0) onAspect(height / width);
-            }}
-            // The copy is on screen: the origin's picture can go now (useItemFlight).
-            onDisplay={onCopyShown}
-            style={{ width: "100%", height: "100%" }}
-            accessibilityIgnoresInvertColors
-          />
-        ) : (
-          <ItemArt tags={item.tags} />
-        )}
+        <Animated.View style={[{ flex: 1 }, heroPulse]}>
+          {heroSource.uri ? (
+            <Image
+              // don't touch / the full cutout, never the thumbnail: the hero is the largest the picture is ever shown.
+              source={{ uri: heroSource.uri }}
+              onError={heroSource.onError}
+              contentFit="contain"
+              cachePolicy="memory-disk"
+              onLoad={(e: ImageLoadEventData) => {
+                const { width, height } = e.source;
+                if (width > 0 && height > 0) onAspect(height / width);
+              }}
+              transition={revealNext ? { duration: motion.screenMs, effect: "cross-dissolve" } : undefined}
+              // The copy is on screen: the origin's picture can go now (useItemFlight).
+              onDisplay={() => {
+                onCopyShown();
+                if (!redoing) setRevealNext(false);
+              }}
+              style={{ width: "100%", height: "100%" }}
+              accessibilityIgnoresInvertColors
+            />
+          ) : (
+            <ItemArt tags={item.tags} />
+          )}
+        </Animated.View>
       </Animated.View>
     </View>
   ) : null;
 
   const status = imageStatus ? (
     imageStatus.kind === "replacing" ? (
-      <StatusLine message={t("item.edit.replacing")} />
+      <WaitLine message={t("item.edit.replacing")} clock />
     ) : imageStatus.kind === "recutting" ? (
-      <StatusLine message={t("item.recut.busy")} />
+      <WaitLine message={t("item.recut.busy")} clock />
     ) : imageStatus.kind === "kept-uncut" ? (
       <StatusLine message={t("item.image.keptUncut")} action={{ label: t("ui.close"), onPress: () => setImageStatus(null) }} />
     ) : imageStatus.kind === "photo" ? (
@@ -238,7 +253,7 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
       {/* Desktop: held in its column while the details scroll. */}
       {geo.desktop ? hero : null}
       {item && edits ? (
-        <ItemActions item={item} edits={edits} open={actionsOpen} onClose={() => setActionsOpen(false)} onRemoved={() => void close()} beforeRemove={beforeRemove} onImageStatus={setImageStatus} />
+        <ItemActions item={item} edits={edits} open={actionsOpen} onClose={() => setActionsOpen(false)} onRemoved={() => void close()} beforeRemove={beforeRemove} onImageStatus={reportImage} />
       ) : null}
     </View>
   );

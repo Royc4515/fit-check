@@ -699,7 +699,8 @@
       "skip": "דלג",
       "cutting": "מסיר רקע",
       "photo": "תמונת הבגד",
-      "labelFromGallery": "תווית מהגלריה"
+      "labelFromGallery": "תווית מהגלריה",
+      "drawing": "מצייר מחדש עם AI, עד חצי דקה"
     },
     "duplicate": {
       "title": "נראה שהבגד הזה כבר בארון: {{name}}",

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { PhotoTile, StatusLine } from "../../components/ui";
+import { PhotoTile, Skeleton, StatusLine, WaitLine } from "../../components/ui";
 import { failureMessage, isRetryable } from "./failure";
 
 /** Where one picked photo is in the pipeline. */
@@ -26,6 +26,12 @@ type Props = {
 
 const ltr = (s: string | number) => `⁦${s}⁩`;
 
+/** The steps a photo goes through before its garments can be reviewed, in order: the track fills by them. */
+const STEPS: readonly JobStatus[] = ["waiting", "uploading", "separating", "cropping"];
+/** The garment card's photo, as GarmentReview draws it (40% of the card, 4:5): the reserved card matches it. */
+const CARD_IMAGE_SHARE = "40%";
+const CARD_IMAGE_ASPECT = 1.25;
+
 /**
  * One photo's row: a small thumbnail on a tile ground and one status line for the current step (info while it runs,
  * ok when done, error with the reason and a retry when it failed). The low-resolution warning and the skipped-crops
@@ -34,6 +40,8 @@ const ltr = (s: string | number) => `⁦${s}⁩`;
 export function JobCard({ preview, status, count, reason, lowRes, skipped, onRetry, children }: Props) {
   const { t } = useTranslation();
   const failed = status === "failed";
+  const step = STEPS.indexOf(status);
+  const running = step >= 0;
   const message = failed
     ? failureMessage(t, reason ?? "unknown", "upload")
     : status === "done"
@@ -44,15 +52,30 @@ export function JobCard({ preview, status, count, reason, lowRes, skipped, onRet
       <View className="flex-row items-start" style={{ gap: 16 }}>
         <PhotoTile uri={preview} size="mini" width={64} aspect={1.25} fit="cover" accessibilityLabel={t("intake.photo")} />
         <View className="flex-1">
-          <StatusLine
-            variant={failed ? "error" : status === "done" ? "ok" : "info"}
-            message={message}
-            action={failed && onRetry && isRetryable(reason ?? "unknown") ? { label: t("intake.fail.retry"), onPress: onRetry } : undefined}
-          />
+          {running ? (
+            // Keyed by step: the clock counts the step that runs now ("separating, up to half a minute").
+            <WaitLine key={status} message={message} step={{ index: step, total: STEPS.length }} clock={status !== "waiting"} />
+          ) : (
+            <StatusLine
+              variant={failed ? "error" : "ok"}
+              message={message}
+              action={failed && onRetry && isRetryable(reason ?? "unknown") ? { label: t("intake.fail.retry"), onPress: onRetry } : undefined}
+            />
+          )}
           {lowRes ? <StatusLine variant="info" message={t("intake.lowRes")} /> : null}
           {skipped > 0 ? <StatusLine variant="info" message={t("intake.skipped", { n: ltr(skipped) })} /> : null}
         </View>
       </View>
+      {running && status !== "waiting" ? (
+        // The first garment card's place, while the photo is still being separated: the card arrives into it.
+        <View className="mt-4 flex-row" style={{ gap: 16 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Skeleton width={CARD_IMAGE_SHARE} aspect={CARD_IMAGE_ASPECT} />
+          <View className="flex-1" style={{ gap: 8 }}>
+            <Skeleton width="70%" height={20} radius="sm" />
+            <Skeleton width="45%" height={12} radius="sm" />
+          </View>
+        </View>
+      ) : null}
       {children}
     </View>
   );

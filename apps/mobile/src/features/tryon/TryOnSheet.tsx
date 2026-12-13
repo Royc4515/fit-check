@@ -2,7 +2,7 @@ import type { Slot, TryonItem } from "@fit-check/schema";
 import { Fragment, useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Text, View, useWindowDimensions } from "react-native";
-import { Button, Meta, PhotoTile, Sheet, StatusLine } from "../../components/ui";
+import { Button, Meta, PhotoTile, Sheet, StatusLine, WaitLine } from "../../components/ui";
 import { clearTryOnPending, pendingTryOn, quoteTryOn, renderTryOn, runningTryOn, type RenderResult } from "../../data/tryon";
 import { useHoldUpdates } from "../update/updateController";
 import {
@@ -253,7 +253,7 @@ export function TryOnSheet({ open, onClose, garments }: Props) {
 
   const pieces = garments.map((g) => g.label).join(", ");
   const maxWidth = imageMaxWidth(height, CHROME_H + GAP + belowH, PICTURE_ASPECT);
-  const picture = (props: { uri?: string; loading?: boolean }) => (
+  const picture = (props: { uri?: string; loading?: boolean; developing?: boolean }) => (
     <View ref={pictureRef} tabIndex={-1} style={{ width: "100%", maxWidth, alignSelf: "center" }}>
       <PhotoTile
         // A new instance per stored address: a tile that already failed on an address does not try (or report) it again.
@@ -262,6 +262,9 @@ export function TryOnSheet({ open, onClose, garments }: Props) {
         fit="cover"
         uri={props.uri}
         loading={props.loading}
+        // An earlier image being drawn again pulses in place; the new one, waited for up to a minute, fades in slowly.
+        developing={props.developing}
+        reveal="slow"
         emptyLabel={props.uri || props.loading ? undefined : t("tryon.empty")}
         onError={onImageError}
         accessibilityLabel={props.uri ? t("tryon.imageLabel", { pieces }) : props.loading ? t("tryon.generating") : t("tryon.empty")}
@@ -311,11 +314,10 @@ export function TryOnSheet({ open, onClose, garments }: Props) {
   const quote = state.quote;
   const line = quote ? priceLine(quote) : null;
   const lostWarning = state.warnLost ? <Meta>{t("tryon.lostWarning")}</Meta> : null;
+  // A render takes 10 to 90 s (DESIGN.md "שלב 5.3"): the line carries a clock, so the sheet visibly keeps working.
   const waiting = (text: string) => (
     <View ref={lineRef} tabIndex={-1}>
-      <Text accessibilityLiveRegion="polite" className="font-body text-body-sm text-ink-soft text-center">
-        {text}
-      </Text>
+      <WaitLine message={text} clock />
     </View>
   );
 
@@ -344,12 +346,13 @@ export function TryOnSheet({ open, onClose, garments }: Props) {
       );
       break;
     case "generating":
-      pic = picture({ loading: true });
+      // A repeat draws over the image already shown: it stays and pulses rather than vanishing into a blank box.
+      pic = state.image ? picture({ uri: state.image.url, developing: true }) : picture({ loading: true });
       below = waiting(t("tryon.generating"));
       break;
     case "pending":
       // A lost repeat keeps showing the earlier image; a lost first image shows the reserved place.
-      pic = state.image ? picture({ uri: state.image.url }) : picture({ loading: true });
+      pic = state.image ? picture({ uri: state.image.url, developing: true }) : picture({ loading: true });
       below = waiting(t("tryon.pending"));
       break;
     case "result":
