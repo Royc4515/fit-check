@@ -25,7 +25,7 @@
   </tr>
 </table>
 
-Every screenshot shows the real wardrobe of the app's one user. The band at the bottom marks the read-only design preview the screenshots were taken in.
+Every screenshot shows the author's real wardrobe. The band at the bottom marks the read-only design preview the screenshots were taken in.
 
 **Live demo:** <https://fit-check-il.vercel.app> (sign-in with Google; the public page is [/privacy](https://fit-check-il.vercel.app/privacy)).
 
@@ -49,19 +49,20 @@ Every screenshot shows the real wardrobe of the app's one user. The band at the 
 
 **The solution.** Fit Check takes one photo of a few garments laid flat, separates and tags each one with AI, and then picks the day's outfit with plain, tested code. The language model only chooses among a short list and explains the choice.
 
-- **Photo intake.** One photo of 2-5 garments. Gemini finds each one, the app crops it, a Python worker removes the background, and Claude Haiku tags it against a fixed schema (type, colour, fabric, formality, season, temperature range, modesty flags). You confirm or fix the tags on a review card.
+- **Photo intake.** One photo of 2-5 garments. Gemini finds each one, the app crops it, Cloudflare Images removes the background (a Python worker is the fallback), and Claude Haiku tags it against a fixed schema (type, colour, fabric, formality, season, temperature range, modesty flags). You confirm or fix the tags on a review card.
 - **Today.** A deterministic engine filters the wardrobe (availability, weather, day rules) and scores the combinations (colour harmony, formality, recent wears, learned pair weights). Claude Sonnet gets **at most 8** candidates, picks one and explains it in Hebrew and English. On a Friday or a holiday eve the screen also plans every day until Havdalah.
 - **Feedback loop.** "Wearing", "skip" and "didn't like" adjust the pair weights the engine uses next time.
 - **Saved outfits, wear history and insights**, including the month's AI spend.
 - **Try-on.** One generated image of the whole outfit on a figure, on request and under a monthly cap.
-- **MCP server.** Claude connects over OAuth 2.1 and gets 17 tools to search, edit and add garments and to set the day's context.
+- **Another colour, no photo.** A garment you also own in a second colour is recoloured from the first one's cutout, free; an AI redraw is the paid option when the recolour is rough.
+- **MCP server.** Claude connects over OAuth 2.1 and gets 20 tools to search, edit and add garments and to set the day's context.
 - **Hebrew first.** Right-to-left layout, Hebrew and English UI, Hebrew dates and Shabbat times from [Hebcal](https://www.hebcal.com/).
 
 ### Design decisions
 
 - **The LLM never sees the whole wardrobe.** Filtering and scoring are code in [`packages/engine`](packages/engine/src); the stylist schema caps the input at 8 candidates, so calls stay cheap and explainable.
 - **Every AI answer is validated.** Output is parsed with [zod](https://zod.dev/). On a parse failure the call is logged and the app falls back to the top-scored candidate, so the screen never breaks.
-- **Cost is a feature.** Each call writes provider, model, tokens, cost and latency to `ai_calls`. Paid Google calls have a monthly cap in [`budget.ts`](supabase/functions/_shared/ai/budget.ts); when it is reached the feature stops and says so instead of falling back to another paid path.
+- **Cost is a feature.** Each call writes provider, model, tokens, cost and latency to `ai_calls`. Each paid provider has a monthly cap in [`budget.ts`](supabase/functions/_shared/ai/budget.ts), and every user but the owner a monthly allowance in [`quota.ts`](supabase/functions/_shared/quota.ts); when one is reached the feature stops and says so instead of falling back to another paid path.
 - **The calendar comes from Hebcal, never computed locally.** Candle-lighting follows the local custom. Today waits at most 2.5 s for the weather or the calendar, then shows a stored answer and says so.
 - **The MCP server keeps no personal details.** A context such as "date" or "interview" is stored as a type and a generic label, never a person's name or an event title.
 
@@ -80,7 +81,7 @@ In November 2026 the garment images used **42.77 GB of cached egress** on Supaba
 | Backend | [Supabase](https://supabase.com/): Postgres 17 with RLS, Auth (Google), Storage, Edge Functions on [Deno](https://deno.com/) |
 | Images | [Cloudflare R2](https://developers.cloudflare.com/r2/) |
 | AI | Gemini (garment detection, try-on), Claude Haiku (tagging), Claude Sonnet (stylist) |
-| Cutout worker | Python on [Modal](https://modal.com/): BiRefNet via rembg, SAM 2.1 |
+| Background removal | [Cloudflare Images](https://developers.cloudflare.com/images/) behind a Worker; fallback: Python on [Modal](https://modal.com/) (BiRefNet via rembg, SAM 2.1) |
 | Tooling | pnpm 10 workspaces, [Turborepo](https://turbo.build/), vitest, Deno test, ESLint, GitHub Actions |
 | Hosting | [Vercel](https://vercel.com/) (web), EAS (Android APK) |
 
@@ -95,15 +96,15 @@ flowchart LR
   end
   Claude["Claude<br/>(MCP client)"]
   subgraph Supabase
-    EF["Edge Functions (Deno)<br/>intake-separate, intake-cutout, intake-tag,<br/>style-outfit, tryon, design-preview, import-sheet"]
-    MCP["mcp<br/>17 tools, OAuth 2.1"]
+    EF["Edge Functions (Deno)<br/>intake-separate, intake-cutout, intake-tag,<br/>style-outfit, tryon, item-variant,<br/>usage, referral, contact"]
+    MCP["mcp<br/>20 tools, OAuth 2.1"]
     DB[("Postgres + RLS")]
     ST[("Storage<br/>originals, pending, try-on")]
   end
   R2[("Cloudflare R2<br/>garment cutouts")]
   Gemini["Gemini<br/>garment detection"]
   Anthropic["Claude Haiku / Sonnet<br/>tagging, stylist"]
-  Worker["Modal worker (Python)<br/>BiRefNet + SAM 2.1"]
+  Worker["Cloudflare Images (Worker)<br/>fallback: Modal, BiRefNet + SAM 2.1"]
 
   App --> Engine
   App --> Schema
@@ -142,7 +143,7 @@ flowchart LR
 ├── supabase/
 │   ├── functions/               Edge Functions (Deno); shared code and AI layer in _shared/
 │   └── migrations/              forward-only SQL, one file per change
-├── worker/                      Modal app (Python): /cutout
+├── worker/                      background removal: Cloudflare Worker (cloudflare/) and the Modal app (Python)
 ├── scripts/                     wardrobe sheet import, seeding, bundling
 ├── design/screens/              dated screenshots of every screen
 └── docs/                        spec, plans, live task status, changelog
@@ -188,7 +189,7 @@ pnpm typecheck && pnpm lint && pnpm test
 pnpm test:functions
 ```
 
-Baseline on 2026-11-25: typecheck and lint clean, 834 vitest tests (engine 148, schema 50, app 636) and 50 Deno tests pass. The tests use an anonymized export of the real wardrobe ([`wardrobe.json`](packages/engine/__fixtures__/wardrobe.json)) and recorded Hebcal and weather responses, so they need no keys or network.
+Baseline on 2026-12-18: typecheck and lint clean, 1,094 vitest tests (app 759, engine 205, schema 129, scripts 1) and 150 Deno tests pass. The tests use an anonymized export of the real wardrobe ([`wardrobe.json`](packages/engine/__fixtures__/wardrobe.json)) and recorded Hebcal and weather responses, so they need no keys or network.
 
 ## MCP server
 
@@ -200,6 +201,7 @@ The `mcp` Edge Function speaks Streamable HTTP and authenticates with OAuth 2.1 
 | Images | `item_recrop`, `item_redraw`, `item_recut`, `intake_pending`, `intake_dismiss` |
 | The day | `outfit_today`, `outfit_log`, `context_get`, `context_set`, `context_clear` |
 | Cost | `spend_summary` |
+| Owner only | `quota_set` (a user's monthly allowance), `contact_requests` (what users sent through the contact form) |
 
 A ready-made prompt for an assistant that sets the day's context from a calendar is in [docs/mcp/daily-context-workflow.md](docs/mcp/daily-context-workflow.md).
 
@@ -212,7 +214,6 @@ Not built yet or open:
 - The morning cron and push: [`generate-daily`](supabase/functions/generate-daily/index.ts) is a stub that returns 501.
 - Image embeddings and similarity search: not built (planned on `gemini-embedding-2`, task 5.5 in [docs/TASKS.md](docs/TASKS.md)).
 - The pre-purchase check: [`precheck`](supabase/functions/precheck/index.ts) is a stub.
-- The MCP server's engine bundle trails the app's engine; it is being rebuilt with a sync test in [Royc4515/fit-check#51](https://github.com/Royc4515/fit-check/pull/51).
 - Anyone with the public key can list the legacy Supabase `cutouts` bucket; closing it needs a migration.
 - Android gestures, haptics and real writes were verified mostly on the web build. The full list is in [docs/TASKS.md](docs/TASKS.md).
 
@@ -229,7 +230,7 @@ Not built yet or open:
 | [docs/verification/](docs/verification) | Independent verification reports per stage |
 | [docs/REPO_AUDIT.md](docs/REPO_AUDIT.md) | Repository audit of 2026-11-25 |
 | [CLAUDE.md](CLAUDE.md) | Working rules for code, design and pull requests |
-| [worker/README.md](worker/README.md) | Deploying the Modal worker |
+| [worker/README.md](worker/README.md) | Deploying the Cloudflare Worker and the Modal worker |
 
 ## Contributing
 

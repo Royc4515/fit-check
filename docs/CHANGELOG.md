@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-18 (README: today's numbers)
+
+- Why: Roy asked for it after his portfolio's numbers were checked against this repo: the README still said 17 MCP tools and the 2026-11-25 test baseline.
+- The MCP server has 20 tools (`supabase/functions/mcp/tools.ts`); the table gains an "Owner only" row for `quota_set` and `contact_requests`.
+- Test baseline of 2026-12-18 on `main`: 1,094 vitest tests (app 759, engine 205, schema 129, scripts 1) and 150 Deno tests.
+- Background removal is described as it runs: Cloudflare Images first, the Modal worker as fallback (About, tech stack, diagram, project structure, docs table).
+- Also: the colour-variant feature in About; the per-user allowance beside the provider caps; the diagram's function list; "the author's real wardrobe" (the app has more than one user now). The line about the engine bundle trailing the app is gone: PR #51 merged and `scripts/engine-bundle.test.ts` guards the bundle.
+- No code changed. Look at: `README.md`.
+
 ## 2026-12-13 (Sign-in cover in layers, and "how it works")
 
 - Why: Roy sent a video of scroll sites built from image layers with Nano Banana 3 ("I want this") and left the choice to the lead. The only screen a visitor sees is the sign-in, so that is where it went.
