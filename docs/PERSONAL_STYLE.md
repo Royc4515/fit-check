@@ -193,6 +193,23 @@ and how he answered (owned-but-unworn colours count little), clustered into 3-5 
 as "your palette", used as a small in-palette bonus, and later for gap analysis ("a mid-grey trouser would add N
 outfits", Hsiao & Grauman 2018). The colouring profile (2.3) only nudges it.
 
+### 2.7 The try-on figure follows the profile
+
+Roy, 2026-12-19: the "on a figure" image (DESIGN.md "שלב 5.3") should use the details he fills in. Today one fixed
+figure serves every user: a faceless figure in the app's drawn style, made once and stored at
+`tryon/figure/<FIGURE_VERSION>.png`. Proposal:
+
+- The figure takes the skin band (Monk) and hair lightness from the colouring profile (2.3). Eye colour is left out: the
+  figure has no facial features, so it would not show.
+- Figures are made per **profile bucket**, not per user (10 skin bands by about 5 hair levels): two users in the same
+  bucket share one figure, so most users pay nothing for theirs.
+- This is the one place the skin colour is visible next to the clothes, so the figure lets him see R1 (a top too close
+  to his skin) with his own eyes.
+- Cost (Google credit, inside the existing cap): about $0.047 per new bucket figure, once. A profile change moves him
+  to another bucket, so his cached outfit images no longer match and each is drawn again on demand at about $0.055.
+  Needs Roy's go under the money rule, and DESIGN.md 5.3 item 5 ("no figure by measurements or photo") gets an edit:
+  self-reported colours, no photo and no measurements.
+
 ### 2.6 How we will know it is better
 
 - Measure his own consistency first (the repeats). Engine agreement is reported as a share of that ceiling.
@@ -219,7 +236,8 @@ outfits", Hsiao & Grauman 2018). The colouring profile (2.3) only nudges it.
 - **Schema (needs Roy's go)**: a table for game answers (raw, so the model can be refit), a per-user profile
   (colouring answers, questionnaire, learned attribute weights), and later a per-user `fits_me` per garment. Each with
   `user_id` and RLS.
-- **Money**: none. No AI call and no provider in any part of this design.
+- **Money**: none, except the try-on figure (2.7): about $0.047 per new profile-bucket figure, from the Google credit
+  inside the existing cap.
 - **The game's format**: decided by Roy, 2026-12-19 (2.4): a duel questionnaire, then a separate swipe mode, "train
   your style".
 
@@ -232,6 +250,7 @@ outfits", Hsiao & Grauman 2018). The colouring profile (2.3) only nudges it.
 4. Colouring profile questions and the face-zone priors R1-R3 (and U2, U4).
 5. Personal palette view and gap analysis.
 6. Universal tweaks U1 and U3, independent of the rest, at any point.
+7. The try-on figure by profile bucket (2.7), after 4.
 
 ## 6. Open questions
 
