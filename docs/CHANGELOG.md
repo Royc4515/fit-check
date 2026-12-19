@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-19 (CLAUDE.md: the engine config's real path)
+
+- Why: the scoring weights are in `packages/engine/src/config.ts`; CLAUDE.md, PRD.md and DESIGN.md pointed to `packages/engine/config.ts`, which does not exist (found while reading the engine for the personal-style research).
+- Paths fixed in those three files; older changelog entries keep their wording. No code changed.
+
 ## 2026-12-18 (README: today's numbers)
 
 - Why: Roy asked for it after his portfolio's numbers were checked against this repo: the README still said 17 MCP tools and the 2026-11-25 test baseline.
