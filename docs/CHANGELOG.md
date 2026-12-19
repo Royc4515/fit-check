@@ -4,7 +4,7 @@
 
 - Why: Roy asked for real personal taste (a swipe game or questionnaire over his own wardrobe), a diagnosis of what suits him and a personal palette, with research first and a universal base under a personal layer.
 - Three research passes, each claim with a source and an evidence grade: personal colouring, taste elicitation, aesthetics and style. Condensed with the proposed design in `docs/PERSONAL_STYLE.md`; the full passes in `docs/research/`.
-- Findings that change the plan: seasonal colour analysis has no evidence, so no season diagnosis; eye colour drives which colours suit a face more than skin does (tested on women only), so the colouring profile is three self-report questions feeding small priors on the garment at the neck; harmony is shared and preference personal, so the personal layer learns attributes (contrast, chroma, accents, style families), not only garment pairs; a swipe is fun but noisy, so duels and repeats are mixed into it.
+- Findings that change the plan: seasonal colour analysis has no evidence, so no season diagnosis; eye colour drives which colours suit a face more than skin does (tested on women only), so the colouring profile is three self-report questions feeding small priors on the garment at the neck; harmony is shared and preference personal, so the personal layer learns attributes (contrast, chroma, accents, style families), not only garment pairs; duels are accurate and swipes pleasant, so (Roy's call) the questionnaire is duels until the model is sure enough, and a separate "train your style" mode swipes generated looks.
 - Nothing built, no AI call, no cost. Next: Roy's go on the schema for game answers and the profile, then the game's first slice.
 - Look at: `docs/PERSONAL_STYLE.md`.
 

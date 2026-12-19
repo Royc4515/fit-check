@@ -142,35 +142,49 @@ They feed three soft priors on the garment at the neck only, all weights in `con
 These are priors. The learned colour preference from 2.2 takes over as answers come in. The app's words must say so:
 "colours that tend to suit dark-eyed faces, adjusted to your own answers", never "your scientific colours".
 
-### 2.4 The taste game
+### 2.4 The taste game: two modes
 
-Roy, 2026-12-19: a dating-app swipe is more fun than a duel, and fun matters. Agreed: a game he opens by choice gives
-more answers than an accurate one he abandons, and the number of answers is what limits a one-user system. The design
-keeps the swipe as the main mode and covers its known weaknesses:
+Roy, 2026-12-19: two modes. The questionnaire is duels, as many as it needs; after it, a separate "train your style"
+mode (אמן את הסטייל שלך) swipes right and left on generated looks. This matches the research: duels are the accurate
+format, so they build the profile; the swipe is the pleasant one, so it is what he comes back to.
 
-- **Cards**: one look from his own wardrobe (flat-lay, as on Today), with the occasion and weather written on the card
-  ("weekday, 18 degrees"). The question is "would you wear it?", not "is it nice?".
-- **Duels mixed in**: about every 8th card shows two looks for the same occasion ("which one?"). They calibrate the
-  swipes and keep the game varied.
-- **Repeats**: about 10% of cards come back, sometimes mirrored, to measure his own consistency.
-- **Sessions of 20-25 cards**, then it stops. Later refreshers of 5-10, offered when the model is unsure or when what
-  he wears disagrees with what he said.
-- **Which look comes next is chosen, not random**: the look whose answer would teach the most (expected information
-  gain), preferring looks that differ from a known one in a single garment, with about 20-30% random or exploit cards
-  so the model does not only confirm itself. Candidates come from the engine's valid outfits across the score range,
-  not only its top 8.
+**Mode 1: the questionnaire (duels).**
+
+- It opens with the few things people judge well about themselves, asked directly: things he never wears (hard
+  filters, never faded), colour boldness, pattern tolerance, comfort vs look per occasion, and the three colouring
+  questions of 2.3. About two minutes, editable later. They seed priors; they do not assign a type.
+- Then duels: two whole looks from his own wardrobe for the same stated occasion and weather ("weekday, 18
+  degrees"), "which would you wear?". Answers: left, right, "neither" (both unacceptable), "both fine", skip.
+- **As many as it needs** means it stops when the model is sure enough, not at a fixed count: when the next duel's
+  expected information gain falls below a threshold in `config.ts`. Because people stay reliable to about 20-30
+  answers in one sitting, it also pauses at 30 and offers to continue later from where it stopped. The threshold is
+  set by measuring, after the first sessions, how many duels his answers took to settle.
+- Which duel comes next: the pair whose answer would teach the most (expected information gain), preferring two looks
+  that differ in a single garment so the answer is attributable; about 20-30% random or exploit duels so the model
+  does not only confirm itself; about 10% repeats with the sides swapped, to measure his own consistency. Candidates
+  come from the engine's valid outfits across the score range, not only its top 8.
+
+**Mode 2: "train your style" (swipe).**
+
+- One generated look per card (flat-lay, as on Today), occasion and weather on the card, "would you wear it?". Right
+  yes, left no.
+- The model carries a per-session bias term, so "right on everything" cancels out and what is learned is what stood
+  out from his usual.
+- About 10% repeats, sessions of 20-25 cards, then it stops. The next card is chosen the same way as the next duel.
+- Open at any time; offered as a nudge when the model is unsure about something or when what he wears disagrees with
+  what he said.
+
+**Shared by both modes.**
+
 - **The model**: logistic / Bradley-Terry over the three feature levels of 2.2, with the engine score as a fixed
-  offset, a per-session bias term (so "right on everything" cancels out) and a side bias term for duels. Pure
+  offset; a duel is a comparison, a swipe an absolute yes or no. Side bias for duels, session bias for swipes. Pure
   TypeScript in `packages/engine`, no AI call, no cost.
 - **First slice, smaller**: each answer becomes pair-weight updates through the existing `feedbackUpdates` path,
   sized by how surprising the answer was (the Bradley-Terry gradient), in place of the fixed +0.05 / -0.1. Stored
   apart from wears so it can decay.
-- **Stated taste fades into behaviour**: game answers lose weight with age (half-life about 60-90 days, the window
+- **Stated taste fades into behaviour**: answers lose weight with age (half-life about 60-90 days, the window
   `FEEDBACK.learning_window_days` already uses) and as real wears accumulate on the same pairs. "Never" answers do not
-  fade: they are hard filters, not taste.
-- **A short side questionnaire** (2-3 minutes, editable) asks only what people judge well about themselves: things he
-  never wears, colour boldness, pattern tolerance, comfort vs look per occasion. It seeds priors; it does not assign a
-  type.
+  fade.
 
 ### 2.5 The personal palette
 
@@ -206,15 +220,18 @@ outfits", Hsiao & Grauman 2018). The colouring profile (2.3) only nudges it.
   (colouring answers, questionnaire, learned attribute weights), and later a per-user `fits_me` per garment. Each with
   `user_id` and RLS.
 - **Money**: none. No AI call and no provider in any part of this design.
-- **The game's format**: swipe main with duels mixed in (proposed above), or something else.
+- **The game's format**: decided by Roy, 2026-12-19 (2.4): a duel questionnaire, then a separate swipe mode, "train
+  your style".
 
 ## 5. Order of work, one pull request each
 
-1. Taste game, first slice: answers table, swipe and duel screen, answers into pair weights, consistency repeats.
-2. Attribute-level personal layer (2.2) and the evaluation harness (2.6).
-3. Colouring profile questions and the face-zone priors R1-R3 (and U2, U4).
-4. Personal palette view and gap analysis.
-5. Universal tweaks U1 and U3, independent of the rest, at any point.
+1. Taste game, first slice: answers table, the duel questionnaire with its stopping rule, answers into pair weights,
+   consistency repeats.
+2. "Train your style": the swipe mode on the same model.
+3. Attribute-level personal layer (2.2) and the evaluation harness (2.6).
+4. Colouring profile questions and the face-zone priors R1-R3 (and U2, U4).
+5. Personal palette view and gap analysis.
+6. Universal tweaks U1 and U3, independent of the rest, at any point.
 
 ## 6. Open questions
 
