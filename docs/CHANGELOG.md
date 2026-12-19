@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-19 (The stylist sees each candidate's score breakdown)
+
+- Why: found while explaining the engine to Roy, who then asked to fix the findings. `StylistInput` always carried each candidate's breakdown, but the message built for Sonnet (`describe` in `_shared/ai/anthropic.ts`) dropped it: the model re-judged colour and formality from names and colour words, with less than the engine knew, and could still overrule its order.
+- Each candidate now has a second line: colour, formality match, fits the day, his taste, worn recently. The system prompt says what each number means, that weather and style are already in the score, that a pick against the top score needs a reason these numbers do not cover, and that numbers are never quoted to the user.
+- Cost: about 30 input tokens per candidate, under $0.001 a call, inside the existing Anthropic cap. No new call.
+- Tests: one Deno test on `describe`. PRD section 5 step 3 lists the breakdown in the input.
+- Look at: `supabase/functions/_shared/ai/anthropic.ts`, `stylist-persona.ts`. Needs a redeploy of `style-outfit` after merge.
+
 ## 2026-12-18 (README: today's numbers)
 
 - Why: Roy asked for it after his portfolio's numbers were checked against this repo: the README still said 17 MCP tools and the 2026-11-25 test baseline.

@@ -1,4 +1,4 @@
-import { styleOutfit } from "./anthropic.ts";
+import { describe, styleOutfit } from "./anthropic.ts";
 import type { StylistInput } from "@fit-check/schema/stylist.ts";
 
 const input: StylistInput = {
@@ -26,5 +26,15 @@ Deno.test("without a key, styleOutfit returns no output and a loggable failure i
   if (result.output !== null) throw new Error("expected no output");
   if (result.log.ok !== false || result.log.task !== "style" || !result.log.error?.includes("ANTHROPIC_API_KEY")) {
     throw new Error(`unexpected log ${JSON.stringify(result.log)}`);
+  }
+});
+
+Deno.test("the user message carries each candidate's score breakdown", () => {
+  const text = describe({
+    ...input,
+    candidates: [{ ...input.candidates[0]!, breakdown: { color_harmony: 0.8, formality_consistency: 0.9, context_fit: 1, recency_penalty: -0.5, pair_weight: 0.25 } }],
+  });
+  for (const part of ["colour 0.80", "formality match 0.90", "fits the day 1.00", "his taste +0.25", "worn recently -0.50"]) {
+    if (!text.includes(part)) throw new Error(`missing "${part}" in:\n${text}`);
   }
 });
