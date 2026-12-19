@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-19 (Taste game, stage 1b: the "your style" screen)
+
+- Why: the duel questionnaire Roy approved (`docs/PERSONAL_STYLE.md` 2.4) needs a place to answer and a table to keep the answers. Where it lives was left to the lead: a "הסטייל שלך" row in Profile, under Insights.
+- Migration `0014_taste_answers.sql`: one row per answer, both looks with the score each had when shown, the answer, the repeat link, the stated occasion and the date; `user_id` and RLS. `mode` already admits the swipe mode (stage 2). Nothing learned is written to `pair_weights`: the engine rebuilds it from these rows.
+- `/style` (DESIGN.md "שלב 5.14"): two looks side by side for a weekday like today, tap one to answer; "both fine", "neither", "skip" under them; "7 of 30 this round"; a pause after 30 with "another round"; "settled" when nothing left would teach much; consistency on repeats shown at the end. Under each look, the names of the garments only it has, since the types often read the same.
+- What answers change in this pull request: only the next duels on this screen. Today and the MCP server start using them in stage 1c.
+- Failure modes: a failed read shows a retry and no duel; a failed write keeps the answer and offers to send it again (upsert by id, so a retry never stores it twice); in the design preview answers live on the page only, and the screen says so.
+- Tests: `tasteAnswers.test.ts` (7), `duelSession.test.ts` (5). Lint, typecheck and all tests pass.
+- Deploy order: migration 0014 first, then the web app (merge).
+- Look at: Profile, "הסטייל שלך"; `design/screens/2026-12-19-style-*` and `-profile-style-row-390-he` (anonymized fixture wardrobe in preview mode, no forecast).
+
 ## 2026-12-19 (Taste game, stage 1a: how duels teach)
 
 - Why: Roy approved the duel questionnaire and its answers table (`docs/PERSONAL_STYLE.md` 2.4). This is the learning, pure and tested; the table and the screen come next, in their own pull request.

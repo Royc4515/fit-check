@@ -96,6 +96,8 @@ export function ProfileView() {
           <View className="mt-8 border-t border-hairline">
             {/* First row (DESIGN.md "שלב 5.2" item 1): Insights left the bar for the outfits and lives here now. */}
             <ListRow label={t("profile.insights")} onPress={() => router.push("/insights")} />
+            {/* The taste questionnaire (DESIGN.md "שלב 5.14"): under Insights, both about the owner rather than the app. */}
+            <ListRow label={t("profile.style")} onPress={() => router.push("/style")} />
             <ListRow label={t("profile.location")} value={place} onPress={() => router.push("/location")} />
             <View className="border-b border-hairline py-3" style={{ gap: 8 }}>
               <Text className="font-body text-body text-ink">{t("profile.language")}</Text>
