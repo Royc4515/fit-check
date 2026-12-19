@@ -168,8 +168,11 @@ format, so they build the profile; the swipe is the pleasant one, so it is what 
 
 - One generated look per card (flat-lay, as on Today), occasion and weather on the card, "would you wear it?". Right
   yes, left no.
-- The model carries a per-session bias term, so "right on everything" cancels out and what is learned is what stood
-  out from his usual.
+- Right is positive, left is negative. Each answer moves the weights by how surprising it was: a right on a look the
+  model already expected him to like moves little, a left on it moves a lot. Roy, 2026-12-19, asked why it should
+  matter that a session was all rights; it does not change what a right means, only how much one teaches when nearly
+  every answer is a right. So the first slice has no session term; the app logs his share of rights per session,
+  and a per-session bias is added only if that share turns out high enough (about 80% or more) to flatten the weights.
 - About 10% repeats, sessions of 20-25 cards, then it stops. The next card is chosen the same way as the next duel.
 - Open at any time; offered as a nudge when the model is unsure about something or when what he wears disagrees with
   what he said.
@@ -177,7 +180,7 @@ format, so they build the profile; the swipe is the pleasant one, so it is what 
 **Shared by both modes.**
 
 - **The model**: logistic / Bradley-Terry over the three feature levels of 2.2, with the engine score as a fixed
-  offset; a duel is a comparison, a swipe an absolute yes or no. Side bias for duels, session bias for swipes. Pure
+  offset; a duel is a comparison, a swipe an absolute yes or no. Side bias for duels. Pure
   TypeScript in `packages/engine`, no AI call, no cost.
 - **First slice, smaller**: each answer becomes pair-weight updates through the existing `feedbackUpdates` path,
   sized by how surprising the answer was (the Bradley-Terry gradient), in place of the fixed +0.05 / -0.1. Stored
