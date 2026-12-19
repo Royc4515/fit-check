@@ -1,4 +1,4 @@
-import type { PairWeights } from "@fit-check/engine";
+import type { DuelRecord, PairWeights } from "@fit-check/engine";
 import type { Item } from "@fit-check/schema";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { readWardrobeCache, writeWardrobeCache } from "./cache";
@@ -13,9 +13,11 @@ export type WardrobeState =
       status: "ready";
       items: Item[];
       pairWeights: PairWeights;
+      /** The taste questionnaire's answers, oldest first; none when they could not be read. */
+      duelAnswers: DuelRecord[];
       stale: boolean;
       reload: () => void;
-      /** Optimistic local change (availability, learned weights). Also written to the cache; the DB write is the caller's. */
+      /** Optimistic local change (availability, learned weights, taste answers). Also written to the cache; the DB write is the caller's. */
       patch: (fn: (data: WardrobeData) => WardrobeData) => void;
     };
 
@@ -40,7 +42,7 @@ export function WardrobeProvider({ userId, children }: { userId: string; childre
     (fn: (data: WardrobeData) => WardrobeData) =>
       setState((prev) => {
         if (prev.status !== "ready") return prev;
-        const next = fn({ items: prev.items, pairWeights: prev.pairWeights });
+        const next = fn({ items: prev.items, pairWeights: prev.pairWeights, duelAnswers: prev.duelAnswers });
         void writeWardrobeCache(userId, next);
         return { ...prev, ...next };
       }),

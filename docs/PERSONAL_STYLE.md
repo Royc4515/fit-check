@@ -248,7 +248,8 @@ figure serves every user: a faceless figure in the app's drawn style, made once 
 
 1. Taste game, first slice, in two pull requests: (a) the learning in `packages/engine/src/duel.ts` (duels from the
    day's looks, answers into pair weights, next duel, stopping rule, repeats); (b) the answers table, the screen and
-   its spec; (c) Today and the MCP server score with what the answers taught. Built 2026-12-19: (a) and (b) in review.
+   its spec; (c) Today and the MCP server score with what the answers taught. Built 2026-12-19: (a), (b) and (c) in
+   review.
 2. "Train your style": the swipe mode on the same model.
 3. Attribute-level personal layer (2.2) and the evaluation harness (2.6).
 4. Colouring profile questions and the face-zone priors R1-R3 (and U2, U4).

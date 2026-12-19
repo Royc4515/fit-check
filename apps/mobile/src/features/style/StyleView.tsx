@@ -22,6 +22,8 @@ type Props = {
   /** Today's date and forecast; null weather = none yet, the fallback is used and said. */
   date: string;
   weather: { temp_min_c: number; temp_max_c: number; rain_probability: number } | null;
+  /** Every answer list read or grown here, so the shared wardrobe (and Today's scores) has the latest without a reload. */
+  onAnswers: (records: DuelRecord[]) => void;
   onBack: () => void;
 };
 
@@ -39,7 +41,7 @@ const DUEL_MAX_WIDTH = 560;
  * send it again; a wardrobe the day admits no outfit from says so. In the design preview the answers live on the page
  * only, and the screen says so.
  */
-export function StyleView({ userId, items, pairWeights, date, weather, onBack }: Props) {
+export function StyleView({ userId, items, pairWeights, date, weather, onAnswers, onBack }: Props) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -59,7 +61,11 @@ export function StyleView({ userId, items, pairWeights, date, weather, onBack }:
   useEffect(() => {
     let active = true;
     loadDuelAnswers(userId)
-      .then((r) => active && setRecords(r))
+      .then((r) => {
+        if (!active) return;
+        setRecords(r);
+        onAnswers(r);
+      })
       .catch((error: unknown) => {
         console.error("Taste answers load failed", error);
         if (active) setLoadFailed(true);
@@ -67,6 +73,8 @@ export function StyleView({ userId, items, pairWeights, date, weather, onBack }:
     return () => {
       active = false;
     };
+    // onAnswers is left out on purpose: a parent that passes a new function each render must not re-read the answers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, attempt]);
 
   const req = useMemo(() => duelRequest(date, weather), [date, weather]);
@@ -92,14 +100,17 @@ export function StyleView({ userId, items, pairWeights, date, weather, onBack }:
       answered.current = next;
       if (value === "a" || value === "b") selectionHaptic();
       const record = answerRecord(next, value, newAnswerId(), date);
-      setRecords([...records, record]);
+      const all = [...records, record];
+      setRecords(all);
+      // An answer not yet saved counts on Today too, as it does here; the next wardrobe load brings back what was stored.
+      onAnswers(all);
       setSession((n) => n + 1);
       saveDuelAnswer(userId, record, DUEL_CONTEXT).catch((error: unknown) => {
         console.error("Taste answer not saved", error);
         setUnsaved((list) => [...list, record]);
       });
     },
-    [next, records, date, userId]
+    [next, records, date, userId, onAnswers]
   );
 
   const resend = () => {

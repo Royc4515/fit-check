@@ -3,6 +3,7 @@ import { ITEM_READ_COLUMNS, WEAR_READ_COLUMNS, WearRowSchema, itemFromRow } from
 import type { Item } from "@fit-check/schema/item.ts";
 import { CONTEXT_TYPES, StylingRequestSchema, type ContextRules, type StylingRequest } from "@fit-check/schema/context.ts";
 import { HebcalItemsSchema, OpenMeteoHourlySchema } from "@fit-check/schema/external.ts";
+import { TASTE_ANSWER_READ_COLUMNS } from "@fit-check/schema/taste.ts";
 import {
   adjustRequest,
   DEFAULT_CONTEXT_RULES,
@@ -10,14 +11,18 @@ import {
   feedbackUpdates,
   FESTIVE_FORMALITY_STEPS,
   buildStyleModel,
+  duelRecordsFromRows,
+  duelState,
   generateCandidates,
   pairKey,
   RECENT_WEARS_DAYS,
   scoreOutfit,
   summarizeDay,
+  withDuelPairs,
   withSavedPairs,
   YOM_KIPPUR_RULES,
   type DayWeather,
+  type DuelRecord,
   type PairWeights,
   type SavedOutfitSignal,
 } from "../_shared/engine.js";
@@ -46,7 +51,8 @@ import { israelDate, israelTime } from "./time.ts";
  * The day's context follows the SAME rule as the app's Today screen (`planDay` in packages/schema day-context.ts):
  * Shabbat and holidays decide until that date's havdalah for someone who keeps them, an occasion only after it. The
  * engine gets what the app gives it: recent wears with their context (the date no-repeat rule), Yom Kippur's own
- * rules (no leather, suede or `unknown` shoes) and the saved outfits (`withSavedPairs`).
+ * rules (no leather, suede or `unknown` shoes), the saved outfits (`withSavedPairs`) and what the taste questionnaire's
+ * answers taught (`withDuelPairs`).
  *
  * Every query filters on ctx.userId: the client is the service role (see tools.ts and _shared/auth.ts for why a
  * user-token client does not work inside the Edge runtime), so the filter is what keeps each user to their own rows.
@@ -231,6 +237,36 @@ async function loadSaved(ctx: ToolContext): Promise<SavedOutfitSignal[] | null> 
   return out;
 }
 
+/**
+ * The taste questionnaire's answers, oldest first (DESIGN.md "שלב 5.14"), or null when they could not be read (before
+ * migration 0014 the table does not exist). Null and an empty list both leave the scores as without the feature
+ * (withDuelPairs), so a failure costs only what the answers taught and is said in the answer.
+ */
+async function loadDuelAnswers(ctx: ToolContext): Promise<DuelRecord[] | null> {
+  const { data, error } = await ctx.db
+    .from("taste_answers")
+    .select(TASTE_ANSWER_READ_COLUMNS)
+    .eq("user_id", ctx.userId)
+    .eq("mode", "duel")
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) {
+    console.error("taste answers read failed", error.message);
+    return null;
+  }
+  const { records, skipped } = duelRecordsFromRows(data ?? []);
+  if (skipped > 0) console.error(`skipping ${skipped} malformed taste answer(s)`);
+  return records;
+}
+
+/**
+ * The weights the engine SCORES with, as the app's Today: the learned ones plus the saved bonus plus what the duels
+ * taught (faded to `date`). Never written back to pair_weights: either bonus would be banked as wears.
+ */
+function scoringWeights(weights: PairWeights, saved: SavedOutfitSignal[] | null, answers: DuelRecord[] | null, date: string): PairWeights {
+  return withDuelPairs(withSavedPairs(weights, saved ?? undefined), duelState(answers ?? [], date));
+}
+
 // The app's wear read (data/feedback.ts): the outfit's context comes along, which the date no-repeat rule reads.
 const WEAR_COLUMNS = WEAR_READ_COLUMNS.replace("outfits(", "outfits(context_type,");
 const ContextOfRow = z.object({ outfits: z.object({ context_type: z.enum(CONTEXT_TYPES) }) });
@@ -351,12 +387,13 @@ export async function outfitToday(args: unknown, ctx: ToolContext, deps: OutfitD
   const inForce: DayInForce =
     input.date || input.day_type ? { date: input.date ?? israelDate(deps.now()), movedFrom: null } : await dayInForce(ctx, cal, place);
   const date = inForce.date;
-  const [day, weather, wardrobe, history, saved] = await Promise.all([
+  const [day, weather, wardrobe, history, saved, answers] = await Promise.all([
     resolveDay(ctx, cal, date, input.day_type ?? null, place),
     deps.weather(date, place),
     loadWardrobe(ctx),
     loadHistory(ctx, date),
     loadSaved(ctx),
+    loadDuelAnswers(ctx),
   ]);
   const { plan } = day;
   const req = adjustRequest(
@@ -372,9 +409,9 @@ export async function outfitToday(args: unknown, ctx: ToolContext, deps: OutfitD
     { temp_steps: 0, formality_steps: plan.festive ? FESTIVE_FORMALITY_STEPS : 0 },
   );
   const byId = new Map(wardrobe.items.map((i) => [i.id, i]));
-  // don't touch / the saved bonus goes into the weights the engine SCORES with, never into pair_weights (it would be
-  // banked as wears); an absent or empty list returns the same weights, so nothing changes without saved outfits.
-  const scoring = withSavedPairs(wardrobe.weights, saved ?? undefined);
+  // don't touch / the saved bonus and the duels go into the weights the engine SCORES with, never into pair_weights (they
+  // would be banked as wears); absent or empty lists return the same weights, so nothing changes without them.
+  const scoring = scoringWeights(wardrobe.weights, saved, answers, date);
   // Today's answered looks go into the engine, as in the app's planToday: not only the exact sets but anything that is
   // the same look to the eye is left out before the pick, so the list is full again after every answer.
   const candidates = generateCandidates(wardrobe.items, req, scoring, history.answeredToday)
@@ -407,6 +444,7 @@ export async function outfitToday(args: unknown, ctx: ToolContext, deps: OutfitD
     weather: weather ?? { ...FALLBACK_WEATHER, note: "forecast unavailable; mild default used" },
     already_answered_today: history.answeredToday.length,
     saved_outfits_counted: saved === null ? "could not be read; candidates scored without the saved-outfit bonus" : saved.length,
+    taste_answers_counted: answers === null ? "could not be read; candidates scored without what the taste questionnaire taught" : answers.length,
     ...(noShoes ? { shoes_note: "No shoe known not to be leather (or suede) is in the wardrobe, so the Yom Kippur look comes without shoes. Say so; never suggest a leather shoe." } : {}),
     how_to_answer:
       (plan.warning ? "FIRST tell Roy, in Hebrew, what `warning` says. " : "") +
@@ -436,16 +474,18 @@ export async function outfitLog(args: unknown, ctx: ToolContext, deps: OutfitDep
   const inForce: DayInForce =
     input.date || input.day_type ? { date: input.date ?? israelDate(deps.now()), movedFrom: null } : await dayInForce(ctx, cal, place);
   const date = inForce.date;
-  const [{ plan }, { items, weights }, saved] = await Promise.all([
+  const [{ plan }, { items, weights }, saved, answers] = await Promise.all([
     resolveDay(ctx, cal, date, input.day_type ?? null, place),
     loadWardrobe(ctx),
     loadSaved(ctx),
+    loadDuelAnswers(ctx),
   ]);
   const outfitItems = input.item_ids.flatMap((id) => items.find((i) => i.id === id) ?? []);
   if (outfitItems.length !== input.item_ids.length) return typedFail("unknown_item", "One of the item ids is not in this wardrobe.");
   const req = StylingRequestSchema.parse({ today: date, context: rulesOf(plan.rules), weather: FALLBACK_WEATHER, recent_wears: [], anchor_item_id: null });
-  // The stored score includes the saved bonus, as the app's; the learned updates below use the learned weights only.
-  const scoring = withSavedPairs(weights, saved ?? undefined);
+  // The stored score includes the saved bonus and the duels, as the app's; the learned updates below use the learned
+  // weights only.
+  const scoring = scoringWeights(weights, saved, answers, date);
   // Against the whole wardrobe's style model, as generateCandidates scores, so the stored score matches the app's.
   const { score, ...breakdown } = scoreOutfit(outfitItems, req, scoring, buildStyleModel(items, scoring));
   const formality_steps = plan.festive ? FESTIVE_FORMALITY_STEPS : 0;

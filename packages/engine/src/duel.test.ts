@@ -9,6 +9,7 @@ import {
   duelInformation,
   duelKey,
   duelProbability,
+  duelRecordsFromRows,
   duelState,
   duelStats,
   duelStatus,
@@ -321,5 +322,35 @@ describe("a simulated owner", () => {
     expect(lovedCount).toBeGreaterThan(0);
     expect(lovedSum / lovedCount).toBeGreaterThan(0);
     expect(lovedSum / lovedCount).toBeGreaterThan(otherCount === 0 ? 0 : otherSum / otherCount);
+  });
+});
+
+describe("duelRecordsFromRows", () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    id: "r1",
+    mode: "duel",
+    look_a: ["t1", "b", "s"],
+    look_b: ["t2", "b", "s"],
+    score_a: "0.8123",
+    score_b: 0.79,
+    answer: "a",
+    repeat_of: null,
+    answered_on: "2026-12-19",
+    ...over,
+  });
+
+  it("turns rows into records in the order given, numeric strings read as numbers", () => {
+    const { records, skipped } = duelRecordsFromRows([row(), row({ id: "r2", answer: "both", repeat_of: "r1" })]);
+    expect(skipped).toBe(0);
+    expect(records).toEqual([
+      { id: "r1", a: { itemIds: ["t1", "b", "s"], score: 0.8123 }, b: { itemIds: ["t2", "b", "s"], score: 0.79 }, answer: "a", repeatOf: null, answeredOn: "2026-12-19" },
+      { id: "r2", a: { itemIds: ["t1", "b", "s"], score: 0.8123 }, b: { itemIds: ["t2", "b", "s"], score: 0.79 }, answer: "both", repeatOf: "r1", answeredOn: "2026-12-19" },
+    ]);
+  });
+
+  it("leaves out swipe rows quietly and counts malformed duel rows", () => {
+    const { records, skipped } = duelRecordsFromRows([row({ mode: "swipe", look_b: null, score_b: null, answer: "yes" }), row({ answer: "maybe" }), row({ id: "ok" })]);
+    expect(records.map((r) => r.id)).toEqual(["ok"]);
+    expect(skipped).toBe(1);
   });
 });

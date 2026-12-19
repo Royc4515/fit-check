@@ -1,11 +1,14 @@
 import {
   combineAdjustments,
+  duelState,
   learnedAdjustment,
   NO_ADJUSTMENT,
   swapChoices,
   swapOptions,
+  withDuelPairs,
   withSavedPairs,
   type DayAdjustment,
+  type DuelRecord,
   type DayWeather,
   type PairWeights,
   type SavedOutfitSignal,
@@ -103,6 +106,8 @@ const sameWeather = (a: DayWeather | null, b: DayWeather | null) =>
 type Props = {
   items: Item[];
   pairWeights: PairWeights;
+  /** The taste questionnaire's answers (DESIGN.md "שלב 5.14"): what they taught is added when scoring. */
+  duelAnswers: readonly DuelRecord[];
   day: DayContext;
   history: FeedbackHistory;
   actions: FeedbackActions;
@@ -196,6 +201,7 @@ type StatusItem = {
 export function TodayView({
   items,
   pairWeights,
+  duelAnswers,
   day,
   history,
   actions,
@@ -313,7 +319,11 @@ export function TodayView({
   // don't touch / every engine call on this screen scores with these, never with `pairWeights`: a swap list or a
   // corrected wear ranked without the saved bonus would disagree with the outfit above it. And never the other way:
   // the learned weights written by a wear (useFeedback) stay `pairWeights`, or the bonus would be banked as wears.
-  const scoringWeights = useMemo(() => withSavedPairs(pairWeights, learnedFrom(learnNow)), [pairWeights, learnNow]);
+  // The taste answers are added the same way and for the same reason: what a duel taught is never written as a wear.
+  const scoringWeights = useMemo(
+    () => withDuelPairs(withSavedPairs(pairWeights, learnedFrom(learnNow)), duelState(duelAnswers, day.date)),
+    [pairWeights, learnNow, duelAnswers, day.date]
+  );
   // A day's taps start from its default (one "dressier" step on a holiday with the observance switch off), so the
   // sheet shows that step as taken and can take it back.
   const tapsOf = (d: DayInput) => adjustments[d.date] ?? defaultAdjustment(d);

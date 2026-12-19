@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-19 (Taste game, stage 1c: Today scores with the answers)
+
+- Why: the duel answers taught the questionnaire only; Roy's suggestions on Today and over MCP ignored them.
+- The answers load with the wardrobe, in the same request round, and are cached with it (a cache from before reads as no answers). Their read may fail on its own: logged, counted as none, and the wardrobe still loads. That matters until migration 0014 is applied.
+- Today scores with what they taught on top of the learned weights and the saved-outfit bonus (`withDuelPairs`), never written to `pair_weights`. An answer given on `/style` goes into the shared wardrobe, so Today has it without a reload. The score stored with a wear includes it, as it does the saved bonus.
+- MCP `outfit_today` and `outfit_log` do the same; `outfit_today` reports `taste_answers_counted`, or that the answers could not be read.
+- One row parser for the app and the server: `duelRecordsFromRows` in the engine, with the row schema and columns in `packages/schema/src/taste.ts`. Engine bundle and its Deno typings updated.
+- Tests: `wardrobe.test.ts` (3), `cache.test.ts` (2), 2 more in `duel.test.ts`, 1 in `mcp/outfit_test.ts` (a look chosen in a duel ranks above the one it beat; an unread list changes nothing). Lint, typecheck and all tests pass, except the Deno test that needs deno.land, which this environment cannot reach.
+- Deploy order: migration 0014, merge, then redeploy the `mcp` function.
+- Look at: Today after a few answers on "הסטייל שלך". Nothing on screen changes in looks; no new screenshot.
+
 ## 2026-12-19 (Taste game, stage 1b: the "your style" screen)
 
 - Why: the duel questionnaire Roy approved (`docs/PERSONAL_STYLE.md` 2.4) needs a place to answer and a table to keep the answers. Where it lives was left to the lead: a "הסטייל שלך" row in Profile, under Insights.

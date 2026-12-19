@@ -1,4 +1,4 @@
-import type { Item, Slot, StylingRequest } from "@fit-check/schema";
+import { DuelAnswerRowSchema, type Item, type Slot, type StylingRequest } from "@fit-check/schema";
 import { DUEL, FEEDBACK, OUTFIT_FORMALITY_TOLERANCE } from "./config";
 import { generateCandidates, outfitFormality } from "./candidates";
 import { hardFilter, layerBand, slotOf, topWarmAlone } from "./filters";
@@ -358,4 +358,32 @@ export function duelStats(records: readonly DuelRecord[]): DuelStats {
     consistency: repeats === 0 ? null : agreed / repeats,
     startSide: decided === 0 ? null : start / decided,
   };
+}
+
+/**
+ * Stored answers (`taste_answers` rows) to records, in the order given: pass them oldest first, the replay order.
+ * Swipe rows (stage 2) are left out quietly; a malformed duel row is left out and counted, so one bad row never costs
+ * the owner the rest. The caller logs `skipped` (the engine does no I/O).
+ */
+export function duelRecordsFromRows(rows: readonly unknown[]): { records: DuelRecord[]; skipped: number } {
+  const records: DuelRecord[] = [];
+  let skipped = 0;
+  for (const raw of rows) {
+    if (typeof raw === "object" && raw !== null && "mode" in raw && raw.mode !== "duel") continue;
+    const parsed = DuelAnswerRowSchema.safeParse(raw);
+    if (!parsed.success) {
+      skipped++;
+      continue;
+    }
+    const r = parsed.data;
+    records.push({
+      id: r.id,
+      a: { itemIds: r.look_a, score: r.score_a },
+      b: { itemIds: r.look_b, score: r.score_b },
+      answer: r.answer,
+      repeatOf: r.repeat_of,
+      answeredOn: r.answered_on,
+    });
+  }
+  return { records, skipped };
 }
