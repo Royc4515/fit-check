@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-19 (Rotation: a garment's rest is counted in days)
+
+- Why: found while explaining the engine to Roy, who then asked to fix the findings. The pre-rank that decides which garments enter the combinations counted rest in wears and called anything worn seven wears ago fully rested, so a shirt from last week tied with one not worn for a month, and formality alone (then the item id) decided who got in.
+- Now rest is the days since the last wear, full at 21 days (`REST` in `packages/engine/src/config.ts`); a wear dated after today still does not count. Measured on the fixture wardrobe, 40 simulated weekdays, first candidate worn, a week in the wash per the laundry rule: tops that ever reached the 8 candidates 18 -> 22 of 34; the most-worn top 9 -> 5 wears.
+- Left as is, for Roy: the score's own recency window is 3 days (`RECENCY.item_window_days`); at 7 the same simulation wore 11 of 12 bottoms instead of 7. That is a styling choice (jeans are re-worn on purpose), not a bug.
+- Tests: `rest.test.ts` (6). Engine bundle rebuilt. PRD section 5 says how the pool is chosen.
+- Look at: `packages/engine/src/candidates.ts` `restedness`.
+
 ## 2026-12-18 (README: today's numbers)
 
 - Why: Roy asked for it after his portfolio's numbers were checked against this repo: the README still said 17 MCP tools and the 2026-11-25 test baseline.
