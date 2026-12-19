@@ -554,3 +554,52 @@ export const YOM_KIPPUR_RULES: ContextRules = {
     optional: true,
   },
 };
+
+/**
+ * The taste questionnaire's duels (duel.ts; docs/PERSONAL_STYLE.md 2.4). Two looks for the same day, "which would you
+ * wear?"; each answer is a Bayesian update of the pair weights it is about.
+ */
+export const DUEL = {
+  /**
+   * Logit per point of score difference: P(A over B) = sigmoid(score_logit * (score A - score B)). Placeholder until
+   * measured; see logit_per_weight.
+   */
+  score_logit: 20,
+  /**
+   * How far one unit of a pair weight moves that logit: score_logit * FUSION_WEIGHTS.taste * 0.5 * TASTE.gain / 6
+   * (the taste term's slope at zero for an outfit of four garments, six pairs) = 20 * 0.3 * 0.5 * 5 / 6 = 2.5.
+   */
+  logit_per_weight: 2.5,
+  /**
+   * Prior spread of a pair weight the owner has said nothing about. 0.2 is a favourite outfit's pair (four wears), so
+   * one fully unexpected answer moves a fresh pair by at most prior_sd^2 * logit_per_weight = 0.1, one dislike.
+   */
+  prior_sd: 0.2,
+  /**
+   * "Both fine" and "neither" are judged against this score: a look scoring here is even odds acceptable. On the
+   * fixture wardrobe (weekday, 16-24 degrees, 2026-12-19) the duels' looks scored 0.67-0.84, median 0.81, a tenth under
+   * 0.77, and half the duels differ by under 0.016 (a tenth by over 0.07).
+   */
+  acceptable_score: 0.78,
+  /** Stated taste fades into behaviour: an answer counts half after this many days (FEEDBACK.learning_window_days). */
+  half_life_days: 75,
+  /** Best looks of the day the duels are built from (generateCandidates allows at most 8). */
+  base_looks: 8,
+  /** Replacements per garment of a base look, spread from the best score to the worst the day admits. */
+  variants_per_slot: 3,
+  /** Share of duels picked at random instead of by expected information. */
+  explore_share: 0.25,
+  /** Share of duels that repeat an earlier decided one with the sides swapped, once `repeat_after` are decided. */
+  repeat_share: 0.1,
+  repeat_after: 5,
+  /**
+   * The questionnaire is settled when no open duel is expected to teach more than this (nats), once `min_answers`
+   * answers taught something. A placeholder: set from how many duels Roy's first sessions took to settle. With the
+   * prior above one answer adds little certainty to a pair (its information is about 1.6 against a prior of 25), so the
+   * best duel's value falls slowly (0.28 to 0.13 over 55 simulated answers) and the pause usually comes first.
+   */
+  settle_information: 0.05,
+  min_answers: 10,
+  /** Answers per sitting before it pauses: careful answers last about 20-30 per sitting (conjoint practice). */
+  session_pause: 30,
+} as const;

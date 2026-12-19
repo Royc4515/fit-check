@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-19 (Taste game, stage 1a: how duels teach)
+
+- Why: Roy approved the duel questionnaire and its answers table (`docs/PERSONAL_STYLE.md` 2.4). This is the learning, pure and tested; the table and the screen come next, in their own pull request.
+- `packages/engine/src/duel.ts`: `duelCandidates` builds the day's duels (each of the 8 best looks against itself with one garment replaced, replacements spread from the best score to the worst; and against each other), scored as if nothing was worn lately. `duelState` rebuilds what the answers taught from the raw records: each answer is a Bayesian update of the pairs that differ between the looks, bigger when the engine expected the other look, at most one dislike's worth (0.1), smaller as a pair settles; answers fade with a 75-day half-life. `withDuelPairs` adds them to the learned weights like saved outfits do. `nextDuel` asks the duel expected to teach the most, a quarter at random, a tenth repeats with sides swapped. `duelStatus` pauses at 30; `duelStats` gives consistency on repeats and the start-side habit.
+- Numbers in `DUEL` (`config.ts`), from a measurement on the fixture wardrobe: the day's looks score 0.67-0.84 and half the duels differ by under 0.016, so "acceptable" is 0.78. The "settled" threshold is a placeholder: one answer adds little certainty to a pair, so the pause at 30 will usually come first. To be set from Roy's first sessions.
+- No AI call, no cost, nothing on screen yet. Tests: `duel.test.ts` (26), including a simulated owner whose hidden taste ends up in the weights within one sitting. Engine bundle rebuilt.
+- Look at: `packages/engine/src/duel.ts`.
+
 ## 2026-12-19 (Personal style: research before building)
 
 - Why: Roy asked for real personal taste (a swipe game or questionnaire over his own wardrobe), a diagnosis of what suits him and a personal palette, with research first and a universal base under a personal layer.
