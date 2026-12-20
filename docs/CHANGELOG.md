@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 (CLAUDE.md: the engine config's real path)
+
+- Why: the scoring weights are in `packages/engine/src/config.ts`; CLAUDE.md, PRD.md and DESIGN.md pointed to `packages/engine/config.ts`, which does not exist (found while reading the engine for the personal-style research).
+- Paths fixed in those three files; older changelog entries keep their wording. No code changed.
 ## 2026-12-19 (Personal style: research before building)
 
 - Why: Roy asked for real personal taste (a swipe game or questionnaire over his own wardrobe), a diagnosis of what suits him and a personal palette, with research first and a universal base under a personal layer.
