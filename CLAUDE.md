@@ -51,7 +51,7 @@ pnpm build:android    # eas build --platform android --profile preview (APK)
 - TSDoc on every exported function and every Edge Function entry: purpose, inputs, failure modes.
 - Edge cases and input validation first. Every Edge Function validates its input with zod and returns a typed error; no `any`, no `as unknown as`.
 - The engine (`packages/engine`) is pure: no Supabase, no fetch, no Date.now() inside. Time and data come in as arguments so tests are deterministic.
-- Scoring weights live in `packages/engine/config.ts`, not inline. Changing a weight is a config change, not a code change.
+- Scoring weights live in `packages/engine/src/config.ts`, not inline. Changing a weight is a config change, not a code change.
 - The item tag schema (`item-tags.ts`) is frozen after the first real import. Adding a field is a migration plus a re-tag job, never a silent default.
 - The LLM never sees the whole wardrobe. `styleOutfit` receives at most 8 candidate outfits. If you find yourself passing more, the bug is upstream in filtering.
 - All AI output is JSON validated by zod before use. A parse failure logs to `ai_calls` and falls back to the top-scored candidate without explanation.
