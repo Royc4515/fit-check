@@ -291,6 +291,58 @@ var YOM_KIPPUR_RULES = {
     optional: true
   }
 };
+var DUEL = {
+  /**
+   * Logit per point of score difference: P(A over B) = sigmoid(score_logit * (score A - score B)). Placeholder until
+   * measured; see taste_logit.
+   */
+  score_logit: 20,
+  /**
+   * How far one unit of a look's SUMMED pair weights moves that logit: score_logit * FUSION_WEIGHTS.taste * 0.5 *
+   * TASTE.gain = 20 * 0.3 * 0.5 * 5 = 15 (the taste term's slope at zero). The taste term averages over the look's
+   * pairs, so one pair weight moves it by taste_logit / the look's pair count: 2.5 for four garments (six pairs), 5 for
+   * three, 1.5 for five. Measured per look, since a fixed 2.5 under-weighted three-piece looks by half (review,
+   * 2026-12-19).
+   */
+  taste_logit: 15,
+  /**
+   * Prior spread of a pair weight the owner has said nothing about. 0.2 is a favourite outfit's pair (four wears), so
+   * one fully unexpected answer moves a fresh pair of a four-garment look by at most prior_sd^2 * 2.5 = 0.1, one dislike.
+   */
+  prior_sd: 0.2,
+  /**
+   * The most one answer moves one pair: one dislike (FEEDBACK.disliked_pair_delta). Reached only on a three-piece look
+   * the engine was sure of and got wrong (prior_sd^2 * 5 = 0.2 before the bound); one duel must not outweigh two wears.
+   */
+  max_step: 0.1,
+  /**
+   * "Both fine" and "neither" are judged against this score: a look scoring here is even odds acceptable. On the
+   * fixture wardrobe (weekday, 16-24 degrees, 2026-12-19) the duels' looks scored 0.67-0.84, median 0.81, a tenth under
+   * 0.77, and half the duels differ by under 0.016 (a tenth by over 0.07).
+   */
+  acceptable_score: 0.78,
+  /** Stated taste fades into behaviour: an answer counts half after this many days (FEEDBACK.learning_window_days). */
+  half_life_days: 75,
+  /** Best looks of the day the duels are built from (generateCandidates allows at most 8). */
+  base_looks: 8,
+  /** Replacements per garment of a base look, spread from the best score to the worst the day admits. */
+  variants_per_slot: 3,
+  /** Share of duels picked at random instead of by expected information. */
+  explore_share: 0.25,
+  /** Share of duels that repeat an earlier decided one with the sides swapped, once `repeat_after` are decided. */
+  repeat_share: 0.1,
+  repeat_after: 5,
+  /**
+   * The questionnaire is settled when no open duel is expected to teach more than this (nats), once `min_answers`
+   * answers taught something. A placeholder: set from how many duels Roy's first sessions took to settle. With the
+   * prior above one answer adds little certainty to a pair (its information is about 1.6 against a prior of 25), so the
+   * best duel's value falls slowly (0.28 to 0.13 over 55 simulated answers) and the pause usually comes first.
+   */
+  settle_information: 0.05,
+  min_answers: 10,
+  /** Answers per sitting before it pauses: careful answers last about 20-30 per sitting (conjoint practice). */
+  session_pause: 30
+};
 
 // packages/engine/src/filters.ts
 function slotOf(item) {
@@ -569,6 +621,10 @@ function pairHarmony(a, b, fit = pairFit(a, b)) {
 function pairKey(a, b) {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
+var OFFSET = "+";
+function offsetKey(key) {
+  return OFFSET + key;
+}
 var kindOf = (item) => item.tags.subcategory;
 function kindKey(a, b) {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -584,6 +640,7 @@ function buildTaste(wardrobe, weights) {
     map.set(key, cell);
   };
   for (const [key, w] of [...weights.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+    if (key.startsWith(OFFSET)) continue;
     const [idA, idB] = key.split("|");
     const a = byId.get(idA);
     const b = byId.get(idB);
@@ -596,6 +653,13 @@ function buildTaste(wardrobe, weights) {
   return { pairs: weights, kinds: shrink(kindSum, TASTE.kind_prior), items: shrink(itemSum, TASTE.item_prior) };
 }
 function pairTaste(model, a, b) {
+  const offset = model.pairs.get(offsetKey(pairKey(a.id, b.id)));
+  const base = basePairTaste(model, a, b);
+  if (offset === void 0) return base;
+  const cap = FEEDBACK.max_pair_weight;
+  return Math.max(-cap, Math.min(cap, base + offset));
+}
+function basePairTaste(model, a, b) {
   const exact = model.pairs.get(pairKey(a.id, b.id));
   if (exact !== void 0) return exact;
   const kind = model.kinds.get(kindKey(kindOf(a), kindOf(b))) ?? 0;
@@ -1366,6 +1430,210 @@ function withSavedPairs(weights, saved) {
   for (const [key, add] of bonus) out.set(key, round32(Math.max(-cap, Math.min(cap, (weights.get(key) ?? 0) + add))));
   return out;
 }
+
+// packages/engine/src/duel.ts
+var sigmoid = (x) => 1 / (1 + Math.exp(-x));
+var round33 = (n) => Math.round(n * 1e3) / 1e3;
+var PRIOR_PRECISION = 1 / DUEL.prior_sd ** 2;
+function lookKey(itemIds) {
+  return [...new Set(itemIds)].sort().join("+");
+}
+function duelKey(a, b) {
+  const [x, y] = [lookKey(a), lookKey(b)].sort();
+  return `${x}|${y}`;
+}
+function lookPairs(itemIds) {
+  const ids = [...new Set(itemIds)];
+  const out = /* @__PURE__ */ new Set();
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) out.add(pairKey(ids[i], ids[j]));
+  return out;
+}
+function daysBetween2(from, to) {
+  const ms = Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`);
+  return Number.isFinite(ms) ? Math.max(0, Math.round(ms / 864e5)) : 0;
+}
+function slopeOf(pairs) {
+  return pairs.size === 0 ? 0 : DUEL.taste_logit / pairs.size;
+}
+function diffPairs(a, b) {
+  const pa = lookPairs(a);
+  const pb = lookPairs(b);
+  const la = slopeOf(pa);
+  const lb = slopeOf(pb);
+  const out = [];
+  for (const k of [.../* @__PURE__ */ new Set([...pa, ...pb])].sort()) {
+    const x = (pa.has(k) ? la : 0) - (pb.has(k) ? lb : 0);
+    if (x !== 0) out.push([k, x]);
+  }
+  return out;
+}
+function lookTerms(itemIds) {
+  const pairs = lookPairs(itemIds);
+  const l = slopeOf(pairs);
+  return [...pairs].sort().map((k) => [k, l]);
+}
+function duelProbability(a, b) {
+  return sigmoid(DUEL.score_logit * (a.score - b.score));
+}
+function duelState(records, today) {
+  const sizing = /* @__PURE__ */ new Map();
+  const weights = /* @__PURE__ */ new Map();
+  const precision = /* @__PURE__ */ new Map();
+  let answered = 0;
+  const update = (pairs, g, p, fade) => {
+    const fisher = p * (1 - p);
+    let spread2 = 0;
+    for (const [k, x] of pairs) spread2 += x * x / (sizing.get(k) ?? PRIOR_PRECISION);
+    const shrink = 1 + fisher * spread2;
+    for (const [k, x] of pairs) {
+      const v = 1 / (sizing.get(k) ?? PRIOR_PRECISION);
+      const step = Math.max(-DUEL.max_step, Math.min(DUEL.max_step, v * x * g / shrink));
+      weights.set(k, (weights.get(k) ?? 0) + step * fade);
+      sizing.set(k, (sizing.get(k) ?? PRIOR_PRECISION) + fisher * x * x);
+      precision.set(k, (precision.get(k) ?? PRIOR_PRECISION) + fisher * x * x * fade);
+    }
+  };
+  for (const r of records) {
+    if (r.repeatOf !== null || r.answer === "skip") continue;
+    answered++;
+    const fade = 0.5 ** (daysBetween2(r.answeredOn, today) / DUEL.half_life_days);
+    if (r.answer === "a" || r.answer === "b") {
+      const p = duelProbability(r.a, r.b);
+      update(diffPairs(r.a.itemIds, r.b.itemIds), (r.answer === "a" ? 1 : 0) - p, p, fade);
+    } else {
+      const liked = r.answer === "both" ? 1 : 0;
+      for (const look of [r.a, r.b]) {
+        const q = sigmoid(DUEL.score_logit * (look.score - DUEL.acceptable_score));
+        update(lookTerms(look.itemIds), liked - q, q, fade);
+      }
+    }
+  }
+  return { weights, precision, answered };
+}
+function withDuelPairs(weights, state) {
+  let out = null;
+  for (const [k, add] of state.weights) {
+    const step = round33(add);
+    if (step === 0) continue;
+    out ??= new Map(weights);
+    out.set(offsetKey(k), step);
+  }
+  return out ?? weights;
+}
+function duelInformation(duel, state) {
+  const p = duelProbability(duel.a, duel.b);
+  let spread2 = 0;
+  for (const [k, x] of diffPairs(duel.a.itemIds, duel.b.itemIds)) spread2 += x * x / (state.precision.get(k) ?? PRIOR_PRECISION);
+  return 0.5 * Math.log(1 + p * (1 - p) * spread2);
+}
+function duelCandidates(items, req, weights) {
+  const day = { ...req, recent_wears: [], anchor_item_id: null, max_candidates: DUEL.base_looks };
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const bases = generateCandidates(items, day, weights).map((c) => c.items.flatMap((ci) => byId.get(ci.id) ?? []));
+  const model = buildStyleModel(items, weights);
+  const bySlot = hardFilter(items, day);
+  const [lo, hi] = day.context.formality_range;
+  const optional = layerBand(day.weather) === "optional";
+  const look = (combo) => ({ itemIds: combo.map((i) => i.id), score: scoreOutfit(combo, day, weights, model).score });
+  const duels = /* @__PURE__ */ new Map();
+  const add = (a, b) => {
+    const key = duelKey(a.itemIds, b.itemIds);
+    if (lookKey(a.itemIds) !== lookKey(b.itemIds) && !duels.has(key)) duels.set(key, { key, a, b });
+  };
+  const baseLooks = bases.map(look);
+  for (let i = 0; i < baseLooks.length; i++) for (let j = i + 1; j < baseLooks.length; j++) add(baseLooks[i], baseLooks[j]);
+  bases.forEach((combo, i) => {
+    const hasLayer = combo.some((g) => slotOf(g) === "layer");
+    for (const current of combo) {
+      const slot = slotOf(current);
+      if (!slot) continue;
+      const rest = combo.filter((g) => g !== current);
+      const variants = [];
+      for (const item of bySlot[slot]) {
+        if (item.id === current.id) continue;
+        if (slot === "top" && optional && !hasLayer && !topWarmAlone(item, day)) continue;
+        const next = [...rest, item];
+        const f = outfitFormality(next);
+        if (f < lo - OUTFIT_FORMALITY_TOLERANCE || f > hi + OUTFIT_FORMALITY_TOLERANCE) continue;
+        variants.push(look(next));
+      }
+      variants.sort((x, y) => y.score - x.score || lookKey(x.itemIds).localeCompare(lookKey(y.itemIds)));
+      for (const v of spread(variants, DUEL.variants_per_slot)) add(baseLooks[i], v);
+    }
+  });
+  return [...duels.values()].sort((x, y) => x.key.localeCompare(y.key));
+}
+function spread(sorted, n) {
+  if (sorted.length <= n) return [...sorted];
+  if (n === 1) return [sorted[0]];
+  const out = [];
+  for (let k = 0; k < n; k++) out.push(sorted[Math.round(k * (sorted.length - 1) / (n - 1))]);
+  return out;
+}
+function nextDuel(duels, records, state, rand, available) {
+  const answered = new Set(records.map((r) => duelKey(r.a.itemIds, r.b.itemIds)));
+  const repeated = new Set(records.flatMap((r) => r.repeatOf ? [r.repeatOf] : []));
+  const decided = records.filter((r) => r.repeatOf === null && (r.answer === "a" || r.answer === "b"));
+  if (decided.length >= DUEL.repeat_after && rand() < DUEL.repeat_share) {
+    const today = new Set(duels.flatMap((d) => [lookKey(d.a.itemIds), lookKey(d.b.itemIds)]));
+    const original = decided.find(
+      (r) => !repeated.has(r.id) && today.has(lookKey(r.a.itemIds)) && today.has(lookKey(r.b.itemIds)) && [...r.a.itemIds, ...r.b.itemIds].every((id) => available.has(id))
+    );
+    if (original) {
+      return { duel: { key: duelKey(original.a.itemIds, original.b.itemIds), a: original.b, b: original.a }, repeatOf: original.id };
+    }
+  }
+  const open = duels.filter((d) => !answered.has(d.key));
+  if (open.length === 0) return null;
+  let pick;
+  if (rand() < DUEL.explore_share) {
+    pick = open[Math.min(open.length - 1, Math.floor(rand() * open.length))];
+  } else {
+    pick = open[0];
+    let best = duelInformation(pick, state);
+    for (const d of open.slice(1)) {
+      const info = duelInformation(d, state);
+      if (info > best) {
+        best = info;
+        pick = d;
+      }
+    }
+  }
+  const duel = rand() < 0.5 ? pick : { key: pick.key, a: pick.b, b: pick.a };
+  return { duel, repeatOf: null };
+}
+function duelStatus(bestInformation, state, sessionAnswers) {
+  if (sessionAnswers >= DUEL.session_pause) return "pause";
+  if (state.answered >= DUEL.min_answers && bestInformation < DUEL.settle_information) return "settled";
+  if (bestInformation === 0) return "exhausted";
+  return "continue";
+}
+function duelStats(records) {
+  const byId = new Map(records.map((r) => [r.id, r]));
+  const chosen = (r) => r.answer === "a" ? lookKey(r.a.itemIds) : r.answer === "b" ? lookKey(r.b.itemIds) : null;
+  let repeats = 0;
+  let agreed = 0;
+  let decided = 0;
+  let start = 0;
+  for (const r of records) {
+    if (r.answer === "a" || r.answer === "b") {
+      decided++;
+      if (r.answer === "a") start++;
+    }
+    if (!r.repeatOf || r.answer === "skip") continue;
+    const original = byId.get(r.repeatOf);
+    const first = original ? chosen(original) : null;
+    if (!first) continue;
+    repeats++;
+    if (chosen(r) === first) agreed++;
+  }
+  return {
+    repeats,
+    agreed,
+    consistency: repeats === 0 ? null : agreed / repeats,
+    startSide: decided === 0 ? null : start / decided
+  };
+}
 export {
   ADJUST_STEP,
   CHROMA_NEUTRAL,
@@ -1374,6 +1642,7 @@ export {
   DEFAULT_CONTEXT_RULES,
   DENIM_NEUTRALITY,
   DIVERSITY,
+  DUEL,
   FEEDBACK,
   FESTIVE_FORMALITY_STEPS,
   FORMALITY_GAP_FIT,
@@ -1430,6 +1699,13 @@ export {
   detailToFree,
   detailsFromText,
   dueForLaundry,
+  duelCandidates,
+  duelInformation,
+  duelKey,
+  duelProbability,
+  duelState,
+  duelStats,
+  duelStatus,
   feedbackUpdates,
   fitsWeather,
   formalityConsistency,
@@ -1438,6 +1714,8 @@ export {
   isSameLook,
   layerBand,
   learnedAdjustment,
+  lookKey,
+  nextDuel,
   noRepeatOutfits,
   orderByCompatibility,
   outerwearNeeded,
@@ -1464,6 +1742,7 @@ export {
   toggleFix,
   topWarmAlone,
   weatherFit,
+  withDuelPairs,
   withSavedPairs,
   withTags
 };

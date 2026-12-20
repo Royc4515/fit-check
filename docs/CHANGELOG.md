@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-19 (Taste game, stage 1a: fixes from the independent review)
+
+- A chosen look could lose score. A pair with no learned weight gets an inferred taste (from its kinds and garments); a duel's small step was stored as the pair's exact weight, so it replaced that larger inferred value and also pulled the averages toward zero. Over a plausible wear history, picking a look lowered its own score in a third of duels. Now what the duels teach is an offset on whatever the engine already believes about the pair (`offsetKey` in `taste.ts`), never generalised. Test: over that history, a chosen look's lead only grows, and "both fine" lowers neither look; both tests fail on the old merge.
+- One pair weight moves a three-piece look twice as much as a four-piece one; the slope now comes from each look's own pair count (`DUEL.taste_logit` 15, replacing the fixed 2.5). One answer still moves a pair by at most one dislike (`DUEL.max_step`).
+- A repeat is offered only when both its looks are among today's duels: an autumn duel with shorts is no longer asked again in winter.
+- With no duel left under 10 answers the status is "exhausted", not "settled": a handful of answers does not mean the style is tuned. The screen's handling comes with stage 1b's fixes.
+- A docstring promised that faded answers are asked again; they are not, and it now says so.
+- Tests: `duel.test.ts` 30. Engine bundle rebuilt.
+
+## 2026-12-19 (Taste game, stage 1a: how duels teach)
+
+- Why: Roy approved the duel questionnaire and its answers table (`docs/PERSONAL_STYLE.md` 2.4). This is the learning, pure and tested; the table and the screen come next, in their own pull request.
+- `packages/engine/src/duel.ts`: `duelCandidates` builds the day's duels (each of the 8 best looks against itself with one garment replaced, replacements spread from the best score to the worst; and against each other), scored as if nothing was worn lately. `duelState` rebuilds what the answers taught from the raw records: each answer is a Bayesian update of the pairs that differ between the looks, bigger when the engine expected the other look, at most one dislike's worth (0.1), smaller as a pair settles; answers fade with a 75-day half-life. `withDuelPairs` adds them to the learned weights like saved outfits do. `nextDuel` asks the duel expected to teach the most, a quarter at random, a tenth repeats with sides swapped. `duelStatus` pauses at 30; `duelStats` gives consistency on repeats and the start-side habit.
+- Numbers in `DUEL` (`config.ts`), from a measurement on the fixture wardrobe: the day's looks score 0.67-0.84 and half the duels differ by under 0.016, so "acceptable" is 0.78. The "settled" threshold is a placeholder: one answer adds little certainty to a pair, so the pause at 30 will usually come first. To be set from Roy's first sessions.
+- No AI call, no cost, nothing on screen yet. Tests: `duel.test.ts` (26), including a simulated owner whose hidden taste ends up in the weights within one sitting. Engine bundle rebuilt.
+- Look at: `packages/engine/src/duel.ts`.
+
 ## 2026-12-19 (The stylist sees each candidate's score breakdown)
 
 - Why: found while explaining the engine to Roy, who then asked to fix the findings. `StylistInput` always carried each candidate's breakdown, but the message built for Sonnet (`describe` in `_shared/ai/anthropic.ts`) dropped it: the model re-judged colour and formality from names and colour words, with less than the engine knew, and could still overrule its order.
