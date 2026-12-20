@@ -79,3 +79,21 @@ function randomBytes(n: number): Uint8Array {
   for (let i = 0; i < n; i++) out[i] = Math.floor(Math.random() * 256);
   return out;
 }
+
+/**
+ * Sends answers that were not saved, one at a time and oldest first: a repeat names its original (a foreign key), so
+ * the original must be stored before it. A failure is logged and the next one is still tried.
+ * @returns The ids that went through; the caller drops only those, so an answer that failed meanwhile stays listed.
+ */
+export async function sendInOrder(pending: readonly DuelRecord[], save: (record: DuelRecord) => Promise<void>): Promise<Set<string>> {
+  const sent = new Set<string>();
+  for (const r of pending) {
+    try {
+      await save(r);
+      sent.add(r.id);
+    } catch (error) {
+      console.error("Taste answer not saved again", error);
+    }
+  }
+  return sent;
+}

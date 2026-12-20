@@ -3,8 +3,8 @@ import { fakeSupabase, type FakeCall, type FakeResponse } from "./__fixtures__/f
 
 // The wardrobe load against a recording stand-in for supabase-js: the taste answers come with it, and their read may
 // fail without failing the wardrobe (before migration 0014 the table does not exist).
-const state = vi.hoisted(() => ({ respond: (_: unknown): unknown => ({}) }));
-let fake = fakeSupabase((c) => state.respond(c) as FakeResponse);
+const state = vi.hoisted(() => ({ respond: (_: FakeCall): FakeResponse => ({}) }));
+let fake = fakeSupabase((c) => state.respond(c));
 vi.mock("../lib/supabase", () => ({ supabase: { from: (t: string) => fake.client.from(t) } }));
 vi.mock("./preview", () => ({ isPreview: () => false, getSnapshot: () => Promise.reject(new Error("not in preview")) }));
 
@@ -26,7 +26,7 @@ const byTable = (tables: Record<string, FakeResponse>) => (c: FakeCall) => table
 
 beforeEach(() => {
   state.respond = () => ({});
-  fake = fakeSupabase((c) => state.respond(c) as FakeResponse);
+  fake = fakeSupabase((c) => state.respond(c));
 });
 
 describe("fetchWardrobe", () => {

@@ -1,7 +1,7 @@
 import { DEFAULT_CONTEXT_RULES, duelState, type Duel, type DuelRecord, type NextDuel } from "@fit-check/engine";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FALLBACK_WEATHER } from "../today/outfit";
-import { answerRecord, bestOpenInformation, DUEL_CONTEXT, duelRequest, newAnswerId } from "./duelSession";
+import { answerRecord, bestOpenInformation, DUEL_CONTEXT, duelRequest, newAnswerId, sendInOrder } from "./duelSession";
 
 const duel = (a: string[], b: string[], sa = 0.8, sb = 0.8): Duel => ({ key: [a, b].map((l) => [...l].sort().join("+")).sort().join("|"), a: { itemIds: a, score: sa }, b: { itemIds: b, score: sb } });
 
@@ -52,5 +52,26 @@ describe("newAnswerId", () => {
     expect(newAnswerId(new Uint8Array(16).fill(255))).toBe("ffffffff-ffff-4fff-bfff-ffffffffffff");
     expect(newAnswerId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(newAnswerId()).not.toBe(newAnswerId());
+  });
+});
+
+describe("sendInOrder", () => {
+  const r = (id: string): DuelRecord => ({ id, a: { itemIds: ["t1", "b"], score: 0.8 }, b: { itemIds: ["t2", "b"], score: 0.8 }, answer: "a", repeatOf: null, answeredOn: "2026-12-19" });
+
+  it("sends one at a time, oldest first, and returns only what went through", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const order: string[] = [];
+    let inFlight = 0;
+    const sent = await sendInOrder([r("orig"), r("bad"), r("repeat")], async (x) => {
+      inFlight++;
+      expect(inFlight).toBe(1);
+      order.push(x.id);
+      await Promise.resolve();
+      inFlight--;
+      if (x.id === "bad") throw new Error("offline");
+    });
+    expect(order).toEqual(["orig", "bad", "repeat"]);
+    expect([...sent]).toEqual(["orig", "repeat"]);
+    error.mockRestore();
   });
 });

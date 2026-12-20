@@ -3,7 +3,8 @@ import { ItemSchema, StylingRequestSchema, type Item, type StylingRequest } from
 import wardrobeJson from "../__fixtures__/wardrobe.json";
 import pairWeightsJson from "../__fixtures__/pair-weights.json";
 import { DEFAULT_CONTEXT_RULES, DUEL, FEEDBACK, OUTFIT_FORMALITY_TOLERANCE } from "./config";
-import { outfitFormality } from "./candidates";
+import { generateCandidates, outfitFormality } from "./candidates";
+import { feedbackUpdates } from "./feedback";
 import {
   duelCandidates,
   duelInformation,
@@ -21,7 +22,8 @@ import {
   type DuelLook,
   type DuelRecord,
 } from "./duel";
-import { pairKey, type PairWeights } from "./scoring";
+import { buildStyleModel, pairKey, scoreOutfit, type PairWeights } from "./scoring";
+import { buildTaste, offsetKey, pairTaste } from "./taste";
 
 const wardrobe: Item[] = (wardrobeJson as unknown[]).map((row) => ItemSchema.parse(row));
 const learned: PairWeights = new Map(
@@ -108,8 +110,8 @@ describe("duelState", () => {
     const surprise = duelState([rec(look(A, 0.85), look(B, 0.8), "b")], TODAY);
     expect(Math.abs(w(surprise, "t2", "b"))).toBeGreaterThan(Math.abs(w(expected, "t1", "b")));
     const extreme = duelState([rec(look(A, 1), look(B, 0), "b")], TODAY);
-    expect(w(extreme, "t2", "b")).toBeLessThanOrEqual(DUEL.prior_sd ** 2 * DUEL.logit_per_weight + 1e-12);
-    expect(DUEL.prior_sd ** 2 * DUEL.logit_per_weight).toBeLessThanOrEqual(Math.abs(FEEDBACK.disliked_pair_delta) + 1e-12);
+    expect(w(extreme, "t2", "b")).toBeLessThanOrEqual(DUEL.max_step + 1e-12);
+    expect(DUEL.max_step).toBeLessThanOrEqual(Math.abs(FEEDBACK.disliked_pair_delta) + 1e-12);
   });
 
   it("the same answer again moves the pair less than the first time: a settled pair moves less", () => {
@@ -143,14 +145,31 @@ describe("duelState", () => {
     }
   });
 
-  it("the duel weights add to the learned ones inside the same bound", () => {
+  it("the duel weights ride as offsets: learned weights stay as they were, the sum keeps the same bound", () => {
     const state = duelState([rec(look(A), look(B), "a")], TODAY);
     const base: PairWeights = new Map([[pairKey("t1", "b"), FEEDBACK.max_pair_weight], [pairKey("x", "y"), 0.3]]);
     const merged = withDuelPairs(base, state);
     expect(merged.get(pairKey("t1", "b"))).toBe(FEEDBACK.max_pair_weight);
-    expect(merged.get(pairKey("t1", "s"))).toBeCloseTo(w(state, "t1", "s"), 3);
+    expect(merged.get(offsetKey(pairKey("t1", "s")))).toBeCloseTo(w(state, "t1", "s"), 3);
+    expect(merged.has(pairKey("t1", "s"))).toBe(false);
     expect(merged.get(pairKey("x", "y"))).toBe(0.3);
-    expect(base.get(pairKey("t1", "b"))).toBe(FEEDBACK.max_pair_weight);
+    expect(base.has(offsetKey(pairKey("t1", "b")))).toBe(false);
+    const t1 = byId.get(wardrobe[0]!.id)!;
+    const t2 = byId.get(wardrobe[1]!.id)!;
+    const capped = new Map([[pairKey(t1.id, t2.id), FEEDBACK.max_pair_weight], [offsetKey(pairKey(t1.id, t2.id)), 0.1]]);
+    expect(pairTaste(buildTaste(wardrobe, capped), t1, t2)).toBe(FEEDBACK.max_pair_weight);
+  });
+
+  it("an offset is added to what the engine infers for a pair it never saw, and does not move the averages", () => {
+    const [a, b, c] = wardrobe.filter((i) => i.tags.category === "top").slice(0, 1).concat(wardrobe.filter((i) => i.tags.category === "bottom").slice(0, 2));
+    const weights: PairWeights = new Map([[pairKey(a!.id, b!.id), 0.4]]);
+    const before = buildTaste(wardrobe, weights);
+    const inferred = pairTaste(before, a!, c!);
+    expect(inferred).toBeGreaterThan(0.05);
+    const after = buildTaste(wardrobe, new Map([...weights, [offsetKey(pairKey(a!.id, c!.id)), 0.02]]));
+    expect(pairTaste(after, a!, c!)).toBeCloseTo(inferred + 0.02, 10);
+    expect(after.items).toEqual(before.items);
+    expect(after.kinds).toEqual(before.kinds);
   });
 });
 
@@ -248,6 +267,15 @@ describe("nextDuel", () => {
     expect(nextDuel(duels, decided.slice(0, -1), none, () => 0, everything)!.repeatOf).toBeNull();
   });
 
+  it("does not repeat a duel the day would no longer offer (another season's looks)", () => {
+    const decided = duels.slice(0, DUEL.repeat_after).map((d) => rec(d.a, d.b, "a"));
+    const winter = duelCandidates(wardrobe, request({ weather: { temp_min_c: 4, temp_max_c: 11, rain_probability: 0.7 } }), learned);
+    const winterLooks = new Set(winter.flatMap((d) => [lookKey(d.a.itemIds), lookKey(d.b.itemIds)]));
+    const stale = decided.filter((r) => !winterLooks.has(lookKey(r.a.itemIds)) || !winterLooks.has(lookKey(r.b.itemIds)));
+    expect(stale.length).toBe(decided.length);
+    expect(nextDuel(winter, decided, none, () => 0, everything)!.repeatOf).toBeNull();
+  });
+
   it("does not repeat a duel whose garments are not available today", () => {
     const decided = duels.slice(0, DUEL.repeat_after).map((d) => rec(d.a, d.b, "a"));
     const away = new Set([...everything].filter((id) => !decided.some((r) => r.a.itemIds.includes(id))));
@@ -268,7 +296,9 @@ describe("duelStatus", () => {
     expect(duelStatus(low, some(DUEL.min_answers - 1), 3)).toBe("continue");
     expect(duelStatus(low, some(DUEL.min_answers), 3)).toBe("settled");
     expect(duelStatus(DUEL.settle_information * 2, some(DUEL.min_answers), 3)).toBe("continue");
-    expect(duelStatus(0, some(0), 0)).toBe("settled");
+    expect(duelStatus(0, some(0), 0)).toBe("exhausted");
+    expect(duelStatus(0, some(DUEL.min_answers - 1), 3)).toBe("exhausted");
+    expect(duelStatus(0, some(DUEL.min_answers), 3)).toBe("settled");
   });
 });
 
@@ -284,6 +314,42 @@ describe("duelStats", () => {
     expect(stats.agreed).toBe(1);
     expect(stats.consistency).toBe(0.5);
     expect(stats.startSide).toBe(0.25);
+  });
+});
+
+describe("an answer over a wear history (review, 2026-12-19)", () => {
+  // A plausible history: the day's best looks for three forecasts, each worn three times. Most pairs a duel is about
+  // then have an inferred taste and no exact weight, which is where a duel weight used to replace instead of add.
+  const history: PairWeights = new Map(learned);
+  for (const weather of [
+    { temp_min_c: 16, temp_max_c: 24, rain_probability: 0.1 },
+    { temp_min_c: 9, temp_max_c: 15, rain_probability: 0.2 },
+    { temp_min_c: 22, temp_max_c: 31, rain_probability: 0 },
+  ]) {
+    for (const c of generateCandidates(wardrobe, request({ weather }), history)) {
+      for (let k = 0; k < 3; k++) for (const u of feedbackUpdates(c.items.map((i) => i.id), "worn", history)) history.set(pairKey(u.a, u.b), u.weight);
+    }
+  }
+  const req = request();
+  const scoreWith = (weights: PairWeights, ids: readonly string[]) =>
+    scoreOutfit(ids.map((id) => byId.get(id)!), req, weights, buildStyleModel(wardrobe, weights)).score;
+  const duels = duelCandidates(wardrobe, req, history);
+
+  it("choosing a look widens its lead, and never lowers it when the two looks have as many garments", () => {
+    expect(duels.length).toBeGreaterThan(20);
+    for (const d of duels) {
+      const after = withDuelPairs(history, duelState([rec(d.a, d.b, "a")], TODAY));
+      const lead = scoreWith(history, d.a.itemIds) - scoreWith(history, d.b.itemIds);
+      expect(scoreWith(after, d.a.itemIds) - scoreWith(after, d.b.itemIds)).toBeGreaterThanOrEqual(lead - 1e-9);
+      if (d.a.itemIds.length === d.b.itemIds.length) expect(scoreWith(after, d.a.itemIds)).toBeGreaterThanOrEqual(scoreWith(history, d.a.itemIds) - 1e-9);
+    }
+  });
+
+  it("'both fine' lowers neither look", () => {
+    for (const d of duels) {
+      const after = withDuelPairs(history, duelState([rec(d.a, d.b, "both")], TODAY));
+      for (const l of [d.a, d.b]) expect(scoreWith(after, l.itemIds)).toBeGreaterThanOrEqual(scoreWith(history, l.itemIds) - 1e-9);
+    }
   });
 });
 

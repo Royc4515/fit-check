@@ -562,19 +562,27 @@ export const YOM_KIPPUR_RULES: ContextRules = {
 export const DUEL = {
   /**
    * Logit per point of score difference: P(A over B) = sigmoid(score_logit * (score A - score B)). Placeholder until
-   * measured; see logit_per_weight.
+   * measured; see taste_logit.
    */
   score_logit: 20,
   /**
-   * How far one unit of a pair weight moves that logit: score_logit * FUSION_WEIGHTS.taste * 0.5 * TASTE.gain / 6
-   * (the taste term's slope at zero for an outfit of four garments, six pairs) = 20 * 0.3 * 0.5 * 5 / 6 = 2.5.
+   * How far one unit of a look's SUMMED pair weights moves that logit: score_logit * FUSION_WEIGHTS.taste * 0.5 *
+   * TASTE.gain = 20 * 0.3 * 0.5 * 5 = 15 (the taste term's slope at zero). The taste term averages over the look's
+   * pairs, so one pair weight moves it by taste_logit / the look's pair count: 2.5 for four garments (six pairs), 5 for
+   * three, 1.5 for five. Measured per look, since a fixed 2.5 under-weighted three-piece looks by half (review,
+   * 2026-12-19).
    */
-  logit_per_weight: 2.5,
+  taste_logit: 15,
   /**
    * Prior spread of a pair weight the owner has said nothing about. 0.2 is a favourite outfit's pair (four wears), so
-   * one fully unexpected answer moves a fresh pair by at most prior_sd^2 * logit_per_weight = 0.1, one dislike.
+   * one fully unexpected answer moves a fresh pair of a four-garment look by at most prior_sd^2 * 2.5 = 0.1, one dislike.
    */
   prior_sd: 0.2,
+  /**
+   * The most one answer moves one pair: one dislike (FEEDBACK.disliked_pair_delta). Reached only on a three-piece look
+   * the engine was sure of and got wrong (prior_sd^2 * 5 = 0.2 before the bound); one duel must not outweigh two wears.
+   */
+  max_step: 0.1,
   /**
    * "Both fine" and "neither" are judged against this score: a look scoring here is even odds acceptable. On the
    * fixture wardrobe (weekday, 16-24 degrees, 2026-12-19) the duels' looks scored 0.67-0.84, median 0.81, a tenth under

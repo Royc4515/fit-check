@@ -1433,8 +1433,8 @@
     "intro": "Two looks from your wardrobe, and you pick. Each answer teaches the suggestions what you really like to wear.",
     "preview": "Preview: answers are not saved.",
     "question": "Which of the two would you wear?",
-    "occasion": "For a weekday like today, {{range}}",
-    "noForecast": "no forecast",
+    "occasion": "For a weekday in today's weather: {{range}}",
+    "noForecast": "For a weekday, no forecast: the looks are for a mild day",
     "pick": "This one",
     "pickLabel": "This one: {{pieces}}",
     "both": "Both fine",
@@ -1442,7 +1442,7 @@
     "skip": "Skip",
     "progress": "{{n}} of {{total}} this round",
     "done": "Done",
-    "consistency": "On repeated questions you chose the same {{agreed}} of {{total}} times.",
+    "consistency": "On repeated questions you picked the same look {{agreed}} of {{total}} times.",
     "loadFailed": "Your earlier answers could not be loaded.",
     "unsaved_one": "One answer was not saved.",
     "unsaved_other": "{{count}} answers were not saved.",
@@ -1452,8 +1452,12 @@
     },
     "pause": {
       "title": "Enough for one round",
-      "body": "After about 30 answers choices get less careful. Carry on whenever you like, from where you stopped.",
+      "body": "After about {{total}} answers, your choices get less careful. Carry on whenever you like, from where you stopped.",
       "more": "Another round"
+    },
+    "exhausted": {
+      "title": "No more duels for today",
+      "body": "You have answered everything your wardrobe allows comparing today. A day with other weather will bring other looks."
     },
     "settled": {
       "title": "Your style is tuned",
