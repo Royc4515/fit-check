@@ -1,8 +1,9 @@
 import type { Item, Slot, StylingRequest } from "@fit-check/schema";
-import { DUEL, FEEDBACK, OUTFIT_FORMALITY_TOLERANCE } from "./config";
+import { DUEL, OUTFIT_FORMALITY_TOLERANCE } from "./config";
 import { generateCandidates, outfitFormality } from "./candidates";
 import { hardFilter, layerBand, slotOf, topWarmAlone } from "./filters";
 import { buildStyleModel, pairKey, scoreOutfit, type PairWeights } from "./scoring";
+import { offsetKey } from "./taste";
 
 /**
  * The taste questionnaire's duels (docs/PERSONAL_STYLE.md 2.4, mode 1): two whole looks from the owner's wardrobe for
@@ -75,17 +76,34 @@ function daysBetween(from: string, to: string): number {
   return Number.isFinite(ms) ? Math.max(0, Math.round(ms / 86_400_000)) : 0;
 }
 
+/** How far one pair weight of this look moves the duel's logit: the taste term averages over the look's pairs. */
+function slopeOf(pairs: ReadonlySet<string>): number {
+  return pairs.size === 0 ? 0 : DUEL.taste_logit / pairs.size;
+}
+
 /**
- * The pairs a duel answer is about, each with its direction: +1 for a pair only in A, -1 for a pair only in B. Pairs
- * the two looks share cancel out of a comparison, so they are not here: the answer cannot be about them.
+ * The pairs a duel answer is about, each with how far its weight moves the logit of "A over B": the slope of A for a
+ * pair in A, minus the slope of B for a pair in B. A pair the two looks share cancels only when they have as many
+ * pairs; a three-piece look against a four-piece one still says something about it.
  */
-function diffPairs(a: readonly string[], b: readonly string[]): Array<[string, 1 | -1]> {
+function diffPairs(a: readonly string[], b: readonly string[]): Array<[string, number]> {
   const pa = lookPairs(a);
   const pb = lookPairs(b);
-  const out: Array<[string, 1 | -1]> = [];
-  for (const k of [...pa].sort()) if (!pb.has(k)) out.push([k, 1]);
-  for (const k of [...pb].sort()) if (!pa.has(k)) out.push([k, -1]);
+  const la = slopeOf(pa);
+  const lb = slopeOf(pb);
+  const out: Array<[string, number]> = [];
+  for (const k of [...new Set([...pa, ...pb])].sort()) {
+    const x = (pa.has(k) ? la : 0) - (pb.has(k) ? lb : 0);
+    if (x !== 0) out.push([k, x]);
+  }
   return out;
+}
+
+/** Every pair of one look, each moving the logit of "this look is acceptable" by the look's slope. */
+function lookTerms(itemIds: readonly string[]): Array<[string, number]> {
+  const pairs = lookPairs(itemIds);
+  const l = slopeOf(pairs);
+  return [...pairs].sort().map((k) => [k, l]);
 }
 
 /** The probability the model gives that the owner picks A over B, from the scores the looks had when shown. */
@@ -105,7 +123,10 @@ export function duelProbability(a: DuelLook, b: DuelLook): number {
  *
  * The step of each answer is sized when it is replayed, in the order given, so the result does not depend on when it
  * is computed; then each answer's step and its certainty fade with its age (half-life `DUEL.half_life_days`), so
- * stated taste gives way to what is worn and an old answer can be asked again.
+ * stated taste gives way to what is worn. A duel once answered is not asked again (`nextDuel`), only repeated.
+ *
+ * The weights are offsets on what the engine already believes about each pair (`withDuelPairs`), so the step is a
+ * change from the engine's view, not a value of its own.
  *
  * @param records The owner's answers, oldest first. Skips and repeats are read and ignored.
  * @param today YYYY-MM-DD, for the fade.
@@ -114,19 +135,20 @@ export function duelState(records: readonly DuelRecord[], today: string): DuelSt
   const sizing = new Map<string, number>();
   const weights = new Map<string, number>();
   const precision = new Map<string, number>();
-  const L = DUEL.logit_per_weight;
   let answered = 0;
 
+  // x is how far the pair's weight moves the answer's logit (diffPairs, lookTerms).
   const update = (pairs: ReadonlyArray<readonly [string, number]>, g: number, p: number, fade: number) => {
-    const fisher = p * (1 - p) * L * L;
-    let variance = 0;
-    for (const [k] of pairs) variance += 1 / (sizing.get(k) ?? PRIOR_PRECISION);
-    const shrink = 1 + fisher * variance;
+    const fisher = p * (1 - p);
+    let spread = 0;
+    for (const [k, x] of pairs) spread += (x * x) / (sizing.get(k) ?? PRIOR_PRECISION);
+    const shrink = 1 + fisher * spread;
     for (const [k, x] of pairs) {
       const v = 1 / (sizing.get(k) ?? PRIOR_PRECISION);
-      weights.set(k, (weights.get(k) ?? 0) + ((v * L * x * g) / shrink) * fade);
-      sizing.set(k, (sizing.get(k) ?? PRIOR_PRECISION) + fisher);
-      precision.set(k, (precision.get(k) ?? PRIOR_PRECISION) + fisher * fade);
+      const step = Math.max(-DUEL.max_step, Math.min(DUEL.max_step, (v * x * g) / shrink));
+      weights.set(k, (weights.get(k) ?? 0) + step * fade);
+      sizing.set(k, (sizing.get(k) ?? PRIOR_PRECISION) + fisher * x * x);
+      precision.set(k, (precision.get(k) ?? PRIOR_PRECISION) + fisher * x * x * fade);
     }
   };
 
@@ -141,7 +163,7 @@ export function duelState(records: readonly DuelRecord[], today: string): DuelSt
       const liked = r.answer === "both" ? 1 : 0;
       for (const look of [r.a, r.b]) {
         const q = sigmoid(DUEL.score_logit * (look.score - DUEL.acceptable_score));
-        update([...lookPairs(look.itemIds)].sort().map((k) => [k, 1] as const), liked - q, q, fade);
+        update(lookTerms(look.itemIds), liked - q, q, fade);
       }
     }
   }
@@ -149,34 +171,35 @@ export function duelState(records: readonly DuelRecord[], today: string): DuelSt
 }
 
 /**
- * The pair weights the engine scores with once the duels are counted: the learned weight plus what the duels taught,
- * bounded by `FEEDBACK.max_pair_weight` after the addition, like `withSavedPairs`. Never write the result back as
- * learned weights: the duel part is rebuilt from the answers each time.
+ * The pair weights the engine scores with once the duels are counted: each pair's duel weight as an offset on what the
+ * engine already believes about it, the learned weight or, for a pair with none, what it infers from the kinds and the
+ * garments (taste.ts `offsetKey`, `pairTaste`). The sum is bounded by `FEEDBACK.max_pair_weight`. Never write the
+ * result back as learned weights: the duel part is rebuilt from the answers each time.
  *
  * @returns `weights` itself when the duels taught nothing, so a caller with no answers scores exactly as before.
  */
 export function withDuelPairs(weights: PairWeights, state: DuelState): PairWeights {
-  if (state.weights.size === 0) return weights;
-  const out = new Map(weights);
-  const cap = FEEDBACK.max_pair_weight;
+  let out: PairWeights | null = null;
   for (const [k, add] of state.weights) {
-    const next = round3(Math.max(-cap, Math.min(cap, (weights.get(k) ?? 0) + add)));
-    if (next === 0 && !weights.has(k)) continue;
-    out.set(k, next);
+    const step = round3(add);
+    if (step === 0) continue;
+    out ??= new Map(weights);
+    out.set(offsetKey(k), step);
   }
-  return out;
+  return out ?? weights;
 }
 
 /**
  * How much the owner's answer to a duel is expected to teach, in nats: the mutual information between the answer and
- * the weights it is about, under the same Gaussian model (`1/2 ln(1 + p(1-p) L^2 sum of variances)`). High when the
- * engine cannot tell which look he prefers and the garments that differ are ones he has said little about.
+ * the weights it is about, under the same Gaussian model (`1/2 ln(1 + p(1-p) sum of x^2 times variance)`, x the pair's
+ * slope in the duel). High when the engine cannot tell which look he prefers and the garments that differ are ones he
+ * has said little about.
  */
 export function duelInformation(duel: Duel, state: DuelState): number {
   const p = duelProbability(duel.a, duel.b);
-  let variance = 0;
-  for (const [k] of diffPairs(duel.a.itemIds, duel.b.itemIds)) variance += 1 / (state.precision.get(k) ?? PRIOR_PRECISION);
-  return 0.5 * Math.log(1 + p * (1 - p) * DUEL.logit_per_weight ** 2 * variance);
+  let spread = 0;
+  for (const [k, x] of diffPairs(duel.a.itemIds, duel.b.itemIds)) spread += (x * x) / (state.precision.get(k) ?? PRIOR_PRECISION);
+  return 0.5 * Math.log(1 + p * (1 - p) * spread);
 }
 
 /**
@@ -260,6 +283,9 @@ export type NextDuel = { readonly duel: Duel; readonly repeatOf: string | null }
  * @param records Every answer so far.
  * @param rand Returns a number in [0, 1); the caller's randomness, so tests are deterministic.
  * @param available Garment ids that may appear today; a repeat whose looks are not all here is not offered.
+ *
+ * A repeat is offered only when both its looks are among today's duels: an old duel may hold a look the day's weather
+ * or rules would never offer (shorts in December), and asking it again would be asking about something else.
  * @returns null when every duel has been answered and no repeat is due.
  */
 export function nextDuel(
@@ -274,8 +300,13 @@ export function nextDuel(
   const decided = records.filter((r) => r.repeatOf === null && (r.answer === "a" || r.answer === "b"));
 
   if (decided.length >= DUEL.repeat_after && rand() < DUEL.repeat_share) {
+    const today = new Set(duels.flatMap((d) => [lookKey(d.a.itemIds), lookKey(d.b.itemIds)]));
     const original = decided.find(
-      (r) => !repeated.has(r.id) && [...r.a.itemIds, ...r.b.itemIds].every((id) => available.has(id))
+      (r) =>
+        !repeated.has(r.id) &&
+        today.has(lookKey(r.a.itemIds)) &&
+        today.has(lookKey(r.b.itemIds)) &&
+        [...r.a.itemIds, ...r.b.itemIds].every((id) => available.has(id))
     );
     if (original) {
       return { duel: { key: duelKey(original.a.itemIds, original.b.itemIds), a: original.b, b: original.a }, repeatOf: original.id };
@@ -302,14 +333,17 @@ export function nextDuel(
   return { duel, repeatOf: null };
 }
 
-/** Why the questionnaire stops, or that it goes on. */
-export type DuelStatus = "continue" | "settled" | "pause";
+/**
+ * Why the questionnaire stops, or that it goes on. "exhausted": every duel the day allows is answered, before the
+ * model could call itself settled (a small wardrobe); tomorrow's weather may allow others.
+ */
+export type DuelStatus = "continue" | "settled" | "exhausted" | "pause";
 
 /**
  * Whether to ask another duel. "settled" when no open duel is expected to teach more than
  * `DUEL.settle_information`, once at least `DUEL.min_answers` answers taught something; "pause" after
  * `DUEL.session_pause` answers in one sitting, because answers grow careless after that, and the owner can go on
- * later from where he stopped.
+ * later from where he stopped. "exhausted" when no duel is open and the answers are too few to call it settled.
  *
  * @param bestInformation `duelInformation` of the best open duel; 0 when none is open.
  * @param sessionAnswers Answers given in this sitting, skips included.
@@ -317,7 +351,8 @@ export type DuelStatus = "continue" | "settled" | "pause";
 export function duelStatus(bestInformation: number, state: DuelState, sessionAnswers: number): DuelStatus {
   if (sessionAnswers >= DUEL.session_pause) return "pause";
   if (state.answered >= DUEL.min_answers && bestInformation < DUEL.settle_information) return "settled";
-  if (bestInformation === 0) return "settled";
+  // don't touch / no open duel under min_answers is not "your style is tuned": a handful of answers said too little.
+  if (bestInformation === 0) return "exhausted";
   return "continue";
 }
 
