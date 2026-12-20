@@ -197,6 +197,7 @@ var PERSONAL_ADJUSTMENT = { min_samples: 5, majority: 0.5, max_steps: 1 };
 var LAYER_BAND_C = { required_below: 15, none_from: 19 };
 var OUTERWEAR_C = { required_below: 10 };
 var OUTERWEAR_RESCORE = 120;
+var REST = { full_days: 21, prior_share: 0.35 };
 var PER_SLOT_LIMIT = { top: 18, bottom: 10, shoes: 8, layer: 14, outerwear: 4 };
 var FORMALITY_SLACK = { top: 1, bottom: 1, shoes: 3, layer: 1, outerwear: 1 };
 var FORMALITY_HEADROOM = { top: 1, bottom: 1, shoes: 1, layer: 1, outerwear: 3 };
@@ -913,18 +914,24 @@ function scoreOutfit(items, req, weights, model = buildStyleModel(items, weights
 }
 
 // packages/engine/src/candidates.ts
-function lastWornIndex(item, req) {
-  const idx = req.recent_wears.filter((w) => w.date <= req.today).findIndex((w) => w.item_ids.includes(item.id));
-  return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+function daysSinceWorn(item, req) {
+  let latest = null;
+  for (const w of req.recent_wears) {
+    if (w.date <= req.today && w.item_ids.includes(item.id) && (latest === null || w.date > latest)) latest = w.date;
+  }
+  if (latest === null) return null;
+  return Math.round((Date.parse(req.today) - Date.parse(latest)) / 864e5);
+}
+function restedness(item, req) {
+  const days = daysSinceWorn(item, req);
+  return days === null ? 1 : Math.min(1, Math.max(0, days) / REST.full_days);
 }
 function itemPrior(item, req) {
   const [lo, hi] = req.context.formality_range;
   const center = (lo + hi) / 2;
   const half = Math.max(0.5, (hi - lo) / 2);
   const fit = Math.max(0, 1 - Math.abs(item.tags.formality - center) / (half + 2));
-  const idx = lastWornIndex(item, req);
-  const rested = idx === Number.MAX_SAFE_INTEGER ? 1 : Math.min(1, (idx + 1) / 7);
-  return 0.65 * fit + 0.35 * rested;
+  return (1 - REST.prior_share) * fit + REST.prior_share * restedness(item, req);
 }
 function preRank(items, req, limit) {
   const groups = /* @__PURE__ */ new Map();
@@ -1661,6 +1668,7 @@ export {
   RAIN,
   RECENCY,
   RECENT_WEARS_DAYS,
+  REST,
   SEASON_FIT,
   SHABBAT_COLOR,
   SHOES_UNDER_BOTTOM,
@@ -1717,6 +1725,7 @@ export {
   pairScore,
   passesContextRules,
   recencyPenalty,
+  restedness,
   savedPairBonus,
   scoreOutfit,
   setFree,

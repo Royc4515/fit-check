@@ -25,8 +25,19 @@ function outputSchema(candidateIds: string[]) {
   };
 }
 
-/** Only what the model needs, in a compact form; ids stay so it can answer with one. */
-function describe(input: StylistInput): string {
+const signed = (n: number) => (n >= 0 ? `+${n.toFixed(2)}` : n.toFixed(2));
+
+/**
+ * The user message: only what the model needs, in a compact form; ids stay so it can answer with one. Each candidate
+ * carries its score breakdown on a second line.
+ *
+ * don't touch / the breakdown line: without it the model re-judged colour and formality from names and colour words,
+ * with less than the engine knew, and could still overrule the engine's order (2026-12-19). The schema always had it;
+ * this function dropped it.
+ * @param input - an already-validated StylistInput.
+ * @returns the text of the single user turn.
+ */
+export function describe(input: StylistInput): string {
   const lines = [
     `Day: ${input.date_label_he} (${input.context_type})`,
     `Weather: ${input.weather_summary}`,
@@ -35,7 +46,9 @@ function describe(input: StylistInput): string {
     ...input.candidates.map(
       (c) =>
         `- id ${c.outfit_id} (score ${c.score.toFixed(2)}): ` +
-        c.items.map((i) => `${i.slot}: ${i.name} (${i.subcategory}, ${i.color_name}, formality ${i.formality})`).join("; ")
+        c.items.map((i) => `${i.slot}: ${i.name} (${i.subcategory}, ${i.color_name}, formality ${i.formality})`).join("; ") +
+        `\n  breakdown: colour ${c.breakdown.color_harmony.toFixed(2)}, formality match ${c.breakdown.formality_consistency.toFixed(2)}, ` +
+        `fits the day ${c.breakdown.context_fit.toFixed(2)}, his taste ${signed(c.breakdown.pair_weight)}, worn recently ${signed(c.breakdown.recency_penalty)}`
     ),
   ];
   return lines.join("\n");
