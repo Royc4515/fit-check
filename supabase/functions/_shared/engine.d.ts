@@ -39,3 +39,20 @@ export declare function pairKey(a: string, b: string): string;
 export declare function summarizeDay(forecast: OpenMeteoHourly, date: string): DayWeather | null;
 export declare function feedbackUpdates(itemIds: readonly string[], feedback: Feedback, weights: PairWeights, sign?: 1 | -1): PairUpdate[];
 export declare function dueForLaundry(items: readonly Item[], wearCounts: ReadonlyMap<string, number>): Item[];
+
+/** The taste questionnaire (packages/engine/src/duel.ts): one look in a duel and one stored answer. */
+export type DuelLook = { readonly itemIds: readonly string[]; readonly score: number };
+export type DuelAnswer = "a" | "b" | "neither" | "both" | "skip";
+export type DuelRecord = {
+  readonly id: string;
+  readonly a: DuelLook;
+  readonly b: DuelLook;
+  readonly answer: DuelAnswer;
+  readonly repeatOf: string | null;
+  readonly answeredOn: string;
+};
+/** What the answers taught, faded by age. */
+export type DuelState = { readonly weights: PairWeights; readonly precision: ReadonlyMap<string, number>; readonly answered: number };
+export declare function duelRecordsFromRows(rows: readonly unknown[]): { records: DuelRecord[]; skipped: number };
+export declare function duelState(records: readonly DuelRecord[], today: string): DuelState;
+export declare function withDuelPairs(weights: PairWeights, state: DuelState): PairWeights;

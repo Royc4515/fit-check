@@ -1425,6 +1425,7 @@ function withSavedPairs(weights, saved) {
 }
 
 // packages/engine/src/duel.ts
+import { DuelAnswerRowSchema } from "@fit-check/schema";
 var sigmoid = (x) => 1 / (1 + Math.exp(-x));
 var round33 = (n) => Math.round(n * 1e3) / 1e3;
 var PRIOR_PRECISION = 1 / DUEL.prior_sd ** 2;
@@ -1627,6 +1628,28 @@ function duelStats(records) {
     startSide: decided === 0 ? null : start / decided
   };
 }
+function duelRecordsFromRows(rows) {
+  const records = [];
+  let skipped = 0;
+  for (const raw of rows) {
+    if (typeof raw === "object" && raw !== null && "mode" in raw && raw.mode !== "duel") continue;
+    const parsed = DuelAnswerRowSchema.safeParse(raw);
+    if (!parsed.success) {
+      skipped++;
+      continue;
+    }
+    const r = parsed.data;
+    records.push({
+      id: r.id,
+      a: { itemIds: r.look_a, score: r.score_a },
+      b: { itemIds: r.look_b, score: r.score_b },
+      answer: r.answer,
+      repeatOf: r.repeat_of,
+      answeredOn: r.answered_on
+    });
+  }
+  return { records, skipped };
+}
 export {
   ADJUST_STEP,
   CHROMA_NEUTRAL,
@@ -1695,6 +1718,7 @@ export {
   duelInformation,
   duelKey,
   duelProbability,
+  duelRecordsFromRows,
   duelState,
   duelStats,
   duelStatus,

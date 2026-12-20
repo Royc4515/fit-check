@@ -97,6 +97,7 @@ type Answer = {
   calendar: { known: boolean };
   warning: { code: string; message: string } | null;
   saved_outfits_counted: number | string;
+  taste_answers_counted: number | string;
   shoes_note?: string;
   candidates: Candidate[];
 };
@@ -219,6 +220,55 @@ Deno.test("a saved outfit valid today ranks above an equal unsaved candidate; an
   s.fake.failing.add("outfits");
   const unread = answer(await outfitToday({ date: "2026-10-14" }, s.ctx, s.deps));
   assert(typeof unread.saved_outfits_counted === "string", "the failed read is said");
+  assert(JSON.stringify(unread.candidates) === JSON.stringify(base.candidates), "an unread list scores exactly as none");
+});
+
+Deno.test("a look chosen in the taste questionnaire ranks above the one it beat; an unread list changes nothing", async () => {
+  const s = setup();
+  s.at("2026-10-14T06:00:00Z"); // Wednesday
+  const base = answer(await outfitToday({ date: "2026-10-14" }, s.ctx, s.deps));
+  assert(base.taste_answers_counted === 0, `counted ${base.taste_answers_counted}`);
+  // Two candidates the engine scores the same; the owner picked the lower-ranked one over the other in a duel.
+  let pair: [number, number] | null = null;
+  for (let i = 0; i < base.candidates.length && !pair; i++) {
+    for (let j = i + 1; j < base.candidates.length; j++) {
+      if (base.candidates[i]!.score === base.candidates[j]!.score) {
+        pair = [i, j];
+        break;
+      }
+    }
+  }
+  assert(pair, "the fixture has two equally scored candidates");
+  const [hi, lo] = pair!;
+  const chosen = base.candidates[lo]!;
+  const beaten = base.candidates[hi]!;
+  const look = (c: Candidate) => c.items.map((i) => i.id);
+  const duelRow = (user: string, id: string, a: Candidate, b: Candidate): Row => ({
+    id,
+    user_id: user,
+    mode: "duel",
+    look_a: look(a),
+    look_b: look(b),
+    score_a: a.score,
+    score_b: b.score,
+    answer: "a",
+    repeat_of: null,
+    answered_on: "2026-10-13",
+  });
+  s.fake.tables.taste_answers = [
+    duelRow(USER, "d1", chosen, beaten),
+    // Other users' answers teach nothing.
+    duelRow(OTHER, "d2", beaten, chosen),
+  ];
+  const learned = answer(await outfitToday({ date: "2026-10-14" }, s.ctx, s.deps));
+  assert(learned.taste_answers_counted === 1, `counted ${learned.taste_answers_counted}`);
+  const at = (id: string) => learned.candidates.findIndex((c) => c.outfit_id === id);
+  assert(at(chosen.outfit_id) !== -1, "the chosen look is still offered");
+  assert(at(beaten.outfit_id) === -1 || at(chosen.outfit_id) < at(beaten.outfit_id), `the chosen look (${at(chosen.outfit_id)}) ranks above the one it beat (${at(beaten.outfit_id)})`);
+
+  s.fake.failing.add("taste_answers");
+  const unread = answer(await outfitToday({ date: "2026-10-14" }, s.ctx, s.deps));
+  assert(typeof unread.taste_answers_counted === "string", "the failed read is said");
   assert(JSON.stringify(unread.candidates) === JSON.stringify(base.candidates), "an unread list scores exactly as none");
 });
 

@@ -1,4 +1,4 @@
-import type { PairWeights } from "@fit-check/engine";
+import type { DuelRecord, PairWeights } from "@fit-check/engine";
 import type { Item } from "@fit-check/schema";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -24,6 +24,7 @@ import { useBookmark } from "../../features/today/useBookmark";
 
 const NO_ITEMS: Item[] = [];
 const NO_WEIGHTS: PairWeights = new Map();
+const NO_ANSWERS: DuelRecord[] = [];
 const noPatch = () => undefined;
 
 /**
@@ -73,6 +74,7 @@ function Today(props: { userId: string; wardrobe: Exclude<WardrobeState, { statu
   const ready = wardrobe.status === "ready";
   const items = ready ? wardrobe.items : NO_ITEMS;
   const pairWeights = ready ? wardrobe.pairWeights : NO_WEIGHTS;
+  const duelAnswers = ready ? wardrobe.duelAnswers : NO_ANSWERS;
   const patch: (fn: (data: WardrobeData) => WardrobeData) => void = ready ? wardrobe.patch : noPatch;
   // don't touch / the records are read up to the longest chain of planned days whatever today's chain is: the chain can
   // arrive after the screen opened (the calendar was late), and a new range would read the history again and take the
@@ -177,6 +179,7 @@ function Today(props: { userId: string; wardrobe: Exclude<WardrobeState, { statu
     <TodayView
       items={items}
       pairWeights={pairWeights}
+      duelAnswers={duelAnswers}
       day={day}
       history={feedback.history}
       actions={feedback.actions}
