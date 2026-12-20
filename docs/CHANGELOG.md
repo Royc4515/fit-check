@@ -7,6 +7,17 @@
 - Left as is, for Roy: the score's own recency window is 3 days (`RECENCY.item_window_days`); at 7 the same simulation wore 11 of 12 bottoms instead of 7. That is a styling choice (jeans are re-worn on purpose), not a bug.
 - Tests: `rest.test.ts` (6). Engine bundle rebuilt. PRD section 5 says how the pool is chosen.
 - Look at: `packages/engine/src/candidates.ts` `restedness`.
+## 2026-12-19 (CLAUDE.md: the engine config's real path)
+
+- Why: the scoring weights are in `packages/engine/src/config.ts`; CLAUDE.md, PRD.md and DESIGN.md pointed to `packages/engine/config.ts`, which does not exist (found while reading the engine for the personal-style research).
+- Paths fixed in those three files; older changelog entries keep their wording. No code changed.
+## 2026-12-19 (Personal style: research before building)
+
+- Why: Roy asked for real personal taste (a swipe game or questionnaire over his own wardrobe), a diagnosis of what suits him and a personal palette, with research first and a universal base under a personal layer.
+- Three research passes, each claim with a source and an evidence grade: personal colouring, taste elicitation, aesthetics and style. Condensed with the proposed design in `docs/PERSONAL_STYLE.md`; the full passes in `docs/research/`.
+- Findings that change the plan: seasonal colour analysis has no evidence, so no season diagnosis; eye colour drives which colours suit a face more than skin does (tested on women only), so the colouring profile is three self-report questions feeding small priors on the garment at the neck; harmony is shared and preference personal, so the personal layer learns attributes (contrast, chroma, accents, style families), not only garment pairs; duels are accurate and swipes pleasant, so (Roy's call) the questionnaire is duels until the model is sure enough, and a separate "train your style" mode swipes generated looks.
+- Nothing built, no AI call, no cost. Next: Roy's go on the schema for game answers and the profile, then the game's first slice.
+- Look at: `docs/PERSONAL_STYLE.md`.
 
 ## 2026-12-18 (README: today's numbers)
 
