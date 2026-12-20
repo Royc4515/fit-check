@@ -7,10 +7,12 @@
 - Left as is, for Roy: the score's own recency window is 3 days (`RECENCY.item_window_days`); at 7 the same simulation wore 11 of 12 bottoms instead of 7. That is a styling choice (jeans are re-worn on purpose), not a bug.
 - Tests: `rest.test.ts` (6). Engine bundle rebuilt. PRD section 5 says how the pool is chosen.
 - Look at: `packages/engine/src/candidates.ts` `restedness`.
+
 ## 2026-12-19 (CLAUDE.md: the engine config's real path)
 
 - Why: the scoring weights are in `packages/engine/src/config.ts`; CLAUDE.md, PRD.md and DESIGN.md pointed to `packages/engine/config.ts`, which does not exist (found while reading the engine for the personal-style research).
 - Paths fixed in those three files; older changelog entries keep their wording. No code changed.
+
 ## 2026-12-19 (Personal style: research before building)
 
 - Why: Roy asked for real personal taste (a swipe game or questionnaire over his own wardrobe), a diagnosis of what suits him and a personal palette, with research first and a universal base under a personal layer.
@@ -739,6 +741,7 @@
 - Insights outfit sheet: type and Latin name are two texts (`features/insights/OutfitItemRow.tsx`), each in its own direction, so the Hebrew type sits at the start edge.
 - 115 new unit tests: wardrobe filters and search, intake tag rules / failure lines / upload captions, insights summaries, the date in the location's zone, the pager. None exposed a bug.
 - Look at: the remove flow with unsaved text on the item screen (browser: the preview rejects writes, so only the failing-save path was run), the location screen with the permission refused, an outfit's sheet in Hebrew.
+
 ## 2026-11-19 (Friday is for Shabbat: every phone-free day planned ahead)
 
 - On a day with candle lighting Today shows tabs ("היום", then "לשבת" / "לחג" / "לחג א׳", "לחג ב׳") inside the measured hero block (DESIGN.md "שלב 4.1"). Each tab is its own day: Shabbat or holiday rules, its own forecast line, "אלבש בשבת" records the wear on that date (laundry at press time, undo brings it back), its own stylist request when the tab is first opened. A later day sees the earlier looks as worn; a garment recorded for a later day is not offered earlier. Opens on the planned day from three hours before candle lighting or once today is worn.
@@ -752,6 +755,7 @@
 - `ui/MetaLink` is a real anchor on web (new tab, noopener): Enter, middle-click and copy-link work; native keeps Linking. Before, only a click opened it.
 - The location screen now shows "no location permission" when "current" is saved but the permission was refused later (Today shows the default city then).
 - Checked live: Nominatim answers with `access-control-allow-origin: *`.
+
 ## 2026-11-19 (Today: the flat-lay always fits, measured)
 
 - Today on phones: the whole flat-lay is on screen at scroll top whatever stands above it (Friday times row, skip, worn, laundry and failure lines), per DESIGN.md section 3 "היום" item 2. The free space is measured (masthead and the status stack above the hero by size, the floating bar or, without it, the scene down to the tab bar) minus 16, instead of paddings tuned to 390 and 360.
@@ -1168,6 +1172,7 @@
 - Library additions: `ListRow` `meta` and `selected`, `SearchField`, `ScreenColumn`. New keys: `common.back`, `common.loadFailedBody`, `oauth.scopesTitle`, `notFound.*`.
 - Look at: `design/screens/2026-11-18-{sign-in-idle,location-*,consent-*,gate-*,notfound*,profile,insights}-*.png`.
 - Not verified: native, a real Google sign-in, a real consent approval (the ask state was reached with a faked session and mocked Supabase responses), a successful "my current location" write (back has no history in a fresh tab).
+
 ## 2026-11-18 (redesign 1.7: Add / intake)
 
 - Add screen rebuilt on the library: `ScreenHeader`, `Segmented` mode, one primary `Button` (choose photos), "send to Claude" as `outline`, `JobCard` (thumbnail + `StatusLine` per photo), `GarmentReview` (large photo on a tile ground from `tileTone`, inline name, library `Chip` rows with an icon-and-words "worth checking" marker, ink save button), duplicate card with two `PhotoTile`s. New library piece `PhotoTile` (tile-style photo with reserved size, skeleton, error glyph); `Tile`'s `FRAME` is exported. Desktop: 720 column, review cards two to a row from 1200.
@@ -1333,6 +1338,7 @@
 - The times row under the date now follows DESIGN.md section 3 "היום" item 1: "כניסת שבת" only on a Friday, "הדלקת נרות" on any other candle-lighting day, plus "צאת שבת" / "צאת החג" when the end is today, or tomorrow when candles are lit today (never further away). Pure logic in `data/shabbatTimes.ts`, tested on 13 saved real Hebcal responses (`data/__fixtures__`). `loadCalendar` asks Hebcal for today and tomorrow, but day type and holiday still come from today's events only; cache key is `hebcal:v4`. `DayContext.candleLighting` became `candles` and `end`.
 - Hebcal facts: Chanukah candles are `holiday` events, not `candles`, so a weekday Chanukah night shows no line; Yom Kippur ends with an ordinary `havdalah` item; Rosh Hashana 2027 (Sat-Sun) is two days even in Israel, so its eve (a Friday) shows no end.
 - Look at: `TodayView.tsx` (`timesLine`). Not verified: native.
+
 ## 2026-11-19 (item: explicit save for name, brand and notes)
 
 - Writing in place follows DESIGN.md section 4 "כתיבה במקום": nothing saves on blur. At rest a pencil (`edit`, 20 in a 44 box) at the end of the name and brand lines and of the notes heading; empty brand / notes are dashed "add" chips; tapping the text also opens writing. Writing: new library `EditField` (ivory, 1px ink, radius 6, padding 12, caret at the end) with "שמירה" (ink, disabled when unchanged or an empty name) and "ביטול"; notes counter from 400 on the same row. Enter saves name/brand, Ctrl/Cmd+Enter saves notes, Escape cancels. One field at a time: switching saves a changed valid field (an empty name is cancelled). Leaving the screen (back, hardware back, browser back, goes-with) saves a changed valid field through the edit queue.
@@ -1347,6 +1353,7 @@
 - Labels use no-break spaces, so on a narrow screen the row breaks only at " · ".
 - Double Hebcal request: `getJson` (`dayContext.ts`) now shares an in-flight request per URL. A plain cold load in a fresh browser sent each URL once, so the doubling was not reproduced; the likely paths are `useDayContext` mounted in two screens (Today, sign-in) and its reloads on location or place-name events, both before the first answer reaches the cache.
 - Look at: `TodayView.tsx` (`endKeys`). Not verified: native.
+
 ## 2026-11-19 (item writing: leaving waits for the save)
 
 - Leaving the item screen with an open, changed, valid field saves it first; the screen goes (with its flight back) only after the save succeeded. While saving "שמירה" reads "שומר" and is inert; a failed save keeps the screen with the field, the typed text, the error line and "נסה שוב". One write per leave. Unchanged or invalid (emptied name) open fields are dropped and do not block. Covered: the back button, Android back, browser back and other navigator removals (`usePreventRemove`), "goes with", and closing after removal. Decision in `writing.ts` `decideLeave` with tests.
