@@ -3,7 +3,8 @@
 Roy, 2026-12-20, asked for a plan to bring accessories into the stylist algorithm, inside the architecture
 `docs/PERSONAL_STYLE.md` sets: **a universal base that every user gets, with a personal layer on top** (the duel
 questionnaire and the "train your style" swipe mode). This is a plan only. Nothing here is built, no schema changes,
-no AI call, no cost.
+no AI call, no cost. Roy answered the open questions the same day; his answers are in section 8 and are folded into
+the sections below.
 
 ## 1. Where things stand
 
@@ -65,16 +66,18 @@ material) the core uses. Weights in a new `ACCESSORY` block in `config.ts`.
 When a belt is offered at all:
 
 - The bottom has belt loops: `jeans`, `chinos`, `trousers` yes; `shorts` optional (a belt or none compete).
-- With a tucked shirt the belt is part of the look; untucked, it is mostly hidden and its score weight drops (the
-  same idea as `TOP_SHOWS_UNDER`). There is no `tucked` tag. Proposal: infer it, a `button_down` is tucked on
-  `shabbat`, `holiday`, `interview` and any day with outfit formality 7+; a T-shirt or polo is untucked; a knit or
-  sweatshirt covers the belt either way. This needs Roy's habit (question Q2).
+- Roy wears a belt with jeans, chinos and shorts alike (Q2), so on every bottom with loops a belt is the default and
+  "none" only wins when no belt fits at all.
+- Roy does not tuck (Q2). An untucked top hides most of the belt, so the belt's colour against the top and the bottom
+  counts little (the same idea as `TOP_SHOWS_UNDER`); what still counts is what shows at the hem and what is
+  conventional: leather and formality against the shoes. No `tucked` tag is needed. If Roy later tucks for Shabbat,
+  that is one context flag, not a new tag.
 
 What makes a good belt, strongest first:
 
-1. **Leather matches leather** (convention): a leather belt takes its colour family from leather or suede shoes, brown
-   with brown, black with black. A brown belt with black dress shoes is a strong penalty, not a filter, so the day
-   never runs dry. With canvas, knit or white sneakers the rule falls away and the belt follows the bottom and shoes
+1. **Leather matches leather** (convention; Q5: a preference, not a rule, with the strength the stylist's convention
+   gives it): a leather belt takes its colour family from leather or suede shoes, brown with brown, black with black.
+   A brown belt with black dress shoes is a strong penalty, not a filter, so the day never runs dry. With canvas, knit or white sneakers the rule falls away and the belt follows the bottom and shoes
    by the ordinary colour score.
 2. **Formality follows the shoes, not the band**: score by the gap between belt and shoes (the existing
    `FORMALITY_GAP_FIT` curve), with `SHOE_FORMALITY_LEEWAY`-style slack. A webbed f4 belt with f9 dress shoes loses;
@@ -92,10 +95,11 @@ A hat is the most optional accessory and the closest to the face.
 - **Weather decides the kind**: a beanie only on a cold day (below the beanie's `temp_max_c`, about 12-15 C) and
   usually with a coat; a cap on a warm, dry day outdoors. Rain does not call for a cap (it is not a rain hat).
   There is no sun or UV field in `WeatherSchema`; the first version uses temperature and rain only.
-- **Context decides whether at all**: no cap on `shabbat`, `holiday`, `interview` or `date` (formality 2 against
-  bands of 5+). A beanie on Shabbat only if Roy says so (Q3).
-- **The kippa**. PRD 7 says winter hats must suit the kippa. A cap or beanie is worn over it; the engine cannot see a
-  kippa, so this is a rule per kind that Roy sets once (Q3), not a score.
+- **Context decides whether at all**: no hat on `shabbat` or `holiday` (Q3: no beanie on Shabbat), and no cap on
+  `interview` or `date` (formality 2 against bands of 5+).
+- **The kippa**. PRD 7 says winter hats must suit the kippa. Roy does not wear a cap over the kippa (Q3), so for him
+  caps are never suggested; a beanie on a cold weekday is. This is a per-user rule from the questionnaire ("I don't
+  wear caps"), not a universal one: the universal base may still suggest a cap to a user who has not said so.
 - **Colour near the face**: the hat sits next to the face, so the colouring-profile priors of
   `docs/PERSONAL_STYLE.md` 2.3 (R1 skin separation, R2 eye depth) apply to it as they apply to the top's collar,
   once those exist. Until then: the ordinary colour score against the top or coat, which is what shows next to it.
@@ -109,16 +113,20 @@ Roy has none today. The design is here so the engine does not have to change whe
 - One watch a day, worn on almost every day, so "none" scores low when a suitable watch exists.
 - Formality and style against the outfit (a G-Shock with sport and outdoor, a leather-strap watch with smart casual
   and formal). The strap is the visible part: a leather strap follows the belt and shoes rule of 3.1.
-- Shabbat: a watch is often not worn (or a dedicated one). A rule Roy sets (Q4), not inferred.
+- Shabbat: Roy would keep a dedicated Shabbat watch (Q4). So a watch carries a "for Shabbat" mark (by formality, or set
+  by hand), and on `shabbat` and `holiday` only a marked watch is suggested. Built when there is a watch.
 
 ### 3.4 What the accessory score does to the outfit
 
-Nothing to its rank, in the first version. The core score decides the candidates; the accessory stage then adds the
-best belt, hat and watch to each. A bad best belt (say every belt is in the wash) never removes a good outfit. The
+A small preference, never a deciding one (Q6). In the first version the core score decides the candidates and the
+accessory stage then adds the best belt, hat and watch to each. Then a bounded term: the candidate's score gains at
+most `ACCESSORY.rank_share` (proposed 0.03, below one recently-worn item) times how well its best accessories fit, so
+between two near-equal looks the one with a matching belt goes first, and a bad best belt (every belt in the wash)
+never removes a good outfit. The
 candidate carries `accessory_fit` in its breakdown so the stylist can say "a brown belt to match the shoes", and so
 the evaluation (PERSONAL_STYLE 2.6) can measure whether letting it nudge the rank later would help.
 
-One exception is worth a second version: **shoes chosen because no belt matches them**. If the brown dress shoes are
+The same reasoning covers **shoes chosen because no belt matches them**. If the brown dress shoes are
 in the wash on Shabbat and only black belts remain, the core cannot know. Proposal for v2: a small term in the shoe
 pre-rank for "a matching leather belt is available".
 
@@ -182,15 +190,18 @@ prior, editable later:
 
 ## 6. Order of work, one pull request each
 
+Roy, 2026-12-20 (Q1): belts first; hats after; watches wait for a watch.
+
 1. Look identity ignores accessories (engine only, with tests). No visible change.
-2. Belt stage in the engine: `ACCESSORY` config, per-candidate belt pick with "none", tests on the fixture belts.
+2. Belt stage in the engine: `ACCESSORY` config, per-candidate belt pick with "none", the bounded rank term (3.4),
+   tests on the fixture belts.
 3. Schema and stylist: `accessories` on the candidate, the prompt line, `outfit_items` storage.
 4. Today screen: the accessory row, swap and remove (with DESIGN.md edit and screenshots).
-5. Hat stage, with the context and kippa rules from Q3.
+5. Hat stage: beanies on cold weekdays; no hat on Shabbat; caps only for users who have not ruled them out.
 6. Accessory taste: separate taste model, the questionnaire questions of 4.1, accessory duels.
 7. Watch stage, when there is a watch to suggest.
-8. v2: shoe pre-rank term for a matching belt; gap analysis ("a dark brown dress belt would match both dress shoes
-   on N Shabbat looks", with PERSONAL_STYLE 2.5).
+8. Gap analysis, approved (Q7): when no belt fits a look well the app says so ("a dark brown dress belt would match
+   both dress shoes on N Shabbat looks"), with PERSONAL_STYLE 2.5. Also the shoe pre-rank term for a matching belt.
 
 ## 7. What we will not build
 
@@ -199,14 +210,17 @@ prior, editable later:
 - An accessory as a hard slot that every outfit must fill.
 - Any AI call to pick accessories: the choice is cheap, pure and testable in the engine.
 
-## 8. Open questions for Roy
+## 8. Roy's answers (2026-12-20)
 
-- **Q1. Scope**: start with belts only (7 of 11 accessories), then hats? Watches wait until there is one?
-- **Q2. Belt habit**: belt with jeans and chinos always? With shorts? Do you tuck a button-down on weekdays, only on
-  Shabbat, never?
-- **Q3. Hats and the kippa**: do you wear a cap over the kippa? A beanie on Shabbat? Should the app ever suggest a
-  cap, or only a beanie on cold days?
-- **Q4. Watch on Shabbat**: if you add a watch, is there one for Shabbat, or none?
-- **Q5. Leather matching**: is "brown with brown, black with black" a rule for you, or a nudge?
-- **Q6. Rank**: should a good belt ever lift an outfit above another (v2), or only finish it (v1, proposed)?
-- **Q7. Missing items**: should the app say when no belt fits a look well (gap analysis), or stay quiet?
+| # | Question | Answer | Where it went |
+| --- | --- | --- | --- |
+| Q1 | Start with belts only? | Yes | 6 |
+| Q2 | Belt with jeans, chinos, shorts? Tuck a button-down? | Belt yes; does not tuck | 3.1 |
+| Q3 | Cap over the kippa? Beanie on Shabbat? | No; no | 3.2 |
+| Q4 | A watch for Shabbat, if there is a watch? | Yes | 3.3 |
+| Q5 | Leather matching: rule or nudge? | "What the stylist says" | 3.1: the convention, as a strong preference |
+| Q6 | Should a good belt lift an outfit in the rank? | A preference | 3.4: a small bounded term |
+| Q7 | Say when no belt fits? | Yes | 6, item 8 |
+
+Read as written; the reading of Q5 and Q6 (the two lines were short) is the lead's and is the one to correct if wrong.
+Still open: does "does not tuck" hold on Shabbat too? Assumed yes.

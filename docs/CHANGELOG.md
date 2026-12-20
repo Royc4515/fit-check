@@ -5,7 +5,8 @@
 - Why: Roy asked to bring accessories into the stylist, inside the universal base with a personal layer on top (`docs/PERSONAL_STYLE.md`).
 - `docs/ACCESSORIES.md`: where the engine stands (accessories have no slot and never reach a candidate), what is in the real wardrobe (7 belts, 4 hats, no watch; no pair weight or outfit holds an accessory yet), and the proposed design: accessories are picked per finished candidate after the core ranking, "none" always competes, look identity ignores them; universal rules per kind; a personal layer kept apart from the core garments' taste; the order of work; seven open questions.
 - Plan only: no code, no schema change, no cost.
-- Look at: `docs/ACCESSORIES.md` section 8 (questions for Roy).
+- Roy's answers folded in the same day (section 8): belts first, belt with every bottom and never tucked, no cap and no hat on Shabbat, a Shabbat watch when there is one, leather matching as a preference, a small bounded rank term, gap analysis yes.
+- Look at: `docs/ACCESSORIES.md` section 8 (Roy's answers and where each went).
 
 ## 2026-12-19 (Taste game, stage 1a: fixes from the independent review)
 
