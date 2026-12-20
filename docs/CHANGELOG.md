@@ -9,14 +9,6 @@
 - DESIGN.md "שלב 5.14" items 3, 4, 7 and 8 updated. New screenshots of the main screen, with a forecast and without (`-noforecast-390-he`); the "no more duels" state needs a wardrobe the fixture does not have, so it has none.
 - Look at: `/style`, the line under the question.
 
-## 2026-12-19 (Taste game, stage 1a: fixes from the independent review)
-
-- A chosen look could lose score. A pair with no learned weight gets an inferred taste (from its kinds and garments); a duel's small step was stored as the pair's exact weight, so it replaced that larger inferred value and also pulled the averages toward zero. Over a plausible wear history, picking a look lowered its own score in a third of duels. Now what the duels teach is an offset on whatever the engine already believes about the pair (`offsetKey` in `taste.ts`), never generalised. Test: over that history, a chosen look's lead only grows, and "both fine" lowers neither look; both tests fail on the old merge.
-- One pair weight moves a three-piece look twice as much as a four-piece one; the slope now comes from each look's own pair count (`DUEL.taste_logit` 15, replacing the fixed 2.5). One answer still moves a pair by at most one dislike (`DUEL.max_step`).
-- A repeat is offered only when both its looks are among today's duels: an autumn duel with shorts is no longer asked again in winter.
-- With no duel left under 10 answers the status is "exhausted", not "settled": a handful of answers does not mean the style is tuned. The screen's handling comes with stage 1b's fixes.
-- A docstring promised that faded answers are asked again; they are not, and it now says so.
-- Tests: `duel.test.ts` 30. Engine bundle rebuilt.
 ## 2026-12-19 (Taste game, stage 1b: the "your style" screen)
 
 - Why: the duel questionnaire Roy approved (`docs/PERSONAL_STYLE.md` 2.4) needs a place to answer and a table to keep the answers. Where it lives was left to the lead: a "הסטייל שלך" row in Profile, under Insights.
@@ -28,6 +20,15 @@
 - Deploy order: migration 0014 first, then the web app (merge).
 - Look at: Profile, "הסטייל שלך"; `design/screens/2026-12-19-style-*` and `-profile-style-row-390-he` (anonymized fixture wardrobe in preview mode, no forecast).
 
+## 2026-12-19 (Taste game, stage 1a: fixes from the independent review)
+
+- A chosen look could lose score. A pair with no learned weight gets an inferred taste (from its kinds and garments); a duel's small step was stored as the pair's exact weight, so it replaced that larger inferred value and also pulled the averages toward zero. Over a plausible wear history, picking a look lowered its own score in a third of duels. Now what the duels teach is an offset on whatever the engine already believes about the pair (`offsetKey` in `taste.ts`), never generalised. Test: over that history, a chosen look's lead only grows, and "both fine" lowers neither look; both tests fail on the old merge.
+- One pair weight moves a three-piece look twice as much as a four-piece one; the slope now comes from each look's own pair count (`DUEL.taste_logit` 15, replacing the fixed 2.5). One answer still moves a pair by at most one dislike (`DUEL.max_step`).
+- A repeat is offered only when both its looks are among today's duels: an autumn duel with shorts is no longer asked again in winter.
+- With no duel left under 10 answers the status is "exhausted", not "settled": a handful of answers does not mean the style is tuned. The screen's handling comes with stage 1b's fixes.
+- A docstring promised that faded answers are asked again; they are not, and it now says so.
+- Tests: `duel.test.ts` 30. Engine bundle rebuilt.
+
 ## 2026-12-19 (Taste game, stage 1a: how duels teach)
 
 - Why: Roy approved the duel questionnaire and its answers table (`docs/PERSONAL_STYLE.md` 2.4). This is the learning, pure and tested; the table and the screen come next, in their own pull request.
@@ -36,6 +37,26 @@
 - No AI call, no cost, nothing on screen yet. Tests: `duel.test.ts` (26), including a simulated owner whose hidden taste ends up in the weights within one sitting. Engine bundle rebuilt.
 - Look at: `packages/engine/src/duel.ts`.
 
+## 2026-12-19 (The stylist sees each candidate's score breakdown)
+
+- Why: found while explaining the engine to Roy, who then asked to fix the findings. `StylistInput` always carried each candidate's breakdown, but the message built for Sonnet (`describe` in `_shared/ai/anthropic.ts`) dropped it: the model re-judged colour and formality from names and colour words, with less than the engine knew, and could still overrule its order.
+- Each candidate now has a second line: colour, formality match, fits the day, his taste, worn recently. The system prompt says what each number means, that weather and style are already in the score, that a pick against the top score needs a reason these numbers do not cover, and that numbers are never quoted to the user.
+- Cost: about 30 input tokens per candidate, under $0.001 a call, inside the existing Anthropic cap. No new call.
+- Tests: one Deno test on `describe`. PRD section 5 step 3 lists the breakdown in the input.
+- Look at: `supabase/functions/_shared/ai/anthropic.ts`, `stylist-persona.ts`. Needs a redeploy of `style-outfit` after merge.
+
+## 2026-12-19 (Rotation: a garment's rest is counted in days)
+
+- Why: found while explaining the engine to Roy, who then asked to fix the findings. The pre-rank that decides which garments enter the combinations counted rest in wears and called anything worn seven wears ago fully rested, so a shirt from last week tied with one not worn for a month, and formality alone (then the item id) decided who got in.
+- Now rest is the days since the last wear, full at 21 days (`REST` in `packages/engine/src/config.ts`); a wear dated after today still does not count. Measured on the fixture wardrobe, 40 simulated weekdays, first candidate worn, a week in the wash per the laundry rule: tops that ever reached the 8 candidates 18 -> 22 of 34; the most-worn top 9 -> 5 wears.
+- Left as is, for Roy: the score's own recency window is 3 days (`RECENCY.item_window_days`); at 7 the same simulation wore 11 of 12 bottoms instead of 7. That is a styling choice (jeans are re-worn on purpose), not a bug.
+- Tests: `rest.test.ts` (6). Engine bundle rebuilt. PRD section 5 says how the pool is chosen.
+- Look at: `packages/engine/src/candidates.ts` `restedness`.
+
+## 2026-12-19 (CLAUDE.md: the engine config's real path)
+
+- Why: the scoring weights are in `packages/engine/src/config.ts`; CLAUDE.md, PRD.md and DESIGN.md pointed to `packages/engine/config.ts`, which does not exist (found while reading the engine for the personal-style research).
+- Paths fixed in those three files; older changelog entries keep their wording. No code changed.
 ## 2026-12-19 (Personal style: research before building)
 
 - Why: Roy asked for real personal taste (a swipe game or questionnaire over his own wardrobe), a diagnosis of what suits him and a personal palette, with research first and a universal base under a personal layer.
