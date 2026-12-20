@@ -11,7 +11,7 @@ import { layout } from "../../theme/tokens";
 import { TYPE_SEPARATOR } from "../outfits/collection";
 import { ltr } from "../today/Masthead";
 import { SLOT_ORDER } from "../today/pieces";
-import { answerRecord, bestOpenInformation, DUEL_CONTEXT, duelRequest, newAnswerId } from "./duelSession";
+import { answerRecord, bestOpenInformation, DUEL_CONTEXT, duelRequest, newAnswerId, sendInOrder } from "./duelSession";
 
 type Props = {
   userId: string;
@@ -69,7 +69,15 @@ export function StyleView({ userId, items, pairWeights, date, weather, onBack }:
     };
   }, [userId, attempt]);
 
-  const req = useMemo(() => duelRequest(date, weather), [date, weather]);
+  // don't touch / keyed on the forecast's numbers, not the object: the day context sends a new weather object on every
+  // update (stored forecast, fresh forecast, calendar), and each new one rebuilt the duels.
+  const tMin = weather?.temp_min_c ?? null;
+  const tMax = weather?.temp_max_c ?? null;
+  const rain = weather?.rain_probability ?? null;
+  const req = useMemo(
+    () => duelRequest(date, tMin === null || tMax === null || rain === null ? null : { temp_min_c: tMin, temp_max_c: tMax, rain_probability: rain }),
+    [date, tMin, tMax, rain]
+  );
   const pool = useMemo(() => [...items], [items]);
   const available = useMemo(() => new Set(items.filter((i) => i.status === "active" && i.availability === "home").map((i) => i.id)), [items]);
   const learned = useMemo(() => (records ? duelState(records, date) : null), [records, date]);
@@ -77,11 +85,15 @@ export function StyleView({ userId, items, pairWeights, date, weather, onBack }:
   // as it stands now (its surprise), not against the engine before any answer.
   const duels = useMemo(() => (learned ? duelCandidates(pool, req, withDuelPairs(pairWeights, learned)) : null), [pool, req, pairWeights, learned]);
 
-  // A new duel only when the answers change, so a re-render (rotation, language) never swaps the looks on screen.
-  const next = useMemo(
-    () => (records && learned && duels ? nextDuel(duels, records, learned, Math.random, available) : null),
-    [records, learned, duels, available]
-  );
+  // don't touch / the duel on screen is drawn once per answer and kept until it is answered: a new forecast, a wardrobe
+  // refresh or a language change rebuilds the duels, and drawing again then swapped the looks under his thumb.
+  // Stored as state set during render (React's "adjust state on a prop change"), so it never flashes the old duel.
+  const [shown, setShown] = useState<{ count: number; duel: NextDuel | null } | null>(null);
+  const count = records?.length ?? -1;
+  if (records && learned && duels && shown?.count !== count) {
+    setShown({ count, duel: nextDuel(duels, records, learned, Math.random, available) });
+  }
+  const next = shown?.count === count ? shown.duel : null;
 
   const status = records && learned && duels ? duelStatus(bestOpenInformation(duels, records, learned), learned, session - sittingStart) : null;
   const stats = records ? duelStats(records) : null;
@@ -102,11 +114,11 @@ export function StyleView({ userId, items, pairWeights, date, weather, onBack }:
     [next, records, date, userId]
   );
 
+  // Only what went through leaves the list: an answer that failed while this ran must stay in it.
   const resend = () => {
-    const pending = unsaved;
     setSending(true);
-    void Promise.allSettled(pending.map((r) => saveDuelAnswer(userId, r, DUEL_CONTEXT))).then((results) => {
-      setUnsaved(pending.filter((_, k) => results[k]!.status === "rejected"));
+    void sendInOrder(unsaved, (r) => saveDuelAnswer(userId, r, DUEL_CONTEXT)).then((sent) => {
+      setUnsaved((list) => list.filter((r) => !sent.has(r.id)));
       setSending(false);
     });
   };
@@ -142,7 +154,7 @@ export function StyleView({ userId, items, pairWeights, date, weather, onBack }:
 
   const columnW = Math.min(desktop ? DUEL_MAX_WIDTH : width - 2 * layout.gutter, DUEL_MAX_WIDTH);
   const tileW = Math.floor((columnW - layout.gridGap) / 2);
-  const range = weather ? ltr(`${weather.temp_min_c}–${weather.temp_max_c}°`) : t("style.noForecast");
+  const occasion = weather ? t("style.occasion", { range: ltr(`${weather.temp_min_c}–${weather.temp_max_c}°`) }) : t("style.noForecast");
 
   const done = () => onBack();
   const consistency =
@@ -167,11 +179,18 @@ export function StyleView({ userId, items, pairWeights, date, weather, onBack }:
   } else if (status === "pause") {
     body = (
       <View>
-        <EmptyState title={t("style.pause.title")} body={t("style.pause.body")} action={{ label: t("style.done"), onPress: done }} />
+        <EmptyState title={t("style.pause.title")} body={t("style.pause.body", { total: DUEL.session_pause })} action={{ label: t("style.done"), onPress: done }} />
         {consistency ? <Meta style={{ textTransform: "none" }}>{consistency}</Meta> : null}
         <View className="mt-4 items-start">
           <Button variant="text" label={t("style.pause.more")} onPress={() => setSittingStart(session)} />
         </View>
+      </View>
+    );
+  } else if (status === "exhausted") {
+    body = (
+      <View>
+        <EmptyState title={t("style.exhausted.title")} body={t("style.exhausted.body")} action={{ label: t("style.done"), onPress: done }} />
+        {consistency ? <Meta style={{ textTransform: "none" }}>{consistency}</Meta> : null}
       </View>
     );
   } else if (status === "settled" || !next) {
@@ -187,7 +206,7 @@ export function StyleView({ userId, items, pairWeights, date, weather, onBack }:
     body = (
       <View style={{ width: columnW }}>
         <Text className="font-body text-body text-ink">{t("style.question")}</Text>
-        <Text className="mt-1 font-body text-body-sm text-ink-soft">{t("style.occasion", { range })}</Text>
+        <Text className="mt-1 font-body text-body-sm text-ink-soft">{occasion}</Text>
         <View className="mt-6 flex-row" style={{ gap: layout.gridGap }}>
           {[
             { side: "a" as const, look: a, own: ownNames(next.duel.a, next.duel.b) },

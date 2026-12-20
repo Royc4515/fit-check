@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-19 (Taste game, stage 1b: fixes from the independent review)
+
+- The looks on screen could swap by themselves: the day context sends a new forecast object on every update (stored, then fresh, then the calendar), and each one redrew the duel. The duel on screen is now drawn once per answer and kept until answered; the duels are keyed on the forecast's numbers.
+- "Try again" on unsaved answers replaced the whole list with what it started from, so an answer that failed while it ran dropped off the screen unsaved. It now removes only what went through, and sends one at a time, oldest first, so a repeat is never sent before the answer it repeats (`sendInOrder`, tested).
+- When the duels run out before 10 answers the screen says "no more duels for today", not "your style is tuned" (the engine's new "exhausted" status).
+- Copy: the occasion line read "for a weekday like today", which is false on Shabbat; now "for a weekday, in today's weather". Consistency reads "you picked the same look"; the English pause text gained a comma and "your", and its 30 comes from `DUEL.session_pause`.
+- DESIGN.md "שלב 5.14" items 3, 4, 7 and 8 updated. New screenshots of the main screen, with a forecast and without (`-noforecast-390-he`); the "no more duels" state needs a wardrobe the fixture does not have, so it has none.
+- Look at: `/style`, the line under the question.
+
 ## 2026-12-19 (Taste game, stage 1a: fixes from the independent review)
 
 - A chosen look could lose score. A pair with no learned weight gets an inferred taste (from its kinds and garments); a duel's small step was stored as the pair's exact weight, so it replaced that larger inferred value and also pulled the averages toward zero. Over a plausible wear history, picking a look lowered its own score in a third of duels. Now what the duels teach is an offset on whatever the engine already believes about the pair (`offsetKey` in `taste.ts`), never generalised. Test: over that history, a chosen look's lead only grows, and "both fine" lowers neither look; both tests fail on the old merge.
