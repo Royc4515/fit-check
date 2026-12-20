@@ -8,6 +8,26 @@
 - `withDuelPairs` now adds to an offset already there instead of replacing it, so saved outfits and duels compose in either order (the app does not combine them yet).
 - Look at: `packages/engine/src/saved.ts`, `saved.test.ts` (a test over an inferred pair that fails on the old code, and the composition test). Engine bundle rebuilt; the `mcp` function needs a redeploy to carry it. Not verified: real saved outfits, native.
 
+## 2026-12-19 (Taste game, stage 1b: fixes from the independent review)
+
+- The looks on screen could swap by themselves: the day context sends a new forecast object on every update (stored, then fresh, then the calendar), and each one redrew the duel. The duel on screen is now drawn once per answer and kept until answered; the duels are keyed on the forecast's numbers.
+- "Try again" on unsaved answers replaced the whole list with what it started from, so an answer that failed while it ran dropped off the screen unsaved. It now removes only what went through, and sends one at a time, oldest first, so a repeat is never sent before the answer it repeats (`sendInOrder`, tested).
+- When the duels run out before 10 answers the screen says "no more duels for today", not "your style is tuned" (the engine's new "exhausted" status).
+- Copy: the occasion line read "for a weekday like today", which is false on Shabbat; now "for a weekday, in today's weather". Consistency reads "you picked the same look"; the English pause text gained a comma and "your", and its 30 comes from `DUEL.session_pause`.
+- DESIGN.md "שלב 5.14" items 3, 4, 7 and 8 updated. New screenshots of the main screen, with a forecast and without (`-noforecast-390-he`); the "no more duels" state needs a wardrobe the fixture does not have, so it has none.
+- Look at: `/style`, the line under the question.
+
+## 2026-12-19 (Taste game, stage 1b: the "your style" screen)
+
+- Why: the duel questionnaire Roy approved (`docs/PERSONAL_STYLE.md` 2.4) needs a place to answer and a table to keep the answers. Where it lives was left to the lead: a "הסטייל שלך" row in Profile, under Insights.
+- Migration `0014_taste_answers.sql`: one row per answer, both looks with the score each had when shown, the answer, the repeat link, the stated occasion and the date; `user_id` and RLS. `mode` already admits the swipe mode (stage 2). Nothing learned is written to `pair_weights`: the engine rebuilds it from these rows.
+- `/style` (DESIGN.md "שלב 5.14"): two looks side by side for a weekday like today, tap one to answer; "both fine", "neither", "skip" under them; "7 of 30 this round"; a pause after 30 with "another round"; "settled" when nothing left would teach much; consistency on repeats shown at the end. Under each look, the names of the garments only it has, since the types often read the same.
+- What answers change in this pull request: only the next duels on this screen. Today and the MCP server start using them in stage 1c.
+- Failure modes: a failed read shows a retry and no duel; a failed write keeps the answer and offers to send it again (upsert by id, so a retry never stores it twice); in the design preview answers live on the page only, and the screen says so.
+- Tests: `tasteAnswers.test.ts` (7), `duelSession.test.ts` (5). Lint, typecheck and all tests pass.
+- Deploy order: migration 0014 first, then the web app (merge).
+- Look at: Profile, "הסטייל שלך"; `design/screens/2026-12-19-style-*` and `-profile-style-row-390-he` (anonymized fixture wardrobe in preview mode, no forecast).
+
 ## 2026-12-19 (Taste game, stage 1a: fixes from the independent review)
 
 - A chosen look could lose score. A pair with no learned weight gets an inferred taste (from its kinds and garments); a duel's small step was stored as the pair's exact weight, so it replaced that larger inferred value and also pulled the averages toward zero. Over a plausible wear history, picking a look lowered its own score in a third of duels. Now what the duels teach is an offset on whatever the engine already believes about the pair (`offsetKey` in `taste.ts`), never generalised. Test: over that history, a chosen look's lead only grows, and "both fine" lowers neither look; both tests fail on the old merge.

@@ -77,6 +77,8 @@ function Routes() {
         <Stack.Screen name="archive" />
         {/* Out of the bar since stage 5.2; opened from the profile. Same URL as when it was a tab. */}
         <Stack.Screen name="insights" />
+        {/* The taste questionnaire (DESIGN.md "שלב 5.14"), opened from the profile. */}
+        <Stack.Screen name="style" />
         <Stack.Screen name="contact" />
         <Stack.Screen name="invite" />
         {/* Internal component gallery; not linked from any screen. */}
