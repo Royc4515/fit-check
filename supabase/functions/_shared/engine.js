@@ -1426,8 +1426,10 @@ function withSavedPairs(weights, saved) {
   const bonus = savedPairBonus(saved);
   if (bonus.size === 0) return weights;
   const out = new Map(weights);
-  const cap = FEEDBACK.max_pair_weight;
-  for (const [key, add] of bonus) out.set(key, round32(Math.max(-cap, Math.min(cap, (weights.get(key) ?? 0) + add))));
+  for (const [key, add] of bonus) {
+    const k = offsetKey(key);
+    out.set(k, round32((weights.get(k) ?? 0) + add));
+  }
   return out;
 }
 
@@ -1516,7 +1518,8 @@ function withDuelPairs(weights, state) {
     const step = round33(add);
     if (step === 0) continue;
     out ??= new Map(weights);
-    out.set(offsetKey(k), step);
+    const key = offsetKey(k);
+    out.set(key, round33((weights.get(key) ?? 0) + step));
   }
   return out ?? weights;
 }

@@ -17,7 +17,7 @@ const OFFSET = "+";
 
 /**
  * The key under which a PairWeights map carries an offset for the pair `key` (a `pairKey`); `pairTaste` adds it to the
- * pair's taste. Only scoring weights hold offsets (`withDuelPairs`); learned weights never do, and scoring weights are
+ * pair's taste. Only scoring weights hold offsets (`withDuelPairs`, `withSavedPairs`); learned weights never do, and scoring weights are
  * never written back.
  */
 export function offsetKey(key: string): string {
@@ -45,7 +45,8 @@ function kindKey(a: string, b: string): string {
 /**
  * @param wardrobe - the garments the pair weights may mention; a weight whose garments are not both here is still
  * used as an exact pair, only not generalised.
- * @param weights - learned pair weights (worn, disliked, saved).
+ * @param weights - learned pair weights (worn, disliked); offsets (duels, saved outfits) are skipped here and added
+ * per pair by `pairTaste`.
  */
 export function buildTaste(wardrobe: readonly Item[], weights: PairWeights): TasteModel {
   const byId = new Map(wardrobe.map((i) => [i.id, i]));

@@ -184,7 +184,9 @@ export function withDuelPairs(weights: PairWeights, state: DuelState): PairWeigh
     const step = round3(add);
     if (step === 0) continue;
     out ??= new Map(weights);
-    out.set(offsetKey(k), step);
+    // Added to an offset already there (a saved outfit's, `withSavedPairs`), so the two compose in either order.
+    const key = offsetKey(k);
+    out.set(key, round3((weights.get(key) ?? 0) + step));
   }
   return out ?? weights;
 }

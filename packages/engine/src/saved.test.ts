@@ -8,6 +8,8 @@ import { hardFilter } from "./filters";
 import { savedPairBonus, withSavedPairs, type SavedOutfitSignal } from "./saved";
 import { buildStyleModel, pairKey, pairScore, scoreOutfit, type PairWeights } from "./scoring";
 import { swapOptions } from "./swap";
+import { buildTaste, offsetKey, pairTaste } from "./taste";
+import { duelState, withDuelPairs } from "./duel";
 
 const wardrobe: Item[] = (wardrobeJson as unknown[]).map((row) => ItemSchema.parse(row));
 const weights: PairWeights = new Map(
@@ -78,28 +80,72 @@ describe("withSavedPairs", () => {
     expect(withSavedPairs(weights, [saved(["105"])])).toBe(weights);
   });
 
-  it("adds the bonus to the learned weight and never mutates the input", () => {
-    const learned: PairWeights = new Map([[pairKey("a", "b"), 0.3]]);
-    const out = withSavedPairs(learned, [saved(["a", "b", "c"], true)]);
-    expect(out.get(pairKey("a", "b"))).toBe(0.5);
-    expect(out.get(pairKey("a", "c"))).toBe(FEEDBACK.favorite_pair_delta);
-    expect(learned.get(pairKey("a", "b"))).toBe(0.3);
+  /** The pair taste the engine scores with for two fixture garments under `w`. */
+  const tasteOf = (w: PairWeights, a: Item, b: Item) => pairTaste(buildTaste(wardrobe, w), a, b);
+  const [ta, tb, tc] = wardrobe.filter((i) => i.status === "active").slice(0, 3) as [Item, Item, Item];
+
+  it("adds the bonus on top of the learned weight as an offset, and never mutates the input", () => {
+    const learned: PairWeights = new Map([[pairKey(ta.id, tb.id), 0.3]]);
+    const out = withSavedPairs(learned, [saved([ta.id, tb.id, tc.id], true)]);
+    // The learned weight itself stays as stored; the bonus rides beside it.
+    expect(out.get(pairKey(ta.id, tb.id))).toBe(0.3);
+    expect(out.get(offsetKey(pairKey(ta.id, tb.id)))).toBe(FEEDBACK.favorite_pair_delta);
+    expect(out.has(pairKey(ta.id, tc.id))).toBe(false);
+    expect(tasteOf(out, ta, tb)).toBeCloseTo(0.5, 10);
+    expect(tasteOf(out, ta, tc) - tasteOf(learned, ta, tc)).toBeCloseTo(FEEDBACK.favorite_pair_delta, 10);
+    expect(learned.get(pairKey(ta.id, tb.id))).toBe(0.3);
     expect(learned.size).toBe(1);
   });
 
   it("is bounded after the addition: worn and saved together never pass the bound wears alone have", () => {
     const learned: PairWeights = new Map([
-      [pairKey("a", "b"), 0.95],
-      [pairKey("a", "c"), 1],
+      [pairKey(ta.id, tb.id), 0.95],
+      [pairKey(ta.id, tc.id), 1],
     ]);
-    const out = withSavedPairs(learned, [saved(["a", "b", "c"], true)]);
-    expect(out.get(pairKey("a", "b"))).toBe(FEEDBACK.max_pair_weight);
-    expect(out.get(pairKey("a", "c"))).toBe(FEEDBACK.max_pair_weight);
+    const out = withSavedPairs(learned, [saved([ta.id, tb.id, tc.id], true)]);
+    expect(tasteOf(out, ta, tb)).toBe(FEEDBACK.max_pair_weight);
+    expect(tasteOf(out, ta, tc)).toBe(FEEDBACK.max_pair_weight);
   });
 
   it("a disliked pair inside a saved outfit is softened, not flipped", () => {
-    const learned: PairWeights = new Map([[pairKey("a", "b"), -0.5]]);
-    expect(withSavedPairs(learned, [saved(["a", "b"])]).get(pairKey("a", "b"))).toBe(-0.4);
+    const learned: PairWeights = new Map([[pairKey(ta.id, tb.id), -0.5]]);
+    expect(tasteOf(withSavedPairs(learned, [saved([ta.id, tb.id])]), ta, tb)).toBeCloseTo(-0.4, 10);
+  });
+
+  // The bug of 2026-12-20: the bonus was written as the pair's exact weight, so a pair never worn together read 0.1
+  // instead of the higher taste the engine inferred from the top's other wears, and saving lowered the outfit.
+  it("raises a pair the engine only inferred, never replaces it, and leaves the averages alone", () => {
+    const top = wardrobe.find((i) => i.tags.category === "top" && i.status === "active")!;
+    const sub = wardrobe.filter((i) => i.tags.category === "bottom" && i.status === "active").map((i) => i.tags.subcategory);
+    const kind = sub.find((k) => sub.filter((x) => x === k).length >= 4)!;
+    const [b1, b2, b3, never] = wardrobe.filter((i) => i.tags.subcategory === kind && i.status === "active") as [Item, Item, Item, Item];
+    const learned: PairWeights = new Map([b1, b2, b3].map((b) => [pairKey(top.id, b.id), 0.6]));
+    const before = buildTaste(wardrobe, learned);
+    const inferred = pairTaste(before, top, never);
+    // The case that broke: what the engine infers is more than the bonus alone.
+    expect(inferred).toBeGreaterThan(FEEDBACK.saved_pair_delta);
+    for (const fav of [false, true]) {
+      const delta = fav ? FEEDBACK.favorite_pair_delta : FEEDBACK.saved_pair_delta;
+      const after = buildTaste(wardrobe, withSavedPairs(learned, [saved([top.id, never.id], fav)]));
+      expect(pairTaste(after, top, never)).toBeCloseTo(inferred + delta, 10);
+      expect(after.items).toEqual(before.items);
+      expect(after.kinds).toEqual(before.kinds);
+      // A pair outside the saved outfit is exactly as before.
+      expect(pairTaste(after, top, b1)).toBe(pairTaste(before, top, b1));
+    }
+  });
+
+  it("composes with the duels' offsets in either order", () => {
+    const duels = duelState(
+      [{ id: "r1", a: { itemIds: [ta.id, tb.id], score: 0.8 }, b: { itemIds: [ta.id, tc.id], score: 0.8 }, answer: "a", repeatOf: null, answeredOn: "2026-11-05" }],
+      "2026-11-06"
+    );
+    const list = [saved([ta.id, tb.id, tc.id])];
+    const savedThenDuels = withDuelPairs(withSavedPairs(weights, list), duels);
+    const duelsThenSaved = withSavedPairs(withDuelPairs(weights, duels), list);
+    expect(duelsThenSaved).toEqual(savedThenDuels);
+    const k = offsetKey(pairKey(ta.id, tb.id));
+    expect(savedThenDuels.get(k)).toBeCloseTo((withDuelPairs(weights, duels).get(k) ?? 0) + FEEDBACK.saved_pair_delta, 3);
   });
 });
 
@@ -248,7 +294,14 @@ describe("a saved outfit never beats a rule", () => {
     const loss = scoreOutfit(items, request(), weights).score - scoreOutfit(items, oneWorn, weights).score;
     expect(gain).toBeGreaterThan(0);
     expect(gain).toBeLessThan(loss);
-    expect(pairScore(items, w)).toBeCloseTo(FEEDBACK.favorite_pair_delta, 6);
+    // Every pair of the outfit reads the favourite's bonus over what the engine believed before.
+    const model0 = buildStyleModel(wardrobe, weights);
+    const model1 = buildStyleModel(wardrobe, w);
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        expect(model1.pairTaste(items[i]!, items[j]!) - model0.pairTaste(items[i]!, items[j]!)).toBeCloseTo(FEEDBACK.favorite_pair_delta, 6);
+      }
+    }
   });
 });
 
