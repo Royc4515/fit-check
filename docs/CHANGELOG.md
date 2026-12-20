@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-20 (Accessories in the stylist: plan)
+
+- Why: Roy asked to bring accessories into the stylist, inside the universal base with a personal layer on top (`docs/PERSONAL_STYLE.md`).
+- `docs/ACCESSORIES.md`: where the engine stands (accessories have no slot and never reach a candidate), what is in the real wardrobe (7 belts, 4 hats, no watch; no pair weight or outfit holds an accessory yet), and the proposed design: accessories are picked per finished candidate after the core ranking, "none" always competes, look identity ignores them; universal rules per kind; a personal layer kept apart from the core garments' taste; the order of work; seven open questions.
+- Plan only: no code, no schema change, no cost.
+- Look at: `docs/ACCESSORIES.md` section 8 (questions for Roy).
+
 ## 2026-12-19 (Taste game, stage 1a: fixes from the independent review)
 
 - A chosen look could lose score. A pair with no learned weight gets an inferred taste (from its kinds and garments); a duel's small step was stored as the pair's exact weight, so it replaced that larger inferred value and also pulled the averages toward zero. Over a plausible wear history, picking a look lowered its own score in a third of duels. Now what the duels teach is an offset on whatever the engine already believes about the pair (`offsetKey` in `taste.ts`), never generalised. Test: over that history, a chosen look's lead only grows, and "both fine" lowers neither look; both tests fail on the old merge.
