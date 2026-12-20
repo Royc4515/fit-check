@@ -412,6 +412,14 @@ export const OUTERWEAR_C = { required_below: 10 } as const;
 export const OUTERWEAR_RESCORE = 120;
 
 /**
+ * How long a garment has rested, for the pre-rank that decides which garments enter the combinations
+ * (candidates.ts `itemPrior`). Rest grows linearly with the days since the last wear and is full at `full_days`;
+ * `prior_share` is its share of the pre-rank, the rest being how well the garment's formality suits the day.
+ * RECENT_WEARS_DAYS bounds what the engine is told, so `full_days` must stay under it.
+ */
+export const REST = { full_days: 21, prior_share: 0.35 } as const;
+
+/**
  * How many items per slot survive pre-ranking before combinatorial scoring (18*10*8*14 = 20,160 outfits at most; a
  * pair of garments is compared once and remembered, so each outfit costs six look-ups).
  * Tops get the most room because they carry the most variety (45 of 108 items). The limits were 10/8/6/6 while every

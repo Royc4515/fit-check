@@ -1,5 +1,5 @@
 import type { CandidateOutfit, Item, Slot, StylingRequest } from "@fit-check/schema";
-import { DIVERSITY, NO_REPEAT_LAST_WEARS, OUTERWEAR_RESCORE, OUTFIT_FORMALITY_TOLERANCE, PER_SLOT_LIMIT } from "./config";
+import { DIVERSITY, NO_REPEAT_LAST_WEARS, OUTERWEAR_RESCORE, OUTFIT_FORMALITY_TOLERANCE, PER_SLOT_LIMIT, REST } from "./config";
 import { hardFilter, layerBand, slotOf, topWarmAlone } from "./filters";
 import { buildStyleModel, outfitFormality, scoreOutfit, type PairWeights } from "./scoring";
 
@@ -17,15 +17,36 @@ export { outfitFormality } from "./scoring";
  * Vector similarity (pgvector) is a caller concern: the Edge Function may pass an already-narrowed `items` list.
  */
 
-function lastWornIndex(item: Item, req: StylingRequest): number {
-  // recent_wears is most-recent-first; a lower index means worn more recently.
+/**
+ * Days since the item was last worn on or before req.today, or null when the recent wears never mention it.
+ * Pure: both dates come from the request.
+ */
+function daysSinceWorn(item: Item, req: StylingRequest): number | null {
+  let latest: string | null = null;
   // don't touch / wears dated after req.today are skipped, as recencyPenalty skips them: a Shabbat outfit recorded on
   // Friday is ahead of Friday's plan, and counting it pushed its garments out of Friday's pre-rank (a hidden reserve
   // the screen never explained). ISO dates compare as strings.
-  const idx = req.recent_wears.filter((w) => w.date <= req.today).findIndex((w) => w.item_ids.includes(item.id));
-  // don't touch / a finite sentinel, not Infinity: Infinity - Infinity is NaN, which made the
-  // sort comparator skip the id tiebreak for every never-worn pair and leak DB row order into results.
-  return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+  for (const w of req.recent_wears) {
+    if (w.date <= req.today && w.item_ids.includes(item.id) && (latest === null || w.date > latest)) latest = w.date;
+  }
+  if (latest === null) return null;
+  return Math.round((Date.parse(req.today) - Date.parse(latest)) / 86_400_000);
+}
+
+/**
+ * 0..1: how long the item has rested, for the pre-rank. Never worn (in the wears passed in) is fully rested; a wear
+ * dated after req.today does not count. Exported for tests.
+ * @param item - any garment.
+ * @param req - supplies today and the recent wears; nothing else is read.
+ *
+ * don't touch / counted in days up to REST.full_days, not in wears up to seven: the old count called everything worn
+ * seven or more wears ago fully rested, so after a week a shirt worn last week tied with one not worn for a month and
+ * formality alone decided who entered the pool. On the fixture wardrobe 16 of 34 weekday tops never reached the
+ * candidates in 40 simulated days (2026-12-19).
+ */
+export function restedness(item: Item, req: StylingRequest): number {
+  const days = daysSinceWorn(item, req);
+  return days === null ? 1 : Math.min(1, Math.max(0, days) / REST.full_days);
 }
 
 /** 0..1: how well one item suits the context on its own, and how long it has rested. */
@@ -34,9 +55,7 @@ function itemPrior(item: Item, req: StylingRequest): number {
   const center = (lo + hi) / 2;
   const half = Math.max(0.5, (hi - lo) / 2);
   const fit = Math.max(0, 1 - Math.abs(item.tags.formality - center) / (half + 2));
-  const idx = lastWornIndex(item, req);
-  const rested = idx === Number.MAX_SAFE_INTEGER ? 1 : Math.min(1, (idx + 1) / 7);
-  return 0.65 * fit + 0.35 * rested;
+  return (1 - REST.prior_share) * fit + REST.prior_share * restedness(item, req);
 }
 
 /**

@@ -8,6 +8,26 @@
 - Tests: one Deno test on `describe`. PRD section 5 step 3 lists the breakdown in the input.
 - Look at: `supabase/functions/_shared/ai/anthropic.ts`, `stylist-persona.ts`. Needs a redeploy of `style-outfit` after merge.
 
+## 2026-12-19 (Rotation: a garment's rest is counted in days)
+
+- Why: found while explaining the engine to Roy, who then asked to fix the findings. The pre-rank that decides which garments enter the combinations counted rest in wears and called anything worn seven wears ago fully rested, so a shirt from last week tied with one not worn for a month, and formality alone (then the item id) decided who got in.
+- Now rest is the days since the last wear, full at 21 days (`REST` in `packages/engine/src/config.ts`); a wear dated after today still does not count. Measured on the fixture wardrobe, 40 simulated weekdays, first candidate worn, a week in the wash per the laundry rule: tops that ever reached the 8 candidates 18 -> 22 of 34; the most-worn top 9 -> 5 wears.
+- Left as is, for Roy: the score's own recency window is 3 days (`RECENCY.item_window_days`); at 7 the same simulation wore 11 of 12 bottoms instead of 7. That is a styling choice (jeans are re-worn on purpose), not a bug.
+- Tests: `rest.test.ts` (6). Engine bundle rebuilt. PRD section 5 says how the pool is chosen.
+- Look at: `packages/engine/src/candidates.ts` `restedness`.
+
+## 2026-12-19 (CLAUDE.md: the engine config's real path)
+
+- Why: the scoring weights are in `packages/engine/src/config.ts`; CLAUDE.md, PRD.md and DESIGN.md pointed to `packages/engine/config.ts`, which does not exist (found while reading the engine for the personal-style research).
+- Paths fixed in those three files; older changelog entries keep their wording. No code changed.
+## 2026-12-19 (Personal style: research before building)
+
+- Why: Roy asked for real personal taste (a swipe game or questionnaire over his own wardrobe), a diagnosis of what suits him and a personal palette, with research first and a universal base under a personal layer.
+- Three research passes, each claim with a source and an evidence grade: personal colouring, taste elicitation, aesthetics and style. Condensed with the proposed design in `docs/PERSONAL_STYLE.md`; the full passes in `docs/research/`.
+- Findings that change the plan: seasonal colour analysis has no evidence, so no season diagnosis; eye colour drives which colours suit a face more than skin does (tested on women only), so the colouring profile is three self-report questions feeding small priors on the garment at the neck; harmony is shared and preference personal, so the personal layer learns attributes (contrast, chroma, accents, style families), not only garment pairs; duels are accurate and swipes pleasant, so (Roy's call) the questionnaire is duels until the model is sure enough, and a separate "train your style" mode swipes generated looks.
+- Nothing built, no AI call, no cost. Next: Roy's go on the schema for game answers and the profile, then the game's first slice.
+- Look at: `docs/PERSONAL_STYLE.md`.
+
 ## 2026-12-18 (README: today's numbers)
 
 - Why: Roy asked for it after his portfolio's numbers were checked against this repo: the README still said 17 MCP tools and the 2026-11-25 test baseline.
