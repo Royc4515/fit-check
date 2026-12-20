@@ -1,5 +1,5 @@
 import type { Item } from "@fit-check/schema";
-import { TASTE } from "./config";
+import { FEEDBACK, TASTE } from "./config";
 
 /** Learned weight per pair of item ids, -1..1. Key: `pairKey(a, b)`. */
 export type PairWeights = Map<string, number>;
@@ -7,6 +7,21 @@ export type PairWeights = Map<string, number>;
 /** The key of an unordered pair of item ids in a PairWeights map. */
 export function pairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+// don't touch / an offset is added to whatever the engine already believes about a pair, exact or inferred, and is
+// never generalised. Written as an exact weight instead, a small step replaced a larger inferred value and dragged the
+// kind and garment averages toward zero, so choosing a look in a duel could lower that look's score (review of the
+// taste duels, 2026-12-19). Item ids are uuids, so no real pair key starts with this.
+const OFFSET = "+";
+
+/**
+ * The key under which a PairWeights map carries an offset for the pair `key` (a `pairKey`); `pairTaste` adds it to the
+ * pair's taste. Only scoring weights hold offsets (`withDuelPairs`); learned weights never do, and scoring weights are
+ * never written back.
+ */
+export function offsetKey(key: string): string {
+  return OFFSET + key;
 }
 
 /**
@@ -44,6 +59,7 @@ export function buildTaste(wardrobe: readonly Item[], weights: PairWeights): Tas
   };
   // Sorted, so the sums do not depend on the order the rows came back from the database (float addition).
   for (const [key, w] of [...weights.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    if (key.startsWith(OFFSET)) continue;
     const [idA, idB] = key.split("|") as [string, string];
     const a = byId.get(idA);
     const b = byId.get(idB);
@@ -61,9 +77,18 @@ export function buildTaste(wardrobe: readonly Item[], weights: PairWeights): Tas
 
 /**
  * What the owner's answers say about two garments together, -1..1 before the gain. The exact pair when he answered
- * about it; otherwise what he said about the two kinds and about each garment, each already shrunk.
+ * about it; otherwise what he said about the two kinds and about each garment, each already shrunk. An offset for the
+ * pair (`offsetKey`) is added on top, bounded by `FEEDBACK.max_pair_weight`.
  */
 export function pairTaste(model: TasteModel, a: Item, b: Item): number {
+  const offset = model.pairs.get(offsetKey(pairKey(a.id, b.id)));
+  const base = basePairTaste(model, a, b);
+  if (offset === undefined) return base;
+  const cap = FEEDBACK.max_pair_weight;
+  return Math.max(-cap, Math.min(cap, base + offset));
+}
+
+function basePairTaste(model: TasteModel, a: Item, b: Item): number {
   const exact = model.pairs.get(pairKey(a.id, b.id));
   if (exact !== undefined) return exact;
   const kind = model.kinds.get(kindKey(kindOf(a), kindOf(b))) ?? 0;

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-19 (Taste game, stage 1a: fixes from the independent review)
+
+- A chosen look could lose score. A pair with no learned weight gets an inferred taste (from its kinds and garments); a duel's small step was stored as the pair's exact weight, so it replaced that larger inferred value and also pulled the averages toward zero. Over a plausible wear history, picking a look lowered its own score in a third of duels. Now what the duels teach is an offset on whatever the engine already believes about the pair (`offsetKey` in `taste.ts`), never generalised. Test: over that history, a chosen look's lead only grows, and "both fine" lowers neither look; both tests fail on the old merge.
+- One pair weight moves a three-piece look twice as much as a four-piece one; the slope now comes from each look's own pair count (`DUEL.taste_logit` 15, replacing the fixed 2.5). One answer still moves a pair by at most one dislike (`DUEL.max_step`).
+- A repeat is offered only when both its looks are among today's duels: an autumn duel with shorts is no longer asked again in winter.
+- With no duel left under 10 answers the status is "exhausted", not "settled": a handful of answers does not mean the style is tuned. The screen's handling comes with stage 1b's fixes.
+- A docstring promised that faded answers are asked again; they are not, and it now says so.
+- Tests: `duel.test.ts` 30. Engine bundle rebuilt.
+
 ## 2026-12-19 (Taste game, stage 1a: how duels teach)
 
 - Why: Roy approved the duel questionnaire and its answers table (`docs/PERSONAL_STYLE.md` 2.4). This is the learning, pure and tested; the table and the screen come next, in their own pull request.
