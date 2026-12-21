@@ -204,6 +204,7 @@ var FORMALITY_HEADROOM = { top: 1, bottom: 1, shoes: 1, layer: 1, outerwear: 3 }
 var SLOT_FORMALITY_WEIGHT = { top: 0.35, bottom: 0.35, shoes: 0.2, layer: 0.1, outerwear: 0.1 };
 var OUTFIT_FORMALITY_TOLERANCE = 0.5;
 var WEATHER_SLACK = { cold_c: 4, warm_c: 2 };
+var WEATHER_NEAREST = { band_c: 2 };
 var WARM_DAY_ONLY_MIN_C = { shorts: 18, sandals: 18 };
 var DEFAULT_CONTEXT_RULES = {
   weekday: {
@@ -371,16 +372,20 @@ function passesSlotRule(item, rule) {
   return true;
 }
 function passesWeather(item, slot, req, layered) {
+  return weatherMiss(item, slot, req, layered) === 0;
+}
+function weatherMiss(item, slot, req, layered) {
   const { temp_min_c: dayMin, temp_max_c: dayMax } = req.weather;
   const { temp_min_c: itemMin, temp_max_c: itemMax } = item.tags;
-  if (slot === "layer" || slot === "outerwear") return itemMin <= dayMax && itemMax >= dayMin;
+  if (slot === "layer" || slot === "outerwear") return itemMin <= dayMax && itemMax >= dayMin ? 0 : Infinity;
   const warmOnly = WARM_DAY_ONLY_MIN_C[item.tags.subcategory];
-  if (warmOnly !== void 0 && dayMin < warmOnly) return false;
-  const warmEnoughForMorning = itemMin - WEATHER_SLACK.cold_c <= dayMin;
-  const coolEnoughForAfternoon = itemMax + WEATHER_SLACK.warm_c >= dayMax;
-  if (slot === "top" && layered) return coolEnoughForAfternoon;
-  return warmEnoughForMorning && coolEnoughForAfternoon;
+  if (warmOnly !== void 0 && dayMin < warmOnly) return Infinity;
+  const tooColdBy = Math.max(0, itemMin - WEATHER_SLACK.cold_c - dayMin);
+  const tooWarmBy = Math.max(0, dayMax - itemMax - WEATHER_SLACK.warm_c);
+  if (slot === "top" && layered) return tooWarmBy;
+  return tooColdBy + tooWarmBy;
 }
+var BASE_SLOTS = ["top", "bottom", "shoes"];
 function shoeWetness(item) {
   return item.tags.subcategory === "sandals" ? WET_OPEN_SHOE : WET_BY_MATERIAL[item.tags.material];
 }
@@ -417,7 +422,12 @@ function topWarmAlone(top, req) {
   return passesWeather(top, "top", req, false);
 }
 function hardFilter(items, req) {
+  return filterSlots(items, req).slots;
+}
+function filterSlots(items, req) {
   const out = { top: [], bottom: [], shoes: [], layer: [], outerwear: [] };
+  const misses = { top: [], bottom: [], shoes: [], layer: [], outerwear: [] };
+  const nearest = /* @__PURE__ */ new Set();
   const needsLayer = layerBand(req.weather) !== "none";
   const needsCoat = outerwearNeeded(req.weather);
   for (const item of items) {
@@ -427,13 +437,20 @@ function hardFilter(items, req) {
     if (!slot) continue;
     if (slot === "layer" && !needsLayer) continue;
     if (slot === "outerwear" && !needsCoat) continue;
-    if (!passesWeather(item, slot, req, needsLayer)) continue;
     if (!passesContextRules(item, req.context)) continue;
-    out[slot].push(item);
+    const miss = weatherMiss(item, slot, req, needsLayer);
+    if (miss === 0) out[slot].push(item);
+    else if (Number.isFinite(miss)) misses[slot].push({ item, miss });
+  }
+  for (const slot of BASE_SLOTS) {
+    if (out[slot].length > 0 || misses[slot].length === 0) continue;
+    const best = Math.min(...misses[slot].map((m) => m.miss));
+    out[slot] = misses[slot].filter((m) => m.miss <= best + WEATHER_NEAREST.band_c).map((m) => m.item);
+    nearest.add(slot);
   }
   out.shoes = rainGate(out.shoes, req);
   out.outerwear = rainGateOuterwear(out.outerwear, req);
-  return out;
+  return { slots: out, nearest };
 }
 function fitsWeather(outfit, pool, req) {
   const band = layerBand(req.weather);
@@ -442,7 +459,8 @@ function fitsWeather(outfit, pool, req) {
   for (const item of outfit) {
     const slot = slotOf(item);
     if (!slot) continue;
-    if (!passesWeather(item, slot, req, hasLayer || band === "required")) return false;
+    if (passesWeather(item, slot, req, hasLayer || band === "required")) continue;
+    if (!admittedAsNearest(item, slot, pool, req)) return false;
   }
   const coat = outerwearNeeded(req.weather);
   const hasCoat = outfit.some((i) => slotOf(i) === "outerwear");
@@ -458,6 +476,10 @@ function fitsWeather(outfit, pool, req) {
     if (!pass.some((s) => s.id === shoe.id)) return false;
   }
   return true;
+}
+function admittedAsNearest(item, slot, pool, req) {
+  const { slots, nearest } = filterSlots([...pool.filter((p) => p.id !== item.id), item], req);
+  return nearest.has(slot) && slots[slot].some((i) => i.id === item.id);
 }
 
 // packages/engine/src/color.ts
@@ -1685,6 +1707,7 @@ export {
   WARMTH_SCALE,
   WARM_DAY_ONLY_MIN_C,
   WEAKEST_PAIR_SHARE,
+  WEATHER_NEAREST,
   WEATHER_SLACK,
   WEEKDAY_WINDOW,
   WET_BY_MATERIAL,

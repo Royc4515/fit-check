@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-21 (A wide winter day no longer leaves Today empty)
+
+- Roy's Today on 2026-12-21 said "no suggestion for today" (Tel Aviv, feels like 3-19C, weekday). The top, trousers and shoes must cover the whole day within the slack (4C cold, 2C warm), and on a 16-degree swing no shoe did: the hiking boots (rated to 15C) miss the afternoon, every sneaker and the loafers (rated from 8-12C) miss the morning, and both Derbys sit above the weekday band. An empty shoe slot meant no outfit at all.
+- Now `hardFilter` never leaves the top, trousers or shoe slot empty for weather alone: when nothing passes, it admits the garments that miss the day by the fewest degrees past the slack, plus up to `WEATHER_NEAREST.band_c` (2) more, so the day keeps a choice. Only garments that pass every other rule (status, availability, the context's formality and lists) are considered, and warm-day-only garments (shorts, sandals) still never come back on a cold morning. One garment that fits the whole day still wins over any number that nearly do. The score's comfort term already ranks these below anything that fits.
+- `fitsWeather` accepts a piece the fallback would offer, so Today does not call that outfit wrong for the forecast it was drawn for; it does once the pool gains a garment that fits.
+- On Roy's wardrobe for 2026-12-21 the weekday shoes are now the boots (miss 2C) and the two pairs of Adidas sneakers (miss 3C); canvas and suede sneakers (miss 5C) stay out.
+- Look at: `packages/engine/src/filters.ts` (`weatherMiss`, `filterSlots`, `admittedAsNearest`), `WEATHER_NEAREST` in `config.ts`, `weather-nearest.test.ts`. PRD section 5 step 1 updated. Engine bundle rebuilt; the `mcp` function needs a redeploy to carry it. Not verified: the live app after deploy.
+
 ## 2026-12-20 (Saving an outfit no longer lowers it)
 
 - A saved or favourite outfit could score lower after saving. The bonus (`withSavedPairs`) was written as the pair's exact weight, `learned + 0.1`, and a pair never worn together has no learned weight, so it read 0.1 instead of the larger taste the engine infers from the garments' other wears; the 0.1 also entered the kind and garment averages and pulled them toward it, lowering outfits around it. On a simulated 90-day wear history (the engine's first pick worn each weekday), 8 of 16 saves (8 candidates, saved and favourite) lowered the saved outfit's own score, by up to 0.054, and 36 of 112 other candidates dropped. The same fault the duels had (2026-12-19), found then in the saved bonus and left for its own fix.

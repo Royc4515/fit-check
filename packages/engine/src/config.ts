@@ -453,6 +453,13 @@ export const OUTFIT_FORMALITY_TOLERANCE = 0.5;
 export const WEATHER_SLACK = { cold_c: 4, warm_c: 2 } as const;
 
 /**
+ * When no top, trousers or shoe covers the whole day even with the slack (a 3-19C winter day: the boots are too warm
+ * for the afternoon, every sneaker too cold for the morning), the filter admits the ones that miss the day by the
+ * least: the fewest degrees past the slack, plus up to `band_c` more, so the day still has a choice and not one shoe.
+ */
+export const WEATHER_NEAREST = { band_c: 2 } as const;
+
+/**
  * Garments that are only for warm days whatever their own rating says: the day's minimum must reach this.
  * don't touch / the sheet import rated some slides 5-40C, so item ranges alone put slides on a 5C morning.
  */
