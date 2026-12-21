@@ -1,6 +1,17 @@
 import type { ContextRules, Item, SlotRule, StylingRequest } from "@fit-check/schema";
 import type { Slot } from "@fit-check/schema";
-import { FORMALITY_HEADROOM, FORMALITY_SLACK, LAYER_BAND_C, OUTERWEAR_C, RAIN, WARM_DAY_ONLY_MIN_C, WEATHER_SLACK, WET_BY_MATERIAL, WET_OPEN_SHOE } from "./config";
+import {
+  FORMALITY_HEADROOM,
+  FORMALITY_SLACK,
+  LAYER_BAND_C,
+  OUTERWEAR_C,
+  RAIN,
+  WARM_DAY_ONLY_MIN_C,
+  WEATHER_NEAREST,
+  WEATHER_SLACK,
+  WET_BY_MATERIAL,
+  WET_OPEN_SHOE,
+} from "./config";
 
 /**
  * Stage 1: hard filters. Pure, no scoring. Whatever survives here is allowed to be
@@ -44,17 +55,32 @@ function passesSlotRule(item: Item, rule: SlotRule): boolean {
  * but overlaps), producing "shorts + sweater". The slack values absorb the coarse sheet ranges (5/14/22 to 19/26/40).
  */
 function passesWeather(item: Item, slot: Slot, req: StylingRequest, layered: boolean): boolean {
+  return weatherMiss(item, slot, req, layered) === 0;
+}
+
+/**
+ * How many degrees the day goes past the item's range plus the slack, under the same rule as passesWeather: 0 when
+ * it passes, Infinity when it can never be offered (a warm-day-only garment on a cold morning, a layer or coat that
+ * does not meet the day at all). The nearest-miss fallback ranks by this.
+ */
+function weatherMiss(item: Item, slot: Slot, req: StylingRequest, layered: boolean): number {
   const { temp_min_c: dayMin, temp_max_c: dayMax } = req.weather;
   const { temp_min_c: itemMin, temp_max_c: itemMax } = item.tags;
   // A layer or a coat comes off, so it only has to meet the day somewhere.
-  if (slot === "layer" || slot === "outerwear") return itemMin <= dayMax && itemMax >= dayMin;
+  if (slot === "layer" || slot === "outerwear") return itemMin <= dayMax && itemMax >= dayMin ? 0 : Infinity;
+  // don't touch / Infinity, not a large number: the nearest-miss fallback must never bring slides or shorts back on
+  // a cold morning, whatever else the wardrobe lacks.
   const warmOnly = WARM_DAY_ONLY_MIN_C[item.tags.subcategory];
-  if (warmOnly !== undefined && dayMin < warmOnly) return false;
-  const warmEnoughForMorning = itemMin - WEATHER_SLACK.cold_c <= dayMin;
-  const coolEnoughForAfternoon = itemMax + WEATHER_SLACK.warm_c >= dayMax;
-  if (slot === "top" && layered) return coolEnoughForAfternoon;
-  return warmEnoughForMorning && coolEnoughForAfternoon;
+  if (warmOnly !== undefined && dayMin < warmOnly) return Infinity;
+  const tooColdBy = Math.max(0, itemMin - WEATHER_SLACK.cold_c - dayMin);
+  const tooWarmBy = Math.max(0, dayMax - itemMax - WEATHER_SLACK.warm_c);
+  // Under a layer the top does not keep you warm, so only the afternoon counts.
+  if (slot === "top" && layered) return tooWarmBy;
+  return tooColdBy + tooWarmBy;
 }
+
+/** The slots worn all day: the outfit cannot go without them, so the weather rule may never leave them empty. */
+const BASE_SLOTS = ["top", "bottom", "shoes"] as const;
 
 /** How a shoe takes a wet day, 0..1 (config WET_BY_MATERIAL; the same number vector.ts gives the score). */
 export function shoeWetness(item: Item): number {
@@ -146,9 +172,20 @@ export function topWarmAlone(top: Item, req: StylingRequest): boolean {
  * (layerBand); on a "none" day it is empty, so no combination includes a layer. The `outerwear` slot is filled only
  * when the day needs a coat (outerwearNeeded). Tops are admitted by the layered rule
  * (the afternoon only) whenever a layer may be worn; an outfit without one must also pass topWarmAlone.
+ *
+ * When no top, trousers or shoe passes the weather rule but some pass everything else, that slot takes the ones that
+ * miss the day by the least (WEATHER_NEAREST) instead of staying empty: an empty base slot meant no outfit at all on
+ * a wide winter day. The score's comfort term already ranks them below anything that fits.
  */
 export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Item[]> {
+  return filterSlots(items, req).slots;
+}
+
+/** hardFilter, plus which base slots were filled by the nearest-miss fallback (fitsWeather needs to know). */
+function filterSlots(items: Item[], req: StylingRequest): { slots: Record<Slot, Item[]>; nearest: Set<Slot> } {
   const out: Record<Slot, Item[]> = { top: [], bottom: [], shoes: [], layer: [], outerwear: [] };
+  const misses: Record<Slot, Array<{ item: Item; miss: number }>> = { top: [], bottom: [], shoes: [], layer: [], outerwear: [] };
+  const nearest = new Set<Slot>();
   const needsLayer = layerBand(req.weather) !== "none";
   const needsCoat = outerwearNeeded(req.weather);
 
@@ -161,15 +198,24 @@ export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Ite
     if (!slot) continue;
     if (slot === "layer" && !needsLayer) continue;
     if (slot === "outerwear" && !needsCoat) continue;
-    if (!passesWeather(item, slot, req, needsLayer)) continue;
     if (!passesContextRules(item, req.context)) continue;
-    out[slot].push(item);
+    const miss = weatherMiss(item, slot, req, needsLayer);
+    if (miss === 0) out[slot].push(item);
+    else if (Number.isFinite(miss)) misses[slot].push({ item, miss });
+  }
+  // don't touch / after the loop, and only for an empty slot: one garment that fits the whole day must win over any
+  // number that nearly do, or a fallback would put winter boots beside sneakers that fit.
+  for (const slot of BASE_SLOTS) {
+    if (out[slot].length > 0 || misses[slot].length === 0) continue;
+    const best = Math.min(...misses[slot].map((m) => m.miss));
+    out[slot] = misses[slot].filter((m) => m.miss <= best + WEATHER_NEAREST.band_c).map((m) => m.item);
+    nearest.add(slot);
   }
   // don't touch / after the loop, not inside it: the rule is waived when it would leave no shoe, which needs the
   // whole slot. Yom Kippur's non-leather shoes are mostly canvas; on a rainy Yom Kippur this keeps them.
   out.shoes = rainGate(out.shoes, req);
   out.outerwear = rainGateOuterwear(out.outerwear, req);
-  return out;
+  return { slots: out, nearest };
 }
 
 /**
@@ -180,6 +226,10 @@ export function hardFilter(items: Item[], req: StylingRequest): Record<Slot, Ite
  * not need one, and one on a day that does whenever the pool has one the hard filter accepts (outerwearNeeded).
  * Pure. Used by Today to decide whether a forecast that arrived after the outfit was drawn makes that outfit wrong
  * (say so) or only differently ranked (keep it quietly): a score change is never a reason to touch an outfit on screen.
+ *
+ * A top, trousers or shoe that misses the day is still right when hardFilter would offer it through the nearest-miss
+ * fallback (nothing in the pool fits that slot, and it misses by little enough): the engine drew it for that reason,
+ * so the forecast it was drawn for must not call it wrong.
  *
  * Temperature is judged, and rain for the shoes: on a day past RAIN.gate, a suede, canvas or open shoe makes the outfit
  * wrong when the pool has a shoe that takes rain (the hard filter's own rule). Status, availability and the context's
@@ -200,7 +250,8 @@ export function fitsWeather(outfit: readonly Item[], pool: readonly Item[], req:
     // On an optional-layer day a top with nothing over it is judged by the full rule (the morning too), as the
     // candidates judge it. On a required day the top keeps the layered rule even without a layer: that happens only
     // when the pool has no layer at all, and the candidates then offered the best tops there were.
-    if (!passesWeather(item, slot, req, hasLayer || band === "required")) return false;
+    if (passesWeather(item, slot, req, hasLayer || band === "required")) continue;
+    if (!admittedAsNearest(item, slot, pool, req)) return false;
   }
   const coat = outerwearNeeded(req.weather);
   const hasCoat = outfit.some((i) => slotOf(i) === "outerwear");
@@ -216,4 +267,11 @@ export function fitsWeather(outfit: readonly Item[], pool: readonly Item[], req:
     if (!pass.some((s) => s.id === shoe.id)) return false;
   }
   return true;
+}
+
+/** Whether hardFilter, over the pool with this item in it, fills the item's slot by the fallback and keeps the item. */
+function admittedAsNearest(item: Item, slot: Slot, pool: readonly Item[], req: StylingRequest): boolean {
+  // The pool usually holds the item already; a second copy would not change the slot, but keep the input honest.
+  const { slots, nearest } = filterSlots([...pool.filter((p) => p.id !== item.id), item], req);
+  return nearest.has(slot) && slots[slot].some((i) => i.id === item.id);
 }
