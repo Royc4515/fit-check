@@ -6,6 +6,7 @@
 - The app had never been built natively. Fixed on the way: after Google sign-in on Android the return address `fitcheck://auth` also reached the router, which has no such screen, so a successful sign-in would have ended on "page not found" (`features/auth/nativeRedirect.ts`, tested).
 - The first start is right-to-left on a Hebrew phone: both languages are declared to the system (`supportedLocales`).
 - Asked of the phone only what is used: no microphone, no drawing over other apps, no background location or motion, no push entitlement (a free Apple ID cannot sign an app that has it). The stored sign-in is left out of Android's cloud backup.
+- The signing key and its password are GitHub Actions secrets, the one exception to the secrets rule in `CLAUDE.md` (Roy approved it).
 - `app.config.js` adds the build number from the workflow, so each APK installs over the one before.
 - iPhone: the file is unsigned. A link that installs directly needs the Apple Developer Program ($99 a year), which the money rule leaves to Roy.
 - Look at: the "App" run on the pull request. Not verified: the app on a real phone (no emulator in the session).
