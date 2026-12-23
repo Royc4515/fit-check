@@ -281,12 +281,6 @@ export function TodayView({
   // changes the suggestion (a nudge, a skip) clears them, or a swapped shirt would be pasted onto a different outfit.
   const [adjustments, setAdjustments] = useState<Readonly<Record<string, DayAdjustment>>>({});
   const [swapsByDay, setSwapsByDay] = useState<Readonly<Record<string, Swaps>>>({});
-  // The history that arrives after a failed read can change the suggestion like a skip does, so the swaps go the same way.
-  const [wasUnread, setWasUnread] = useState(historyUnread);
-  if (wasUnread !== historyUnread) {
-    setWasUnread(historyUnread);
-    if (!historyUnread) setSwapsByDay({});
-  }
   // The look browsed to on each day (an outfit_id, DESIGN.md "שלב 5.8"). Session state like the swaps: browsing
   // records nothing, so a reload starts again from the first look.
   const [viewByDay, setViewByDay] = useState<Readonly<Record<string, string | null>>>({});
@@ -381,6 +375,17 @@ export function TodayView({
   // when that garment has just been swapped out.
   const [piece, setPiece] = useState<{ slot: Slot; item: Item } | null>(null);
   const [pieceOpen, setPieceOpen] = useState(false);
+  // The history that arrives after a failed read can change the suggestion like a skip does, so the swaps go the same way.
+  const [wasUnread, setWasUnread] = useState(historyUnread);
+  if (wasUnread !== historyUnread) {
+    setWasUnread(historyUnread);
+    if (!historyUnread) {
+      setSwapsByDay({});
+      // don't touch / the day may turn out to be recorded: the open sheet would become "wore something else?" under the
+      // thumb, and the tap meant as a swap would rewrite the stored wear.
+      setPieceOpen(false);
+    }
+  }
   // "Tap any garment to swap it", shown until it has been acted on once on this device (DESIGN.md "שלב 5.1" item 2).
   // Web reads the flag before the first paint; native reads it a moment later and the line may show for that moment.
   const [showHint, setShowHint] = useState(() => settingGetNow(TAP_HINT_KEY) === null);

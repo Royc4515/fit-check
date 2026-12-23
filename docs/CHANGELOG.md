@@ -3,9 +3,10 @@
 ## 2026-12-23 (A failure line for an action nobody took)
 
 - Opened without a connection, Today said "the action was not saved, try again" although nothing had been pressed (Roy). The line came from the failed read of the recent wears. It now appears only after a press that failed; for the unread wears Today says what is true, in an information line: the suggestion does not take into account what was worn lately.
-- The recent wears are read again by themselves, 5 to 60 seconds after a failed read and when the app comes back to the screen. Before, they stayed unread until the next start: an outfit already recorded today was offered again as a new suggestion, and could be recorded twice.
-- When they arrive the suggestion can change, so garments swapped in the meantime go back, as after a skip.
+- The recent wears are read again by themselves, 5 to 60 seconds after a failed read and when the app comes back to the screen. Before, they stayed unread until the next start: an outfit already recorded today was offered again as a new suggestion, and could be recorded twice. A press on "wearing it" before they are read reads them first, and shows the recorded outfit instead of recording a second one.
+- When they arrive the suggestion can change, so garments swapped in the meantime go back, as after a skip, and an open swap sheet closes.
 - The saved outfit's screen showed the same false line, with a "try again" that would have recorded a wear.
+- Independent check, fixed before merging: a read that ran beside two overlapping writes could take a stored wear off the screen; a second wear from the saved outfit's screen; a swap sheet left open when the wears arrived; a write that ends after midnight.
 - `data/historyRead.ts` (tested), `data/useFeedback.ts`. Look at: flight mode on, open the app, flight mode off, wait a few seconds.
 
 ## 2026-12-23 (Drawings that stayed after an opening offline)

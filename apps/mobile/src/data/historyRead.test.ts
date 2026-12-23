@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterFailedRead, rereadWaitMs, type LoadedHistory } from "./historyRead";
+import { afterFailedRead, createReadGuard, rereadWaitMs, type LoadedHistory } from "./historyRead";
 
 const RANGE = "2026-12-23..2026-12-26";
 const read: LoadedHistory = {
@@ -32,5 +32,41 @@ describe("a wear history that could not be read", () => {
     expect(next.history.recent).toEqual([]);
     expect(next.lost).not.toBeNull();
     expect(rereadWaitMs(next, RANGE, 0)).toBeNull();
+  });
+});
+
+describe("a read that runs beside a write", () => {
+  it("is shown when no write touched it", () => {
+    const guard = createReadGuard();
+    guard.writeStarted();
+    guard.writeEnded();
+    expect(guard.landed(guard.started())).toBe("show");
+  });
+
+  it("is made again when a write started and ended meanwhile", () => {
+    const guard = createReadGuard();
+    const ticket = guard.started();
+    guard.writeStarted();
+    expect(guard.writeEnded()).toEqual({ idle: true, read: false });
+    expect(guard.landed(ticket)).toBe("again");
+  });
+
+  it("is made again when it started during a write that has ended", () => {
+    const guard = createReadGuard();
+    guard.writeStarted();
+    const ticket = guard.started();
+    guard.writeEnded();
+    expect(guard.landed(ticket)).toBe("again");
+  });
+
+  it("waits for the last of two overlapping writes, and is owed once", () => {
+    const guard = createReadGuard();
+    guard.writeStarted();
+    guard.writeStarted();
+    expect(guard.landed(guard.started())).toBe("after");
+    expect(guard.writeEnded()).toEqual({ idle: false, read: false });
+    expect(guard.writeEnded()).toEqual({ idle: true, read: true });
+    guard.writeStarted();
+    expect(guard.writeEnded()).toEqual({ idle: true, read: false });
   });
 });
