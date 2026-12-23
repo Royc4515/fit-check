@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23 (Daily reminder on the phone)
+
+- Stage 4.4, which waited for the phone app; Roy asked for features that use the phone's system. Profile, "תזכורת יומית": once a day at a chosen hour; on the eve of Shabbat or a holiday three hours before candle lighting instead; never on Shabbat or a holiday when "keeps Shabbat and holidays" is on.
+- Local notifications: no server, no push token, no cost. Thirty days are planned ahead and renewed whenever the app opens or closes, and when the hour, the place, the language or the Shabbat switch changes. Signing out clears them.
+- Android delivers close to the hour, not to the minute: an exact alarm needs one more permission, which a daily reminder does not justify.
+- Tests: `features/reminder/plan.test.ts` (16), over Hebcal's own answer for Tishrei 5787, where Rosh Hashana falls on Shabbat and Sunday.
+- Look at: `/design-system`, "תזכורת יומית" (`design/screens/2026-12-23-reminder-*`); on a phone, the profile. Not verified: a real phone.
+
 ## 2026-12-23 (The app as a file: Android APK and iPhone IPA)
 
 - Roy asked for the Android app ready for direct download, and iOS too. `.github/workflows/app.yml` builds both on GitHub's runners and keeps them on one release with fixed links. How to install: `docs/INSTALL.md`.

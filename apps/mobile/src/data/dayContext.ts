@@ -324,6 +324,16 @@ function startCalendar(date: string, loc: ResolvedLocation): WindowLoad<Calendar
   });
 }
 
+/**
+ * The Hebrew calendar for the saved place from today on, for the daily reminder (features/reminder): the stored window,
+ * else the network's. Null when neither is there. Never rejects.
+ */
+export async function calendarFromToday(now: Date = new Date()): Promise<CalendarWindow | null> {
+  const loc = await resolveLocation();
+  const load = startCalendar(localDate(loc.tz, now).date, loc);
+  return (await load.stored)?.value ?? (await load.fresh);
+}
+
 /** Hebcal's Hebrew date for each civil date from `date` on (the same for every place: the line shows the day's date). */
 function startHebrewDates(date: string): WindowLoad<HebrewDateWindow> {
   return startWindow<HebrewDateWindow>({

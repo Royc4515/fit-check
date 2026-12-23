@@ -18,6 +18,7 @@ import { startAutoUpdate } from "../features/update/updateController";
 import { takePendingConsent } from "../features/auth/oauthPending";
 import { claimPendingReferral } from "../features/referral/pendingReferral";
 import { claimReferral } from "../data/referral";
+import { ReminderBridge } from "../features/reminder/ReminderBridge";
 import { SessionProvider, sessionUserId, useSession } from "../features/auth/SessionProvider";
 
 // ViewProps has no `dir` in RN's types, but react-native-web reads it. Spreading a typed object keeps this
@@ -62,6 +63,7 @@ function Routes() {
   const signedIn = userId !== null;
 
   const stack = (
+    <>
     <Stack
       screenOptions={{
         headerShown: false,
@@ -133,6 +135,9 @@ function Routes() {
       {/* Outside both guards: a shared invitation link, opened signed out (a new friend) or signed in. */}
       <Stack.Screen name="join/[code]" />
     </Stack>
+    {/* Not for the design preview: it has no user whose reminder it could be. */}
+    <ReminderBridge signedIn={signedInNow} />
+    </>
   );
 
   // key = user id: a different user remounts the provider, so one user's wardrobe never shows for another.

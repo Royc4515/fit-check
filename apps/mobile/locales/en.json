@@ -1463,5 +1463,23 @@
       "title": "Your style is tuned",
       "body": "No question right now would teach much more. The suggestions keep learning from what you wear."
     }
+  },
+  "reminder": {
+    "title": "Daily reminder",
+    "on": "On",
+    "off": "Off",
+    "hour": "Reminder time",
+    "meta": "Once a day, at the time you choose",
+    "metaObserves": "On weekdays at the time you choose; before Shabbat and holidays, three hours ahead of candle lighting. Never on Shabbat or a holiday.",
+    "morningTitle": "Today's look is ready",
+    "morningBody": "Picked for the weather and what's clean",
+    "shabbatTitle": "Your Shabbat look is ready",
+    "holidayTitle": "Your holiday look is ready",
+    "eveBody": "Candle lighting at {{time}}",
+    "issue": {
+      "denied": "Notifications are not allowed. You can allow them in the phone settings.",
+      "noCalendar": "The Shabbat and holiday calendar did not load, so the reminder is not set yet.",
+      "failed": "The reminder was not set. Try again."
+    }
   }
 }
