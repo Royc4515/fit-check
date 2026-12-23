@@ -57,4 +57,4 @@ verify_jwt = false   # an MCP client sends an OAuth access token; the function v
 [functions.design-preview]
 verify_jwt = false   # compares a one-time code in constant time; temporary, to be retired
 [functions.thumb-backfill]
-verify_jwt = false   # a one-off run token, checked against its hash in core.ts; closes on its own on 2026-12-13
+verify_jwt = false   # a one-off run token, checked against its hash in core.ts; closes on its own on 2026-12-27

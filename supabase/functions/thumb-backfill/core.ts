@@ -4,19 +4,19 @@ import { CLOUDFLARE_CUTOUT_MODEL, type ThumbResult } from "../_shared/ai/cloudfl
 import type { AiLogEntry } from "../_shared/ai/types.ts";
 
 /**
- * thumb-backfill, the testable part: gives a 400 px thumbnail to items that have a cutout and none (redraws made
- * before redraws wrote one). One-off: the function answers 410 after EXPIRES and is then replaced by a stub, as the
- * earlier one-off functions were.
+ * thumb-backfill, the testable part: gives a light picture (800 px WebP, about 35 KB) to items whose `thumb_path` is
+ * empty or still a 400 px PNG (about 150 KB). One-off: the function answers 410 after EXPIRES and is then replaced by
+ * a stub, as the earlier one-off functions were.
  */
 
 // don't touch / hard-coded on purpose: the function must close on its own even if nobody remembers to retire it.
-export const EXPIRES = Date.parse("2026-12-13T00:00:00Z");
+export const EXPIRES = Date.parse("2026-12-27T00:00:00Z");
 
 /**
  * SHA-256 of the run token. The token itself is in no file and no env: whoever runs the backfill holds it, and a
  * leaked hash opens nothing.
  */
-export const TOKEN_SHA256 = "8959033ee54fd99ebca9971b891104272b028b40fc46869a745a279a038a6b92";
+export const TOKEN_SHA256 = "c96e35261834b0b3353d6879c0300802c97fcdfddd2a0eb475038024d5731b94";
 
 /** Items per call: each is a read of up to 2 MB, one Worker call and one write, inside the 150 s wall clock. */
 export const MAX_BATCH = 12;
@@ -44,17 +44,17 @@ export async function tokenMatches(given: string, expectedHex: string = TOKEN_SH
 }
 
 /**
- * The thumbnail's key, next to the cutout: `<stem>-thumb-<stamp>.png`, where the stem drops a trailing `-cutout` and
+ * The thumbnail's key, next to the cutout: `<stem>-thumb-<stamp>.webp`, where the stem drops a trailing `-cutout` and
  * the extension. A new key per run, never an existing one: images are served `immutable` for a year, so a key written
  * twice could stay stale in a cache (objects.ts). Null for a path that is not an image file.
  */
 export function thumbPathFor(cutoutPath: string, stamp: number): string | null {
   const m = /^(.+?)(-cutout)?\.(png|jpe?g|webp)$/i.exec(cutoutPath);
   if (!m || !m[1] || !Number.isInteger(stamp) || stamp <= 0) return null;
-  return `${m[1]}-thumb-${stamp}.png`;
+  return `${m[1]}-thumb-${stamp}.webp`;
 }
 
-export type Row = { id: string; user_id: string; cutout_path: string };
+export type Row = { id: string; user_id: string; cutout_path: string; thumb_path: string | null };
 
 // The Worker call moved to _shared/ai/cloudflare.ts on 2026-12-06, when redraws started making thumbnails too.
 export { thumbCloudflare, type ThumbResult } from "../_shared/ai/cloudflare.ts";
@@ -63,8 +63,8 @@ export type Deps = {
   read: (path: string) => Promise<Uint8Array | null>;
   thumb: (bytes: Uint8Array, mediaType: string) => Promise<ThumbResult>;
   write: (path: string, bytes: Uint8Array) => Promise<boolean>;
-  /** Sets the item's thumb_path, only where it is still null; false when the update failed or matched nothing. */
-  save: (id: string, thumbPath: string) => Promise<boolean>;
+  /** Sets the item's thumb_path, only where the row is still as it was read; false when the update failed or matched nothing. */
+  save: (row: Row, thumbPath: string) => Promise<boolean>;
   log: (userId: string, entry: AiLogEntry) => Promise<void>;
 };
 
@@ -122,7 +122,7 @@ export async function backfill(rows: Row[], deps: Deps, stamp: number, allowed: 
       out.push({ id: row.id, result: "write_failed" });
       continue;
     }
-    out.push({ id: row.id, result: (await deps.save(row.id, path)) ? "done" : "save_failed", path });
+    out.push({ id: row.id, result: (await deps.save(row, path)) ? "done" : "save_failed", path });
   }
   return out;
 }

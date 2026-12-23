@@ -10,7 +10,7 @@ import { userAllows } from "../_shared/quota.ts";
  *
  * Input (POST JSON, IntakeCutoutInputSchema): `cutout_path` of a crop the app uploaded to `cutouts/{uid}/...`.
  * Removes its background (removeBackground: Cloudflare Images, the Modal worker as fallback) and stores
- * `<crop>-cutout.png` (transparent, trimmed) and `<crop>-thumb.png` (400 px) next to it, in R2 when it is configured
+ * `<crop>-cutout.png` (transparent, trimmed) and `<crop>-thumb.png` (the light picture) next to it, in R2 when it is configured
  * (see _shared/objects.ts). Free: Cloudflare's monthly free transformations, then Modal's $1 monthly credit.
  *
  * Responses: 200 { ok: true, path, url, thumb_path } | 200 { ok: false, reason } with reason "not_configured"

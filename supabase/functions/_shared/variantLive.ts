@@ -12,7 +12,8 @@ import { whiteToTransparent } from "./whitebg.ts";
  * tests never load supabase-js, the network or a codec.
  */
 
-/** Width of a variant's thumbnail, as the intake's thumbnails (_shared/ai/thumb.ts). */
+/** Width of a variant's thumbnail. Half of the intake's light picture, which Cloudflare makes (_shared/ai/thumb.ts); as a
+ *  PNG a larger one would be heavy. The app knows this size (`cutoutSource.ts`). */
 const THUMB_WIDTH = 400;
 
 // don't touch / the Deno build of imagescript (pure WASM), loaded lazily: the npm build's native codec crashed the

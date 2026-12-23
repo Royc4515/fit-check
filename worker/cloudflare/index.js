@@ -5,7 +5,8 @@
  *
  * POST /         body: a garment crop (jpeg, png or webp). Answers the cutout: transparent PNG, trimmed to the garment,
  *                at most 2048 px on its long edge (what the Modal worker gave).
- * POST /?op=thumb body: a cutout. Answers it scaled to fit 400 x 400, for the wardrobe grid. A plain resize, no model.
+ * POST /?op=thumb body: a cutout. Answers the light picture the app shows almost everywhere: WebP, scaled to fit
+ *                800 x 800, about 35 KB (the cutout: about 850 KB). A plain resize, no model.
  *
  * Errors: 401 without the token, 405 for anything but POST, 400 for an empty or non-image body, 429 when the
  * month's free transformations are used up (Images error 9422: on the free plan Cloudflare refuses, it never bills),
@@ -19,11 +20,16 @@
 /**
  * The part of the Images binding this Worker uses.
  * @typedef {{ input(stream: ReadableStream): ImageChain }} ImagesBinding
- * @typedef {{ transform(options: Record<string, unknown>): ImageChain, output(options: { format: string }): Promise<{ response(): Response }> }} ImageChain
+ * @typedef {{ transform(options: Record<string, unknown>): ImageChain, output(options: { format: string, quality?: number }): Promise<{ response(): Response }> }} ImageChain
  */
 
 const MAX_EDGE = 2048;
-const THUMB_EDGE = 400;
+// don't touch / the app counts on this size (`lightEdge` in apps/mobile/src/components/item-art/cutoutSource.ts) to
+// decide where the full cutout is still needed. 400 px as PNG until 2026-12-23: four times the bytes, half the size.
+const THUMB_EDGE = 800;
+// don't touch / without a quality Images kept a PNG's WebP near lossless: 330-440 KB a garment, heavier than the 400 px
+// PNG it replaces (measured 2026-12-23).
+const THUMB_QUALITY = 80;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 /**
@@ -64,7 +70,7 @@ export default {
             // gone, and the app lays cutouts out by their edges (the Modal worker cropped to the alpha bounding box).
             .transform({ trim: "border" })
             .transform({ width: MAX_EDGE, height: MAX_EDGE, fit: "scale-down" });
-      const res = (await chain.output({ format: "image/png" })).response();
+      const res = (await chain.output(thumb ? { format: "image/webp", quality: THUMB_QUALITY } : { format: "image/png" })).response();
       // Images can answer a failure as a response rather than a throw (a transient "Error code: 1104" in testing).
       if (!res.ok) return fail(502, `images ${res.status}: ${(await res.text()).slice(0, 200)}`);
       return res;
