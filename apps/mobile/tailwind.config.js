@@ -15,7 +15,12 @@ module.exports = {
     fontSize: tokens.fontSize,
     spacing: tokens.spacing,
     borderRadius: tokens.borderRadius,
-    extend: {},
+    extend: {
+      // don't touch / NativeWind's preset for phones also has a border WIDTH named `hairline`, so on a phone (never on
+      // the web) `border-b border-hairline`, a colour, also framed all four sides, and a framed box got a thinner line
+      // than its 1px. Undefined takes that width out and leaves `hairline` the colour alone.
+      borderWidth: { hairline: undefined },
+    },
   },
   plugins: [],
 };
