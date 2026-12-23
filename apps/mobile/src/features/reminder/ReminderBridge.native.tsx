@@ -6,6 +6,7 @@ import { AppState } from "react-native";
 import { onLocationChange } from "../../data/location";
 import { useObservesShabbat } from "../../data/useObservance";
 import { supabase } from "../../lib/supabase";
+import { openTab } from "../nav/openTab";
 import { clearReminders, syncReminders } from "./schedule.native";
 
 /**
@@ -30,6 +31,14 @@ export function ReminderBridge({ signedIn }: { signedIn: boolean }): null {
     });
     return () => data.subscription.unsubscribe();
   }, []);
+  // The server can end the session while the app starts, before the listener above exists. No session and no error means
+  // there is none to come back to; offline, the same question answers with an error.
+  useEffect(() => {
+    if (signedIn) return;
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (!data.session && !error) void clearReminders();
+    });
+  }, [signedIn]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -49,9 +58,7 @@ export function ReminderBridge({ signedIn }: { signedIn: boolean }): null {
     if (!response || !signedIn) return;
     // Cleared first: the phone keeps the last tap, and the next start would jump to Today again for no reason.
     Notifications.clearLastNotificationResponse();
-    // don't touch / not navigate: over an item or a settings screen that opens a second set of tabs, and the photos
-    // waiting in Add stay behind in the first.
-    router.dismissTo("/");
+    openTab(router, "/");
   }, [response, signedIn, router]);
   return null;
 }
