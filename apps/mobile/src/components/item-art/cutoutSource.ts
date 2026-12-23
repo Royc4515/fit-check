@@ -31,3 +31,39 @@ export function cutoutUrls(path: string, r2Base: string | null, supabaseUrl: (pa
 export function shownUri(urls: CutoutUrls, failedPrimary: string | null): string {
   return failedPrimary === urls.primary && urls.fallback !== null ? urls.fallback : urls.primary;
 }
+
+/** Long edge, in pixels, of a stored thumbnail (`worker/cloudflare/index.js`, THUMB_EDGE). */
+const THUMB_EDGE = 400;
+/**
+ * A garment smaller than this on screen (its box's longer side, in layout points) stays on the thumbnail whatever the
+ * screen's density. Pixels alone sent the trousers of every outfit tile to the full cutout: a box of 158 points on a
+ * 2.75x phone is 434 pixels (independent check, 2026-12-23), a stretch nobody sees at that size.
+ */
+const SMALL_BOX = 200;
+
+/**
+ * Whether a box needs the full cutout, or the thumbnail already fills it.
+ *
+ * @param longEdge the box's longer side in layout points; null while it is not measured yet (then no: the thumbnail
+ *   comes first in any case, and a full image asked for by a guess could not be taken back)
+ * @param pixelRatio device pixels per layout point
+ */
+export function needsFullCutout(longEdge: number | null, pixelRatio: number): boolean {
+  return longEdge !== null && longEdge >= SMALL_BOX && longEdge * pixelRatio > THUMB_EDGE;
+}
+
+/** What is known of one stored image: not back yet, on screen, or in neither store. */
+export type PictureState = "waiting" | "loaded" | "lost";
+
+/**
+ * Which of a garment's two stored images to ask for now: the thumbnail first (about 150 KB), then, where the box is
+ * large enough to tell, the full cutout (about 850 KB, up to 2 MB) in its place. `none`: neither can be read.
+ *
+ * A thumbnail that cannot be read gives way to the cutout whatever the size, and a cutout that cannot be read leaves
+ * the thumbnail standing: a garment with one readable image is never shown as a drawing.
+ */
+export function pictureToShow(args: { hasThumb: boolean; thumb: PictureState; full: PictureState; wantFull: boolean }): "thumb" | "full" | "none" {
+  const { hasThumb, thumb, full, wantFull } = args;
+  if (!hasThumb || thumb === "lost") return full === "lost" ? "none" : "full";
+  return thumb === "loaded" && wantFull && full !== "lost" ? "full" : "thumb";
+}

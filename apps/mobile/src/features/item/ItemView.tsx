@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { BackHandler, Platform, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ItemArt, useCutoutSource } from "../../components/item-art/ItemArt";
+import { ItemArt, useGarmentPicture } from "../../components/item-art/ItemArt";
 import { openPhotoSettings } from "../photos/pickPhotos";
 import { useHoldUpdates } from "../update/updateController";
 import { Button, Display, PhotoIssueLine, StatusLine, usePulse, WaitLine } from "../../components/ui";
@@ -58,7 +58,11 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
   const rtl = useRtl();
   const { width: windowW, height: windowH } = useWindowDimensions();
   const item = useMemo(() => items.find((i) => i.id === id), [items, id]);
-  const heroSource = useCutoutSource(item?.cutout_path);
+  // The thumbnail the screen opened with, usually in the cache already from the tile it came from: the picture is there
+  // at once and sharpens in place. A picture made while the screen is open (a redraw, a new photo) is not previewed:
+  // its slow reveal is of the finished image, and a second image arriving would cut the fade short.
+  const [openedWith] = useState(item?.thumb_path ?? null);
+  const heroSource = useGarmentPicture(item?.cutout_path, item?.thumb_path === openedWith ? openedWith : null, true);
   const geo = heroGeometry(windowW, windowH, rtl);
   const heroTone = tileTone(item?.tags.color_hex);
   // A deep link has nothing beneath it: back alone faded the page out and left a blank screen (seen 2026-11-18),
@@ -103,13 +107,15 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
     return () => sub.remove();
   }, [close]);
 
+  // No photo, or one that neither store has: the drawing stands in, and the flight must hear of it as it would of a
+  // photo, or the hero stays hidden behind it.
+  const drawing = item !== undefined && !heroSource.uri;
   useEffect(() => {
-    if (item && !item.cutout_path) {
-      onAspect(DRAWING_ASPECT);
-      // A drawing is painted with the first frame, nothing to wait for.
-      onCopyShown();
-    }
-  }, [item, onAspect, onCopyShown]);
+    if (!drawing) return;
+    onAspect(DRAWING_ASPECT);
+    // A drawing is painted with the first frame, nothing to wait for.
+    onCopyShown();
+  }, [drawing, id, onAspect, onCopyShown]);
 
   /** Another item from "goes with": measure the pressed garment first so the next screen flies from it. */
   const openOther = (scope: string, otherId: string) =>
@@ -135,16 +141,20 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
         <Animated.View style={[{ flex: 1 }, heroPulse]}>
           {heroSource.uri ? (
             <Image
-              // don't touch / the full cutout, never the thumbnail: the hero is the largest the picture is ever shown.
+              // don't touch / it ends on the full cutout, never the thumbnail: the hero is the largest the picture is ever
+              // shown. The thumbnail only stands in until the cutout is here.
               source={{ uri: heroSource.uri }}
               onError={heroSource.onError}
               contentFit="contain"
               cachePolicy="memory-disk"
               onLoad={(e: ImageLoadEventData) => {
                 const { width, height } = e.source;
-                if (width > 0 && height > 0) onAspect(height / width);
+                if (heroSource.first && width > 0 && height > 0) onAspect(height / width);
+                heroSource.onLoad();
               }}
-              transition={revealNext ? { duration: motion.screenMs, effect: "cross-dissolve" } : undefined}
+              // don't touch / `first`: a fade given to the full cutout still on its way made the web drop the thumbnail
+              // and left the hero empty when a recut was asked for early (independent check, 2026-12-23).
+              transition={revealNext && heroSource.first ? { duration: motion.screenMs, effect: "cross-dissolve" } : undefined}
               // The copy is on screen: the origin's picture can go now (useItemFlight).
               onDisplay={() => {
                 onCopyShown();
