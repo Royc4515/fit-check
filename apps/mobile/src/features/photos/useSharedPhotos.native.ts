@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { MAX_EDGE } from "../../data/intake";
 import { sharedImages, type PickedAsset } from "./photoRules";
-import type { SharedPhotos } from "./useSharedPhotos";
+import type { OnShare, SharedPhotos } from "./useSharedPhotos";
 
 export type { SharedPhotos };
 
@@ -57,13 +57,15 @@ const waitingShare = () => {
 let taking = false;
 
 /** Reads every share that waits, also one that arrives while an earlier one is being read, and hands over each. */
-async function takeShared(onShare: (shared: SharedPhotos) => void, onReading: (reading: boolean) => void): Promise<void> {
+async function takeShared(onShare: OnShare, onReading: (reading: boolean) => void): Promise<void> {
   if (taking) return;
   taking = true;
+  let first = true;
   try {
     for (let share = waitingShare(); share !== null; ) {
       onReading(true);
-      onShare(await readShare());
+      onShare(await readShare(), first);
+      first = false;
       const next = waitingShare();
       // don't touch / cleared only when nothing newer waits: clearing deletes whatever is there, and a second share sent
       // during the first one's seconds of reading was lost. Also after a failure, or it would come back on every return.
@@ -82,7 +84,7 @@ async function takeShared(onShare: (shared: SharedPhotos) => void, onReading: (r
  * an iPhone receiving a share needs a second signed program inside the app, which a free Apple ID install does not
  * reliably keep (docs/INSTALL.md).
  */
-export function useSharedPhotos(onPhotos: (shared: SharedPhotos) => void): { reading: boolean } {
+export function useSharedPhotos(onPhotos: OnShare): { reading: boolean } {
   const latest = useRef(onPhotos);
   const [reading, setReading] = useState(false);
   useEffect(() => {
@@ -90,7 +92,7 @@ export function useSharedPhotos(onPhotos: (shared: SharedPhotos) => void): { rea
   }, [onPhotos]);
   useEffect(() => {
     if (Platform.OS !== "android") return;
-    const check = () => void takeShared((shared) => latest.current(shared), setReading);
+    const check = () => void takeShared((shared, isFirst) => latest.current(shared, isFirst), setReading);
     check();
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") check();

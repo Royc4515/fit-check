@@ -302,15 +302,14 @@ export function IntakeView({ userId }: { userId: string }) {
   const [shots, setShots] = useState<PickedAsset[]>([]);
   // Photos sent here from another app wait in the same tray: nothing runs, and nothing is paid for, before "add".
   const [sharedNote, setSharedNote] = useState<{ failed: number; dropped: number; other: number } | null>(null);
-  const { reading: readingShared } = useSharedPhotos(({ photos, failed, dropped, other }) => {
+  const { reading: readingShared } = useSharedPhotos(({ photos, failed, dropped, other }, first) => {
     const over = Math.max(0, photos.length - shotsLeft(shots.length));
     setShots((all) => addShots(all, photos));
-    // Added up: a second share may arrive while the first is read, and its line must not hide the first one's.
-    setSharedNote((note) => ({
-      failed: (note?.failed ?? 0) + failed,
-      dropped: (note?.dropped ?? 0) + dropped + over,
-      other: (note?.other ?? 0) + other,
-    }));
+    // A share that arrived during the reading of another adds to its lines; a later one starts them over.
+    setSharedNote((shown) => {
+      const note = first ? null : shown;
+      return { failed: (note?.failed ?? 0) + failed, dropped: (note?.dropped ?? 0) + dropped + over, other: (note?.other ?? 0) + other };
+    });
   });
   // A reload mid-intake would lose photos in flight, shots not yet added and reviews not yet saved: the automatic
   // updater offers instead.
