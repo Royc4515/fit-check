@@ -30,7 +30,7 @@ import sqlite3,sys;c=sqlite3.connect('/tmp/RK');print(c.execute("select key from
 P
 own=$(adb shell stat -c %u:%g /data/data/$pkg | tr -d '\r'); adb shell rm -f $db-journal $db-wal $db-shm; adb push /tmp/RK $db >/dev/null; adb shell chown $own $db; adb shell restorecon $db
 go 25; alive today; ui 60; shot today
-adb shell input swipe 850 900 200 900 250; sleep 3; alive swipe-look; shot swipe-look
+adb shell input swipe 850 1400 200 1400 250; sleep 3; alive swipe-look; shot swipe-look
 for p in wardrobe intake profile outfits insights design-system style archive location invite contact; do open $p; done
 id=$(node -p "JSON.parse(require('fs').readFileSync('packages/engine/__fixtures__/wardrobe.json'))[0].id"); open "item/$id"; adb shell input swipe 540 900 540 1800 300; sleep 2; alive item-drag
 echo "== js"; adb logcat -d -v brief ReactNativeJS:V '*:S' | tail -40; echo "== stub"; sort /tmp/stub.log | uniq -c | sort -rn | head -20
