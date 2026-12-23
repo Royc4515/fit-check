@@ -30,8 +30,10 @@ const WHAT: readonly (readonly [PlanWhat, RegExp])[] = [
 const LATER = word(
   "מחרתיים|(?:שבוע|חודש) הבא|עוד (?:יומיים|שבוע|שבועיים|חודש|חודשיים|כמה ימים|[^ ]+ (?:ימים|שבועות|חודשים))|day after tomorrow|next (?:week|month)|in (?:a week|a month|a few days|[^ ]+ (?:days|weeks|months))"
 );
-const TOMORROW = word("מחר|עוד יום|tomorrow");
-const EVENING = word("ערב|לילה|מוצש|מוצאי שבת|tonight|evening|(?:[5-9]|1[01])(?::\\d\\d)? ?pm");
+// "בעוד יום" and not "עוד יום": "עוד יום עבודה" is one more day of work.
+const TOMORROW = word("מחר|tomorrow|(?<= [ושה]?ב)עוד יום");
+const WEEKEND = word("סוף ה?שבוע|סופש|weekend");
+const EVENING = word("ערב|לילה|מוצש|מוצאי שבת|tonight|night|evening|(?:[5-9]|1[01])(?::\\d\\d)? ?pm");
 // "יום" alone is not here: "ביום ה'" and "ביום הולדת" say nothing about today.
 const NOW = word("עכשיו|היום|now|today");
 const MORNING = word("בוקר|morning");
@@ -40,10 +42,11 @@ const NEXT = word("הבא|הבאה|next");
 /**
  * A weekday by its Hebrew name or letter. Without "יום" the name needs a ב in front: "דייט שני" is a second date, not a
  * Monday. Only Wednesday to Friday are also read bare, before a part of the day ("שישי בערב").
- * don't touch / ה is not among the prefixes: "היום ב-10:00" would read as "יום ב", Monday.
+ * don't touch / ה is not among the prefixes: "היום ב-10:00" would read as "יום ב", Monday. And a letter before a number
+ * is not a weekday: "ביום ה-28 לחודש" is the 28th, not a Thursday.
  */
 const weekdayName = (name: string, letter: string, other: string, bare = false) =>
-  new RegExp(` (?:[ושבלמכ]{0,3}יום (?:${name}|${letter})|[וש]?ב${name}|${other}${bare ? `|${name}(?= ב?(?:ערב|בוקר|צהריים))` : ""}) `);
+  new RegExp(` (?:[ושבלמכ]{0,3}יום (?:${name}|${letter}(?! \\d{1,2} ))|[וש]?ב${name}|${other}${bare ? `|${name}(?= ב?(?:ערב|בוקר|צהריים))` : ""}) `);
 const WEEKDAYS: readonly RegExp[] = [
   weekdayName("ראשון", "א", "sunday"),
   weekdayName("שני", "ב", "monday"),
@@ -67,19 +70,33 @@ const MONTHS: readonly RegExp[] = [
   "אוקטובר|october|oct",
   "נובמבר|november|nov",
   "דצמבר|december|dec",
-].map((m) => new RegExp(` (?:(\\d{1,2}) ב?(?:${m})|(?:${m}) (\\d{1,2})) `));
+].map((m) => new RegExp(` (?:[בלה]?(\\d{1,2})(?:st|nd|rd|th)? (?:of )?[בל]?(?:${m})|(?:${m}) (?:the )?(\\d{1,2})(?:st|nd|rd|th)?) `));
+/** A day with no month: "ב-28 לחודש", "ביום ה-28", "on the 28th". */
+const MONTH_DAY = / (?:[בלה]?(\d{1,2}) [בל]חודש|[בל]?יום ה ?(\d{1,2})|the (\d{1,2})(?:st|nd|rd|th)) /;
+/** How near a "9.10" must be to be a date: further away it is more likely an hour. */
+const NEAR_DAYS = 60;
 
-/** The day and month of a written date ("28.12", "28/12/26", "28 בדצמבר", "december 28"), or null. */
-function writtenDate(text: string, line: string): { day: number; month: number } | null {
-  const digits = /(?:^|[^\d:.])(\d{1,2})[./](\d{1,2})(?:[./]\d{2,4})?(?![\d:])/.exec(text);
+/** The day and month of a written date ("28.12", "28/12/26", "28 בדצמבר", "december 28th", "28 לחודש"), or null. */
+function writtenDate(text: string, line: string, today: string): { day: number; month: number } | null {
+  const digits = /(?:^|[^\d:.])(\d{1,2})([./])(\d{1,2})([./]\d{2,4})?(?![\d:])(?!\s*(?:שע|hour|hr))/.exec(text);
   if (digits) {
-    const [day, month] = [Number(digits[1]), Number(digits[2])];
+    const [day, month] = [Number(digits[1]), Number(digits[3])];
+    const near = Array.from({ length: NEAR_DAYS }, (_, i) => addDays(today, i).iso).some((iso) => Number(iso.slice(8)) === day && Number(iso.slice(5, 7)) === month);
+    // "9.10" in December is ten past nine, not a day in October.
+    const hourLike = digits[2] === "." && !digits[4] && day <= 23 && digits[3]?.length === 2 && !near;
     // "10.30" is an hour: there is no 30th month.
-    if (day >= 1 && day <= 31 && month >= 1 && month <= 12) return { day, month };
+    if (!hourLike && day >= 1 && day <= 31 && month >= 1 && month <= 12) return { day, month };
   }
   for (const [k, re] of MONTHS.entries()) {
     const m = re.exec(line);
     if (m) return { day: Number(m[1] ?? m[2]), month: k + 1 };
+  }
+  const alone = MONTH_DAY.exec(line);
+  if (alone) {
+    const day = Number(alone[1] ?? alone[2] ?? alone[3]);
+    const [thisMonth, thisDay] = [Number(today.slice(5, 7)), Number(today.slice(8))];
+    // A day already past is next month's.
+    return { day, month: day >= thisDay ? thisMonth : (thisMonth % 12) + 1 };
   }
   return null;
 }
@@ -96,8 +113,10 @@ function writtenDate(text: string, line: string): { day: number; month: number }
 export function readPlan(text: string, today: string, now: string): ReadPlan {
   // Quote marks inside a word are dropped (בר-מצווה and ב"ה keep their letters); anything else between words is a space.
   // The English possessive goes first ("tomorrow's interview").
-  const line = ` ${text.toLowerCase().replace(/['’]s(?![a-z])/g, "").replace(/['’"׳״”]/g, "").replace(/[^a-z0-9:א-ת]+/g, " ").trim()} `;
-  return { when: whenOf(line, writtenDate(text, line), today, now), what: WHAT.find(([, re]) => re.test(line))?.[0] ?? null };
+  const line = ` ${text.toLowerCase().replace(/['’]s(?![a-z])/g, "").replace(/['’"׳״”]/g, "").replace(/[^a-z0-9:א-ת]+/g, " ").trim()} `
+    // The city, not the first day of the week.
+    .replace(/ [א-ת]{0,3}ראשון לציון(?= )/g, "");
+  return { when: whenOf(line, writtenDate(text, line, today), today, now), what: WHAT.find(([, re]) => re.test(line))?.[0] ?? null };
 }
 
 function whenOf(line: string, written: ReturnType<typeof writtenDate>, today: string, now: string): ReadPlan["when"] {
@@ -106,6 +125,8 @@ function whenOf(line: string, written: ReturnType<typeof writtenDate>, today: st
   if (TOMORROW.test(line)) return "tomorrow";
   const isOn = (iso: string) => written !== null && Number(iso.slice(8)) === written.day && Number(iso.slice(5, 7)) === written.month;
   if (written && !isOn(today)) return isOn(addDays(today, 1).iso) ? "tomorrow" : "later";
+  // On Friday and Saturday "the weekend" may be this one or the next: the user picks.
+  if (WEEKEND.test(line)) return weekday === 4 ? "tomorrow" : weekday >= 5 ? null : "later";
   const named = WEEKDAYS.findIndex((re) => re.test(line));
   if (named >= 0 && NEXT.test(line)) return "later";
   if (named >= 0 && named !== weekday) return named === (weekday + 1) % 7 ? "tomorrow" : "later";

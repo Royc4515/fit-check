@@ -103,7 +103,7 @@ export function useWearToday(userId: string, outfit: SavedOutfit | null, garment
   });
   const { actions, history, busy, failedOn, correction } = feedback;
   // "Wear today" is about the day: an outfit logged for tonight on Today is neither shown nor replaced here.
-  const { notes, ready: notesReady } = useAheadNotes(date);
+  const { notes, ready: notesReady } = useAheadNotes(userId, date);
 
   // The day tabs, as Today's (DayTabs): today, then each planned day, only when there is a planned day. The opening
   // tab is Today's own rule (dayInForce), decided once when the day's records are read, as Today decides it, so a

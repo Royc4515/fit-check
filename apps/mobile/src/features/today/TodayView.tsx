@@ -188,6 +188,11 @@ const FOCUS_TUNE = "today-tune";
 /** The first thing in a container that a keyboard can reach: react-native-web gives every live pressable tabindex 0. */
 /** A little longer than the sheet's critically damped close spring takes to settle (motion.spring). */
 const SHEET_SETTLE_MS = 700;
+
+/** The notes that go with one date's occasion (planAhead.ts AheadNotes). */
+type DateNotes = Pick<AheadNotes, "occasionFor" | "meetings">;
+/** An answer to "what are you getting ready for?" that was sent to be stored. */
+type SentAnswer = { again: () => void; before: DateNotes; after: DateNotes; state: "sent" | "stored" | "failed" };
 const FIRST_TABBABLE = '[tabindex="0"]:not([aria-disabled="true"])';
 /** Device flag: the one-time "tap any garment" line has been acted on (DESIGN.md "שלב 5.1" item 2). */
 const TAP_HINT_KEY = "fitcheck:tap-hint-seen";
@@ -594,26 +599,50 @@ export function TodayView({
     ahead.updateNotes((n) => (on === n.meetings.includes(id) ? n : { ...n, meetings: on ? [...n.meetings, id] : n.meetings.filter((m) => m !== id) }));
   };
   const currentWhen: PlanWhen = slot.evening ? "evening" : planned ? "tomorrow" : "now";
-  // The last answer sent, to try again with its notes and not only its row.
-  const lastAnswer = useRef<{ date: string; again: () => void } | null>(null);
+  // Each date's last answer: to try again with its notes and not only its row, and to take the notes back.
+  const lastAnswer = useRef<Record<string, SentAnswer>>({});
   /** Stores what is on at `when`: the row and the notes beside it (answerOf). A failed write takes both back. */
   const storeAnswer = (when: PlanWhen, what: PlanWhat) => {
     const date = when === "tomorrow" ? (planned?.date ?? ahead.tomorrow) : day.date;
     if (!date) return;
     const part = { date, evening: when === "evening" };
     const answer = answerOf(when, what, notes, storedOccasion, eveningTab);
-    const occasionForBefore = notes.occasionFor;
-    const meetingBefore = notes.meetings.includes(meetingId(part));
+    const ids = [meetingId({ date, evening: false }), meetingId({ date, evening: true })];
+    const before: DateNotes = { occasionFor: notes.occasionFor, meetings: notes.meetings.filter((id) => ids.includes(id)) };
     if (when !== "tomorrow") ahead.updateNotes((n) => ({ ...n, occasionFor: answer.occasionFor }));
     noteMeeting(part, what === "meeting");
-    if (answer.occasion === undefined) return;
-    const sent = { date, again: () => storeAnswer(when, what) };
-    lastAnswer.current = sent;
+    if (answer.occasion === undefined) {
+      delete lastAnswer.current[date];
+      occasions.dismissFailure(date);
+      return;
+    }
+    const previous = lastAnswer.current[date];
+    const sent: SentAnswer = {
+      again: () => storeAnswer(when, what),
+      // An answer given while an earlier one is still on its way goes back to what stood before both, unless that one is
+      // stored in the end.
+      before: previous?.state === "sent" ? previous.before : before,
+      after: {
+        occasionFor: answer.occasionFor,
+        meetings: [...before.meetings.filter((id) => id !== meetingId(part)), ...(what === "meeting" ? [meetingId(part)] : [])],
+      },
+      state: "sent",
+    };
+    lastAnswer.current[date] = sent;
     void occasions.choose(date, answer.occasion).then((stored) => {
-      // A newer answer has its own notes by now.
-      if (stored || lastAnswer.current !== sent) return;
-      if (when !== "tomorrow") ahead.updateNotes((n) => ({ ...n, occasionFor: occasionForBefore }));
-      noteMeeting(part, meetingBefore);
+      sent.state = stored ? "stored" : "failed";
+      const latest = lastAnswer.current[date];
+      if (latest !== sent) {
+        // A newer answer has its own notes by now; this one is what it goes back to.
+        if (stored && latest?.state === "sent") latest.before = sent.after;
+        return;
+      }
+      if (stored) return;
+      ahead.updateNotes((n) => ({
+        ...n,
+        occasionFor: date === day.date ? sent.before.occasionFor : n.occasionFor,
+        meetings: [...n.meetings.filter((id) => !ids.includes(id)), ...sent.before.meetings],
+      }));
     });
   };
   /** Sets (null: clears) what is on the tab on screen. */
@@ -822,7 +851,7 @@ export function TodayView({
   const occasionChoosable = planned ? planned.kind === "weekday" : slot.evening || occasionMayApply(todayOccasion);
   const occasionHere = planned !== null || occasionIsFor(notes, slot.evening ? "evening" : "day");
   const occasionRow = occasionChoosable && occasionHere ? (occasions.byDate[selectedDate] ?? null) : null;
-  const occasionFailed = occasionChoosable && occasions.failed?.date === selectedDate ? occasions.failed : null;
+  const occasionFailed = occasionChoosable && selectedDate in occasions.failed;
   const occasionText = occasionRow
     ? [t(`today.occasion.type.${occasionRow.type}`), occasionRow.label, occasionRow.source === "calendar" ? t("today.occasion.fromCalendar") : undefined]
         .filter((part): part is string => Boolean(part))
@@ -830,8 +859,13 @@ export function TodayView({
     : meeting
       ? t("today.plan.whatOption.meeting")
       : null;
+  const retryOccasion = () => {
+    const sent = lastAnswer.current[selectedDate];
+    if (sent) sent.again();
+    else void occasions.choose(selectedDate, occasions.failed[selectedDate] ?? null);
+  };
   const occasionLine = occasionFailed ? (
-    <StatusLine variant="error" message={t("today.occasion.failed")} action={{ label: t("common.retry"), onPress: () => (lastAnswer.current?.date === selectedDate ? lastAnswer.current.again() : occasionFailed.retry()) }} />
+    <StatusLine variant="error" message={t("today.occasion.failed")} action={{ label: t("common.retry"), onPress: retryOccasion }} />
   ) : occasionText ? (
     <StatusLine
       variant="info"

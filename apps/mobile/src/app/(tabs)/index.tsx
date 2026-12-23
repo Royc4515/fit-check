@@ -119,7 +119,7 @@ function Today(props: { userId: string; wardrobe: Exclude<WardrobeState, { statu
   const feedback = useFeedback({ userId, date: calendarDay.date, dayType: calendarDay.dayType, until, items, pairWeights, patch, resolveRow, onWornChange });
   // Tonight and tomorrow beside today (DESIGN.md "למה אתה מתכונן"): from noon, or earlier when the user asked for them
   // or something was already planned there, so a reload in the morning does not hide it.
-  const kept = useAheadNotes(calendarDay.date);
+  const kept = useAheadNotes(userId, calendarDay.date);
   const [asked, setAsked] = useState(false);
   const available = canPlanAhead(calendarDay, clock);
   const tomorrow = calendarDay.tomorrow?.date ?? null;
