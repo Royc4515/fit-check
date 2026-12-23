@@ -1,8 +1,18 @@
 import type { ItemTags } from "@fit-check/schema";
 import { Image } from "expo-image";
-import { useId, useState } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { supabase } from "../../lib/supabase";
-import { cutoutUrls, pictureToShow, shownUri, type CutoutUrls, type PictureState } from "./cutoutSource";
+import {
+  afterFailure,
+  cutoutUrls,
+  pictureStates,
+  pictureToShow,
+  shownUri,
+  type CutoutUrls,
+  type PictureRecord,
+  type SourceFailure,
+} from "./cutoutSource";
+import { onPictureRound, pictureRound, pictureWasLost } from "./pictureRetry";
 import Svg, { Circle, ClipPath, Defs, G, Line, Path, Pattern, Rect } from "react-native-svg";
 import { SHAPES } from "./shapes";
 
@@ -44,21 +54,28 @@ export function cutoutUrl(path: string): string {
 
 const noop = () => {};
 
+/** The round of attempts (`pictureRetry.ts`), re-rendering when a new one starts. */
+const usePictureRound = () => useSyncExternalStore(onPictureRound, pictureRound, pictureRound);
+
 /**
  * The address to give an `<Image>` for a stored garment, and the `onError` that moves it to the Supabase copy when the
  * R2 copy cannot be read. Call it unconditionally (it is a hook); a null path gives a null uri.
  *
  * Failure modes: both copies missing leaves the image on the fallback address, where expo-image shows nothing; the
- * caller's own placeholder decides what the user sees.
+ * caller's own placeholder decides what the user sees. It is asked for again in the next round (`pictureRetry.ts`),
+ * where a build with one address only shows it when its view is next mounted: the address does not change.
  */
 export function useCutoutSource(path: string | null | undefined): { uri: string | null; onError: () => void } {
-  const [failedPrimary, setFailedPrimary] = useState<string | null>(null);
+  const [failure, setFailure] = useState<SourceFailure | null>(null);
+  const round = usePictureRound();
   if (!path) return { uri: null, onError: noop };
   const urls = cutoutSources(path);
   return {
-    uri: shownUri(urls, failedPrimary),
+    uri: shownUri(urls, failure, round),
     onError: () => {
-      if (urls.fallback !== null && failedPrimary !== urls.primary) setFailedPrimary(urls.primary);
+      const next = afterFailure(urls, failure, round);
+      if (next.lostIn !== null) pictureWasLost();
+      if (failure?.primary !== next.primary || failure.lostIn !== next.lostIn) setFailure(next);
     },
   };
 }
@@ -76,7 +93,8 @@ const fullInCache = new Set<string>();
  * until the next one has loaded, so give both the same `recyclingKey` and nothing blinks.
  *
  * `first` is false only for the full cutout that replaces a thumbnail already shown: the garment has arrived, and its
- * shape is known. `gone` means neither image can be read from either store.
+ * shape is known. `gone` means neither image could be read from either store and the drawing stands in; with a `uri`
+ * beside it, a new attempt is under way (`pictureRetry.ts`): render the `<Image>` over the drawing.
  *
  * @param wantFull false where the thumbnail fills the box (`needsFullCutout`)
  */
@@ -86,25 +104,34 @@ export function useGarmentPicture(
   wantFull: boolean,
 ): { uri: string | null; gone: boolean; first: boolean; onLoad: () => void; onError: () => void } {
   // By path, not one flag per kind: a garment whose picture changes starts from the new one's own state.
-  const [known, setKnown] = useState<Readonly<Record<string, PictureState>>>({});
+  const [known, setKnown] = useState<Readonly<Record<string, PictureRecord>>>({});
+  const round = usePictureRound();
   // Decided once per garment, when it first asks: a full cutout that another view loads meanwhile must not switch this
   // one in the middle of its own thumbnail.
   const [startsFull, setStartsFull] = useState({ path: cutoutPath, full: Boolean(cutoutPath && fullInCache.has(cutoutPath)) });
   if (startsFull.path !== cutoutPath) setStartsFull({ path: cutoutPath, full: Boolean(cutoutPath && fullInCache.has(cutoutPath)) });
   const thumb = useCutoutSource(thumbPath);
   const full = useCutoutSource(cutoutPath);
-  const stateOf = (path: string | null | undefined): PictureState => (path ? (known[path] ?? "waiting") : "lost");
-  const skipThumb = startsFull.path === cutoutPath && startsFull.full && wantFull && stateOf(cutoutPath) !== "lost";
-  const show = pictureToShow({ hasThumb: Boolean(thumbPath) && !skipThumb, thumb: stateOf(thumbPath), full: stateOf(cutoutPath), wantFull });
+  const states = pictureStates(
+    {
+      hasThumb: Boolean(thumbPath),
+      thumb: thumbPath ? known[thumbPath] : undefined,
+      // No cutout at all is as good as lost, in every round.
+      full: cutoutPath ? known[cutoutPath] : { lostIn: round },
+    },
+    round,
+  );
+  const skipThumb = startsFull.path === cutoutPath && startsFull.full && wantFull && states.full !== "lost";
+  const show = pictureToShow({ hasThumb: Boolean(thumbPath) && !skipThumb, thumb: states.thumb, full: states.full, wantFull });
   const path = show === "thumb" ? thumbPath : cutoutPath;
   const source = show === "thumb" ? thumb : full;
-  const mark = (state: PictureState) => {
-    if (path && known[path] !== state) setKnown((cur) => ({ ...cur, [path]: state }));
+  const mark = (record: PictureRecord) => {
+    if (path && known[path] !== record) setKnown((cur) => ({ ...cur, [path]: record }));
   };
   return {
     uri: show === "none" ? null : source.uri,
-    gone: show === "none" && Boolean(cutoutPath),
-    first: show !== "full" || stateOf(thumbPath) !== "loaded",
+    gone: states.drawn && Boolean(cutoutPath),
+    first: show !== "full" || states.thumb !== "loaded",
     onLoad: () => {
       if (show === "full" && path) fullInCache.add(path);
       mark("loaded");
@@ -113,8 +140,8 @@ export function useGarmentPicture(
       if (!path) return;
       const urls = cutoutSources(path);
       // The last address there was: this image is in neither store. Otherwise the second store is tried.
-      if (source.uri === (urls.fallback ?? urls.primary)) mark("lost");
-      else source.onError();
+      if (source.uri === (urls.fallback ?? urls.primary)) mark({ lostIn: round });
+      source.onError();
     },
   };
 }

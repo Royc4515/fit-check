@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23 (Drawings that stayed after an opening offline)
+
+- Opened without a connection before its pictures were on the phone, the app showed drawings, and they stayed after the connection came back until the app was started again (Roy). Now a picture that could not be had is asked for again once the wardrobe has been read from the server, and when the app comes back to the screen. The drawing stays until the picture is there, so nothing blinks.
+- The wardrobe itself is also read again while the app stays open: 5 seconds after a failed read, then at growing intervals up to a minute. Before, only leaving the app and coming back did it.
+- `item-art/pictureRetry.ts` (when), `item-art/cutoutSource.ts` (what is asked for again), both tested; used by Today, the item screen and every tile. A garment that stands on its second address or on its cutout is left alone.
+- Known and left: opened offline, Today also says "the action was not saved" although nothing was done; it comes from the failed read of the wear history.
+- Look at: flight mode on, open the app, flight mode off, wait a few seconds.
+
 ## 2026-12-23 (The wardrobe's pictures on the phone)
 
 - The third step for "all the pictures load slowly", and Roy's own idea: after signing in, the phone app downloads the light picture of every garment in the background, about 5 MB once, three at a time, starting three seconds after the wardrobe has loaded. From then on the screens open with their pictures already there, also without a connection.
