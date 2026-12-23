@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-23 (The wardrobe's pictures on the phone)
+
+- The third step for "all the pictures load slowly", and Roy's own idea: after signing in, the phone app downloads the light picture of every garment in the background, about 5 MB once, three at a time, starting three seconds after the wardrobe has loaded. From then on the screens open with their pictures already there, also without a connection.
+- It looks again when a garment's picture changes and when the app comes back to the screen, and downloads only what is missing. Offline it stops after four failures in a row; a garment whose file is gone does not count as one. The website does not do this.
+- `data/usePicturesOnPhone.native.ts`, with the rules in `data/pictureDownload.ts` (tested). The pictures go to the image library's own store. Not `Image.prefetch`: on Android it keeps every opened picture in memory, about 250 MB for this wardrobe.
+- New direct dependency: `expo-file-system` (Expo's own; it was already in the app through `expo`).
+- Weighed and left out: a full copy of the database on the phone with two-way sync. The garments' details are already stored on the phone; what was slow was the pictures.
+- A wardrobe opened offline is now read again when the app comes back to the screen; until now it stayed on the stored copy until the next start.
+- Independent check, fixed before merging: the downloads could hold up the app's own requests on Android; a few garments with a missing file could keep every newer garment from being downloaded; nothing started after an offline opening; a picture the phone had dropped was not brought back while the app stayed open.
+- Known and left: the phone may empty this store when it runs out of space, and an iPhone drops what was not used for a week; the next opening brings it back.
+- Checked on an Android emulator with the signed-in app and a stand-in server: 108 garments, each picture asked for once in the first 45 seconds; after a restart with a server that had no pictures, Today and the wardrobe showed all of theirs and asked for none. Memory rose by about 17 MB. Not checked: a real phone, an iPhone.
+- Look at: open the app once on a connection, wait half a minute, turn on flight mode and open it again.
+
 ## 2026-12-23 (Light pictures)
 
 - The second of three steps for Roy's "all the pictures load slowly". Each garment's small picture is now WebP, 800 px on its long edge, instead of a 400 px PNG: sharper and several times lighter. On most phones an outfit no longer needs the full 850 KB picture at all.
@@ -8,6 +21,8 @@
 - `needsFullCutout` knows the new size; a colour variant's picture, which the server makes itself, is still 400 px.
 - Found on the way: three garments had no picture file at all since the move to R2 (their last redraw was lost). The black fabric belt and the navy striped sweater point to their earlier redraw again. The black leather belt has no good earlier one and shows as a drawing until it is redrawn.
 - Known and left: a garment cut by the fallback service while Cloudflare is down gets a 400 px picture and looks a little soft on Today.
+- Independent check: no garment is softer than before except the finest weave when zoomed in (quality 80), and fixed before merging: Today measured its picture area in steps and asked for one full picture it never showed.
+- Also left: new light pictures are WebP under a `.png` name until the intake functions are deployed again; every reader goes by the bytes.
 - Look at: Today and an item on a phone.
 
 ## 2026-12-23 (Small picture first)
