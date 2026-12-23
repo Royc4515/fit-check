@@ -16,7 +16,7 @@ if [ -n "${LANG_TAG:-}" ]; then adb shell "setprop persist.sys.locale $LANG_TAG;
 alive(){ if adb shell pidof $pkg >/dev/null; then echo "[$1] running"; else echo "[$1] CLOSED"; adb logcat -d -b crash -v brief | tail -60; adb logcat -d -v brief ReactNativeJS:V AndroidRuntime:E '*:S' | tail -40; adb logcat -c; go; fi; }
 ui(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | awk '!s[$0]++' | head -${1:-25} | paste -sd'|'; }
 shot(){ adb exec-out screencap -p > /tmp/s.png; python3 -c "
-from PIL import Image;i=Image.open('/tmp/s.png').convert('RGB');i.thumbnail((360,800));i.save('/tmp/s.jpg',quality=45)" && echo "SHOT $1 $(base64 -w0 /tmp/s.jpg)"; }
+from PIL import Image;i=Image.open('/tmp/s.png').convert('RGB');i.thumbnail((720,1600));i.save('/tmp/s.jpg',quality=70)" && echo "SHOT $1 $(base64 -w0 /tmp/s.jpg)"; }
 go(){ adb shell am start -W -n $pkg/.MainActivity >/dev/null; sleep ${1:-12}; }
 open(){ adb shell am start -W -a android.intent.action.VIEW -d "fitcheck://$1" $pkg >/dev/null 2>&1; sleep 7; alive "$1"; ui; shot "$1"; }
 go 25; alive sign-in; ui; shot sign-in

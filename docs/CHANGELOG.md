@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 (Lines on the phone, not boxes)
+
+- On Android and iPhone every row line was drawn as a frame around the row: profile, item details, tabs, the underlined text buttons. Seen in the first run of the app on an emulator.
+- Why: `hairline` is our colour, and NativeWind's preset for phones also has a border width of that name, so `border-hairline` set both. The web preset does not have it, so the website was right. The width is taken out in `tailwind.config.js`. Framed boxes (outline buttons, chips) now get their 1px line on a phone; it was thinner.
+- `scripts/phone-theme.test.ts` fails when a colour shares its name with a border width or a text size on any platform.
+- Look at: the profile and an item on a phone, `design/screens/2026-12-23-phone-*.png`. Nothing changes on the website.
+
 ## 2026-12-23 (The Android app closed on its first screen)
 
 - Roy installed the first APK and it kept closing. The sign-in picture calls `timing()` from an animation on the UI thread, and `timing` was not marked "worklet". The website has one thread and never noticed; a phone closes the app. A swipe between looks on Today would have closed it too.
