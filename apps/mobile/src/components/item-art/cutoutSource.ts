@@ -22,14 +22,28 @@ export function cutoutUrls(path: string, r2Base: string | null, supabaseUrl: (pa
   return { primary: `${r2Base}/${path.replace(/^\/+/, "")}`, fallback: supabaseUrl(path) };
 }
 
+/** What failed for one image: its primary address, and the round (`pictureRetry.ts`) in which no address was left. */
+export type SourceFailure = { primary: string; lostIn: number | null };
+
+/** The failure if it still counts: it belongs to this image, and was not a lost image of an earlier round. */
+const standing = (urls: CutoutUrls, failure: SourceFailure | null, round: number) =>
+  failure !== null && failure.primary === urls.primary && (failure.lostIn === null || failure.lostIn === round) ? failure : null;
+
 /**
- * The address to show, given which primary address (if any) has already failed to load.
+ * The address to show, given what has already failed to load.
  *
  * Keyed by the failed address rather than a boolean so a recycled view that moves to another image starts from that
- * image's primary again without an effect to reset it.
+ * image's primary again without an effect to reset it. A new round starts a lost image from its primary; an image that
+ * stands on its fallback stays there, or it would go off the screen to ask for a file that is known to be missing.
  */
-export function shownUri(urls: CutoutUrls, failedPrimary: string | null): string {
-  return failedPrimary === urls.primary && urls.fallback !== null ? urls.fallback : urls.primary;
+export function shownUri(urls: CutoutUrls, failure: SourceFailure | null, round: number): string {
+  return standing(urls, failure, round) !== null && urls.fallback !== null ? urls.fallback : urls.primary;
+}
+
+/** What is known after the address on show (`shownUri` of the same arguments) could not be read. */
+export function afterFailure(urls: CutoutUrls, failure: SourceFailure | null, round: number): SourceFailure {
+  const last = urls.fallback === null || standing(urls, failure, round) !== null;
+  return { primary: urls.primary, lostIn: last ? round : null };
 }
 
 /** Long edge, in pixels, of a stored light picture (`worker/cloudflare/index.js`, THUMB_EDGE). */
@@ -62,6 +76,32 @@ export function needsFullCutout(longEdge: number | null, pixelRatio: number, thu
 
 /** What is known of one stored image: not back yet, on screen, or in neither store. */
 export type PictureState = "waiting" | "loaded" | "lost";
+/** What a view remembers of one image: that it loaded, or the round in which it was lost. Undefined: nothing yet. */
+export type PictureRecord = "loaded" | { lostIn: number };
+
+/**
+ * What a garment's two records mean in this round, and whether its drawing stands in for it.
+ *
+ * An image lost in an earlier round is waited for again, with one exception: a thumbnail that is lost while the cutout
+ * is not stays lost, or a garment that stands on its cutout would go back to asking for its thumbnail.
+ *
+ * `drawn` stays true through the new attempt, until one of the two has loaded: without a connection the drawing would
+ * otherwise go and come back each time.
+ *
+ * @param thumb undefined also when the garment has no thumbnail; say so in `hasThumb`
+ */
+export function pictureStates(
+  { hasThumb, thumb, full }: { hasThumb: boolean; thumb: PictureRecord | undefined; full: PictureRecord | undefined },
+  round: number,
+): { thumb: PictureState; full: PictureState; drawn: boolean } {
+  const isLost = (r: PictureRecord | undefined) => typeof r === "object";
+  const now = (r: PictureRecord | undefined): PictureState => (r === undefined ? "waiting" : r === "loaded" ? "loaded" : r.lostIn === round ? "lost" : "waiting");
+  return {
+    thumb: !hasThumb || (isLost(thumb) && !isLost(full)) ? "lost" : now(thumb),
+    full: now(full),
+    drawn: isLost(full) && (!hasThumb || isLost(thumb)),
+  };
+}
 
 /**
  * Which of a garment's two stored images to ask for now: the thumbnail first (about 35 KB), then, where the box is

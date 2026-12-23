@@ -240,9 +240,6 @@ export function FlatLay({
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   // Height / width of each photo, by item id, as it loads; the numbers need the drawn shape, not the box.
   const [aspects, setAspects] = useState<Readonly<Record<string, number>>>({});
-  const onAspect = useCallback((id: string, aspect: number) => {
-    setAspects((cur) => (cur[id] === aspect ? cur : { ...cur, [id]: aspect }));
-  }, []);
   // Item ids whose photo has loaded or failed. Never cleared: a garment that comes back is still in the image cache.
   const [settled, setSettled] = useState<ReadonlySet<string>>(NONE_SETTLED);
   const onSettled = useCallback((id: string) => {
@@ -252,6 +249,11 @@ export function FlatLay({
   const [lost, setLost] = useState<ReadonlySet<string>>(NONE_SETTLED);
   const onLost = useCallback((id: string) => {
     setLost((cur) => (cur.has(id) ? cur : new Set(cur).add(id)));
+  }, []);
+  const onAspect = useCallback((id: string, aspect: number) => {
+    setAspects((cur) => (cur[id] === aspect ? cur : { ...cur, [id]: aspect }));
+    // A photo that could not be had without a connection has come after all: its number moves from the drawing to it.
+    setLost((cur) => (cur.has(id) ? new Set([...cur].filter((x) => x !== id)) : cur));
   }, []);
   const isDrawing = (item: TileItem) => !item.cutout_path || lost.has(item.id);
   const arrival = arrivalOf(ordered, settled);
@@ -556,7 +558,7 @@ function GarmentImage({
     onSettled?.(item.id);
   }, [gone, item.id, onLost, onSettled]);
   if (!picture.uri) return <ItemArt tags={item.tags} />;
-  return (
+  const image = (
     <Image
       // don't touch / the thumbnail first, then the full cutout where the box can show it: the hero is up to 560 wide
       // at 2-3x density, but waiting for four full cutouts kept a phone's table empty for seconds (Roy, 2026-12-23).
@@ -581,6 +583,17 @@ function GarmentImage({
       style={{ width: "100%", height: "100%" }}
       accessibilityIgnoresInvertColors
     />
+  );
+  // Asked for again after it could not be had (pictureRetry.ts): the drawing stays beneath until the photo is here.
+  return (
+    <>
+      {gone ? (
+        <View style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }}>
+          <ItemArt tags={item.tags} />
+        </View>
+      ) : null}
+      {image}
+    </>
   );
 }
 

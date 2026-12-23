@@ -3,6 +3,7 @@ import type { Item } from "@fit-check/schema";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 import { readWardrobeCache, writeWardrobeCache } from "./cache";
+import { rereadDelayMs, retryLostPictures } from "../components/item-art/pictureRetry";
 import { archiveItem, restoreItem } from "./items";
 import { usePicturesOnPhone } from "./usePicturesOnPhone";
 import { archivedOf, fetchWardrobe, type WardrobeData } from "./wardrobe";
@@ -37,6 +38,8 @@ const RemovedContext = createContext<RemovedSlot>([null, () => {}]);
 export function WardrobeProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const [state, setState] = useState<WardrobeState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  /** Reads that failed in a row; 0 once one has landed. */
+  const [failures, setFailures] = useState(0);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const patch = useCallback(
     (fn: (data: WardrobeData) => WardrobeData) =>
@@ -53,14 +56,22 @@ export function WardrobeProvider({ userId, children }: { userId: string; childre
     let active = true;
     void (async () => {
       const cached = await readWardrobeCache(userId);
-      if (active && cached) setState({ status: "ready", ...cached, stale: true, reload, patch });
+      // don't touch / a stored copy that is on screen is not set again: a read that failed is repeated every minute at
+      // most, and a new list each time would make Today work its outfit out again under the user's hands.
+      if (active && cached) setState((prev) => (prev.status === "ready" && prev.stale ? prev : { status: "ready", ...cached, stale: true, reload, patch }));
       try {
         const fresh = await fetchWardrobe();
         void writeWardrobeCache(userId, fresh);
-        if (active) setState({ status: "ready", ...fresh, stale: false, reload, patch });
+        if (!active) return;
+        setState({ status: "ready", ...fresh, stale: false, reload, patch });
+        setFailures(0);
+        // The server has just answered, so pictures that failed without a connection can be had now.
+        retryLostPictures();
       } catch (error) {
         console.error("Wardrobe load failed", error);
-        if (active) setState((prev) => (prev.status === "ready" ? prev : { status: "error", reload }));
+        if (!active) return;
+        setState((prev) => (prev.status === "ready" ? prev : { status: "error", reload }));
+        setFailures((n) => n + 1);
       }
     })();
     return () => {
@@ -68,12 +79,21 @@ export function WardrobeProvider({ userId, children }: { userId: string; childre
     };
   }, [userId, attempt, reload, patch]);
 
-  // Opened without a connection, the stored copy stays on screen. Coming back to the app is when there may be one again.
+  // Opened without a connection, the stored copy stays on screen. It is read again after a while, because a connection
+  // that comes back while the app is open (flight mode turned off from the shade) tells the app nothing, and at once when
+  // the app comes back to the screen.
   const stale = state.status === "ready" && state.stale;
   useEffect(() => {
-    if (!stale) return;
+    if (!stale || failures === 0) return;
+    const timer = setTimeout(reload, rereadDelayMs(failures));
+    return () => clearTimeout(timer);
+  }, [stale, failures, reload]);
+  useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
-      if (next === "active") reload();
+      if (next !== "active") return;
+      if (stale) reload();
+      // With the wardrobe already read, nothing else would ask for a picture that failed since.
+      else retryLostPictures();
     });
     return () => sub.remove();
   }, [stale, reload]);
