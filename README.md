@@ -83,7 +83,7 @@ In November 2026 the garment images used **42.77 GB of cached egress** on Supaba
 | AI | Gemini (garment detection, try-on), Claude Haiku (tagging), Claude Sonnet (stylist) |
 | Background removal | [Cloudflare Images](https://developers.cloudflare.com/images/) behind a Worker; fallback: Python on [Modal](https://modal.com/) (BiRefNet via rembg, SAM 2.1) |
 | Tooling | pnpm 10 workspaces, [Turborepo](https://turbo.build/), vitest, Deno test, ESLint, GitHub Actions |
-| Hosting | [Vercel](https://vercel.com/) (web), EAS (Android APK) |
+| Hosting | [Vercel](https://vercel.com/) (web), GitHub Actions (Android APK, iPhone IPA; [how to install](docs/INSTALL.md)) |
 
 ## Architecture
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-23 (The app as a file: Android APK and iPhone IPA)
+
+- Roy asked for the Android app ready for direct download, and iOS too. `.github/workflows/app.yml` builds both on GitHub's runners and keeps them on one release with fixed links. How to install: `docs/INSTALL.md`.
+- The app had never been built natively. Fixed on the way: after Google sign-in on Android the return address `fitcheck://auth` also reached the router, which has no such screen, so a successful sign-in would have ended on "page not found" (`features/auth/nativeRedirect.ts`, tested).
+- The first start is right-to-left on a Hebrew phone: both languages are declared to the system (`supportedLocales`).
+- Asked of the phone only what is used: no microphone, no drawing over other apps, no background location or motion, no push entitlement (a free Apple ID cannot sign an app that has it). The stored sign-in is left out of Android's cloud backup.
+- `app.config.js` adds the build number from the workflow, so each APK installs over the one before.
+- iPhone: the file is unsigned. A link that installs directly needs the Apple Developer Program ($99 a year), which the money rule leaves to Roy.
+- Look at: the "App" run on the pull request. Not verified: the app on a real phone (no emulator in the session).
+
 ## 2026-12-21 (A wide winter day no longer leaves Today empty)
 
 - Roy's Today on 2026-12-21 said "no suggestion for today" (Tel Aviv, feels like 3-19C, weekday). The top, trousers and shoes must cover the whole day within the slack (4C cold, 2C warm), and on a 16-degree swing no shoe did: the hiking boots (rated to 15C) miss the afternoon, every sneaker and the loafers (rated from 8-12C) miss the morning, and both Derbys sit above the weekday band. An empty shoe slot meant no outfit at all.
