@@ -31,7 +31,12 @@ export type SavedWear = { outfitId: string; itemIds: readonly string[] };
  * The day an answer is for, when it is not today: a planned day after today's candle lighting (DESIGN.md "שלב 4.1").
  * Its date goes into `outfits.created_for_date` and `wears.worn_on`, its day type into `outfits.context_type`.
  */
-export type FeedbackTarget = { date: string; dayType: ContextType };
+export type FeedbackTarget = {
+  date: string;
+  dayType: ContextType;
+  /** Told the new record's id once it is stored, before it reaches `history` (Today notes which records are tonight's). */
+  onStored?: (wearId: string) => void;
+};
 
 export type FeedbackActions = {
   wear: (outfit: CandidateOutfit, source: "daily" | "swap", adjustment: DayAdjustment, target?: FeedbackTarget) => Promise<void>;
@@ -262,7 +267,9 @@ export function useFeedback(args: {
       (outfit: CandidateOutfit, source: "daily" | "swap", adjustment: DayAdjustment): WearWrite =>
       async (target) => {
         const savedOutfitId = await resolveRow(outfit.items.map((i) => i.id));
-        return recordFeedback({ ...target, userId, outfit, source, feedback: "worn", adjustment, savedOutfitId });
+        const record = await recordFeedback({ date: target.date, dayType: target.dayType, userId, outfit, source, feedback: "worn", adjustment, savedOutfitId });
+        target.onStored?.(record.wearId);
+        return record;
       };
     const savedWrite =
       (saved: SavedWear): WearWrite =>
@@ -393,7 +400,8 @@ export function useFeedback(args: {
         run(target.date, async () => {
           // A skip of a saved outfit is recorded on its row too: any answer to a saved set points at the saved row.
           const savedOutfitId = await resolveRow(outfit.items.map((i) => i.id));
-          const record = await recordFeedback({ ...target, userId, outfit, source, feedback: "skipped", adjustment, savedOutfitId });
+          const record = await recordFeedback({ date: target.date, dayType: target.dayType, userId, outfit, source, feedback: "skipped", adjustment, savedOutfitId });
+          target.onStored?.(record.wearId);
           const ahead = record.date !== date;
           setHistory((h) => ({
             recent: h?.recent ?? [],

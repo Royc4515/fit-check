@@ -1,5 +1,7 @@
 import type { FeedbackHistory } from "../../data/feedback";
+import type { PlannedDay } from "../../data/dayContext";
 import { chainTabLabels, defaultTab, type ChainTabLabel, type PhoneFreeDay } from "../../data/shabbatTimes";
+import { EVENING_TAB } from "./planAhead";
 
 /*
  * The day a wear pressed now belongs to (DESIGN.md "שלב 4.1" item 3, "שלב 5.2" item 4). One rule, used by Today for
@@ -51,21 +53,38 @@ export const tabKey = (label: ChainTabLabel) =>
         ? "today.tabs.holiday"
         : `today.tabs.holidayDay${label.day}`;
 
+const isPhoneFree = <T extends { kind: PlannedDay["kind"] }>(d: T): d is T & { kind: PhoneFreeDay["kind"] } => d.kind !== "weekday";
+
+/** The i18n key of each planned day's tab, in order. Plain tomorrow is never in one list with phone-free days. */
+export function chainTabKeys(chain: readonly Pick<PlannedDay, "kind">[]): string[] {
+  const phoneFree = chain.filter(isPhoneFree);
+  return phoneFree.length === chain.length ? chainTabLabels(phoneFree).map(tabKey) : chain.map(() => "today.tabs.tomorrow");
+}
+
+/** What the day tabs are drawn from: today, "tonight" when it is offered, then each planned day. */
+export type DayTabsInput = { date: string; chain: readonly Pick<PlannedDay, "date" | "kind">[]; eveningTab?: boolean };
+
 /**
- * The day tabs of a day (DESIGN.md "שלב 4.1" item 2): today, then each planned day, keyed by date, with the i18n key
- * of each label. Empty when there is no planned day (no tabs are drawn). Today and the saved outfit's screen both draw
- * these (DayTabs.tsx), so they show the same tabs on the same days.
+ * The day tabs of a day (DESIGN.md "שלב 4.1" item 2, "למה אתה מתכונן"): today, then "tonight", then each planned day,
+ * keyed by date (tonight by EVENING_TAB), with the i18n key of each label. Empty when there is only today (no tabs are
+ * drawn). Today and the saved outfit's screen both draw these (DayTabs.tsx), so they show the same tabs on the same days.
  */
-export function dayTabKeys(day: { date: string; chain: readonly Pick<PhoneFreeDay, "date" | "kind">[] }): { key: string; labelKey: string }[] {
-  if (day.chain.length === 0) return [];
-  const labels = chainTabLabels(day.chain);
-  return [{ key: day.date, labelKey: "today.tabs.today" }, ...day.chain.map((d, i) => ({ key: d.date, labelKey: tabKey(labels[i]!) }))];
+export function dayTabKeys(day: DayTabsInput): { key: string; labelKey: string }[] {
+  if (day.chain.length === 0 && !day.eveningTab) return [];
+  const labels = chainTabKeys(day.chain);
+  return [
+    { key: day.date, labelKey: "today.tabs.today" },
+    ...(day.eveningTab ? [{ key: EVENING_TAB, labelKey: "today.tabs.evening" }] : []),
+    ...day.chain.map((d, i) => ({ key: d.date, labelKey: labels[i]! })),
+  ];
 }
 
 /** A planned day's "I'll wear it on ..." and "Logged: ... for ..." keys, by what the day is (Today's own words). */
-export const plannedKeys = (kind: "shabbat" | "holiday" | "yom_kippur") =>
-  kind === "shabbat"
-    ? { wear: "today.wearOnShabbat", worn: "today.status.wornShabbat" }
-    : kind === "yom_kippur"
-      ? { wear: "today.wearOnYomKippur", worn: "today.status.wornYomKippur" }
-      : { wear: "today.wearOnHoliday", worn: "today.status.wornHoliday" };
+export const plannedKeys = (kind: PlannedDay["kind"]) =>
+  kind === "weekday"
+    ? { wear: "today.wearTomorrow", worn: "today.status.wornTomorrow" }
+    : kind === "shabbat"
+      ? { wear: "today.wearOnShabbat", worn: "today.status.wornShabbat" }
+      : kind === "yom_kippur"
+        ? { wear: "today.wearOnYomKippur", worn: "today.status.wornYomKippur" }
+        : { wear: "today.wearOnHoliday", worn: "today.status.wornHoliday" };

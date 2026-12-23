@@ -13,6 +13,8 @@ import { useDayContext } from "../../data/useDayContext";
 import { useFeedback } from "../../data/useFeedback";
 import { useWardrobe } from "../../data/WardrobeProvider";
 import { dayInForce } from "../today/dayInForce";
+import { splitToday } from "../today/planAhead";
+import { useAheadNotes } from "../today/useAheadNotes";
 import { recordWornChange } from "./store";
 import { wearPress, wearTodayState, type WearTodayState } from "./wearToday";
 
@@ -51,7 +53,7 @@ export type WearToday = {
    * The kind of the selected tab's planned day (Shabbat, the holiday, Yom Kippur), or null on today's tab or with no
    * tabs: the button, the recorded line and the replace step then use Today's planned-day words (plannedKeys).
    */
-  planned: "shabbat" | "holiday" | "yom_kippur" | null;
+  planned: PlannedDay["kind"] | null;
   /** The day tabs to draw (DayTabs), or null when there is no planned day (no tabs; the screen is about today). */
   days: { date: string; chain: readonly PlannedDay[] } | null;
   /** The selected tab's date: the day the button records on and the lines are about. */
@@ -100,6 +102,8 @@ export function useWearToday(userId: string, outfit: SavedOutfit | null, garment
     onWornChange,
   });
   const { actions, history, busy, failedOn, correction } = feedback;
+  // "Wear today" is about the day: an outfit logged for tonight on Today is neither shown nor replaced here.
+  const { notes, ready: notesReady } = useAheadNotes(userId, date);
 
   // The day tabs, as Today's (DayTabs): today, then each planned day, only when there is a planned day. The opening
   // tab is Today's own rule (dayInForce), decided once when the day's records are read, as Today decides it, so a
@@ -120,9 +124,9 @@ export function useWearToday(userId: string, outfit: SavedOutfit | null, garment
 
   const state = useMemo<WearTodayState>(() => {
     if (!outfit) return { kind: "loading" };
-    const records = decided && ready && history ? (forDate === date ? history.today : history.ahead.filter((r) => r.date === forDate)) : null;
+    const records = decided && ready && notesReady && history ? (forDate === date ? splitToday(history, notes.records).day : history.ahead.filter((r) => r.date === forDate)) : null;
     return wearTodayState({ outfit, garments, today: records });
-  }, [outfit, garments, decided, forDate, date, ready, history]);
+  }, [outfit, garments, decided, forDate, date, ready, history, notes, notesReady]);
 
   // The replacement the user confirmed, by the earlier wear's id: a "try again" of it does not ask a second time.
   const [confirmedEarlier, setConfirmedEarlier] = useState<string | null>(null);
