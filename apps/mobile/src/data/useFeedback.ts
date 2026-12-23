@@ -17,7 +17,7 @@ import {
   type TodayRecord,
 } from "./feedback";
 import { keepHomeLaundry, laundryAfterCorrection, type CorrectionStage } from "./correction";
-import { afterFailedRead, createReadGuard, rereadWaitMs, type LoadedHistory } from "./historyRead";
+import { afterFailedRead, createReadGuard, READ_LIMIT_MS, rereadWaitMs, within, type LoadedHistory } from "./historyRead";
 import { announceWears, laundryNow, onOtherWears, setLaundry, subscribeLaundry, type Laundered } from "./feedbackSync";
 
 export type { Laundered } from "./feedbackSync";
@@ -187,8 +187,12 @@ export function useFeedback(args: {
   useEffect(() => {
     let active = true;
     const ticket = guard.started();
+    const failed = () => setLoaded((cur) => afterFailedRead(cur, `${date}..${until}`, reread));
+    // A timer and not `within`: an answer that comes after all, before the next read, is still taken.
+    const limit = setTimeout(failed, READ_LIMIT_MS);
     fetchFeedback(date, until).then(
       (h) => {
+        clearTimeout(limit);
         if (!active) return;
         // don't touch / never shown unasked: a read beside a write can take a stored wear off the screen
         // (data/historyRead.ts createReadGuard; independent check, 2026-12-23).
@@ -198,11 +202,13 @@ export function useFeedback(args: {
       },
       (error: unknown) => {
         console.error("Wear history load failed", error);
-        if (active) setLoaded((cur) => afterFailedRead(cur, `${date}..${until}`, reread));
+        clearTimeout(limit);
+        if (active) failed();
       }
     );
     return () => {
       active = false;
+      clearTimeout(limit);
     };
   }, [guard, reread, date, until]);
 
@@ -314,7 +320,7 @@ export function useFeedback(args: {
         // don't touch / the day may already have a wear the screen does not know of, and a second one would count
         // twice. The history is read first (a failure is this press's own failure); a day that turns out to be
         // recorded is shown as recorded, and the user decides from there.
-        const h = await fetchFeedback(date, until);
+        const h = await within(fetchFeedback(date, until), READ_LIMIT_MS);
         setLoaded({ range: `${date}..${until}`, history: h, lost: null });
         if ([...h.today, ...h.ahead].some((r) => r.date === target.date && r.feedback === "worn")) return;
       }

@@ -15,6 +15,21 @@ export type LoadedHistory = {
 const NOTHING: FeedbackHistory = { recent: [], today: [], ahead: [], samples: [] };
 
 /**
+ * How long a read may go unanswered before it counts as failed. A request can hang with neither an answer nor an error
+ * (seen on Android after an opening offline, 2026-12-23), and Today waits for the history before it shows an outfit.
+ * Longer than the seven seconds or so that the client's own retries take to give up.
+ */
+export const READ_LIMIT_MS = 10_000;
+
+/** `read`, or a rejection once `ms` have passed without an answer. */
+export function within<T>(read: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no answer within ${ms} ms`)), ms);
+    read.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+/**
  * What is on screen after a failed read. A first read leaves an empty history marked `lost`; a later one keeps what
  * was read before, which is still true.
  */

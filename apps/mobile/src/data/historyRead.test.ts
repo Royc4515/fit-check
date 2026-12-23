@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { afterFailedRead, createReadGuard, rereadWaitMs, type LoadedHistory } from "./historyRead";
+import { describe, expect, it, vi } from "vitest";
+import { afterFailedRead, createReadGuard, rereadWaitMs, within, type LoadedHistory } from "./historyRead";
 
 const RANGE = "2026-12-23..2026-12-26";
 const read: LoadedHistory = {
@@ -68,5 +68,20 @@ describe("a read that runs beside a write", () => {
     expect(guard.writeEnded()).toEqual({ idle: true, read: true });
     guard.writeStarted();
     expect(guard.writeEnded()).toEqual({ idle: true, read: false });
+  });
+});
+
+describe("a read with a time limit", () => {
+  it("passes on an answer or a failure in time", async () => {
+    await expect(within(Promise.resolve(1), 50)).resolves.toBe(1);
+    await expect(within(Promise.reject(new Error("no connection")), 50)).rejects.toThrow("no connection");
+  });
+
+  it("fails when nothing ever answers", async () => {
+    vi.useFakeTimers();
+    const outcome = expect(within(new Promise(() => undefined), 10_000)).rejects.toThrow("no answer");
+    await vi.advanceTimersByTimeAsync(10_000);
+    await outcome;
+    vi.useRealTimers();
   });
 });
