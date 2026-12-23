@@ -2,9 +2,10 @@ import { FESTIVE_FORMALITY_STEPS, NO_ADJUSTMENT, type DayAdjustment, type PairWe
 import type { Item } from "@fit-check/schema";
 import type { FeedbackHistory, RecentWear, TodayRecord } from "../../data/feedback";
 import { newestWorn } from "../../data/correction";
-import { contextTypeOf, planToday, type DayInput, type Swaps, type TodayPlan } from "./outfit";
+import { splitToday } from "./planAhead";
+import { contextTypeOf, lookIdOf, planToday, type DayInput, type Swaps, type TodayPlan } from "./outfit";
 
-/** One day's plan on Today: today first, then each planned phone-free day (DESIGN.md "שלב 4.1"). */
+/** One day's plan on Today: today, tonight when offered, then each planned day (DESIGN.md "שלב 4.1", "למה אתה מתכונן"). */
 export type DayPlan = {
   day: DayInput;
   /** What the day's tab shows: the engine's pick, the stylist's preference and the user's swaps applied. */
@@ -23,9 +24,9 @@ export type DayPlan = {
  * day's taps, not a hidden term: the sheet and the "adjusted for today" line show it, and reset or "more casual"
  * take it back.
  */
-export function defaultAdjustment(day: Pick<DayInput, "festive" | "occasion">): DayAdjustment {
+export function defaultAdjustment(day: Pick<DayInput, "festive" | "occasion" | "meeting">): DayAdjustment {
   // An occasion is chosen outright and brings its own rules: no festive step on top (as the shared planDay rules).
-  return day.festive && !day.occasion ? { temp_steps: 0, formality_steps: FESTIVE_FORMALITY_STEPS } : NO_ADJUSTMENT;
+  return day.festive && !day.occasion && !day.meeting ? { temp_steps: 0, formality_steps: FESTIVE_FORMALITY_STEPS } : NO_ADJUSTMENT;
 }
 
 /**
@@ -54,9 +55,11 @@ const lastWorn = (records: readonly TodayRecord[]) => newestWorn(records);
  *   currently shown), so the engine's existing recency rule varies them (DESIGN.md "שלב 4.1" item 8). Today's
  *   recorded wear is already in `history.recent` and is not added twice.
  * - A garment in an outfit recorded as worn for a later day is not offered on an earlier one (item 5: it is kept
- *   for Shabbat), unless it is in that earlier day's own recorded outfit.
+ *   for Shabbat), unless it is in that earlier day's own recorded outfit. An ordinary tomorrow and tonight keep
+ *   nothing back: the same shoes can go out twice, and what needs washing after a wear is already in the laundry.
  *
- * @param args.days Today first, then the chain in order; one day gives exactly `planToday` for today.
+ * @param args.eveningRecords The wear ids that are tonight's among today's records (planAhead.ts AheadNotes).
+ * @param args.days Today first, then tonight when it is offered, then the chain in order; one day gives exactly `planToday` for today.
  * @param args.adjustments The effective adjustment (learned + the day's taps) per day, same order as `days`.
  * @param args.swaps Per day, same order; a missing entry means none.
  * @param args.prefer The stylist's pick for day `k`, given that day's engine-order plan (whose candidates the stylist
@@ -73,27 +76,36 @@ export function planDays(args: {
   prefer?: (k: number, base: TodayPlan) => string | null;
   /** The look browsed to on each day (`planToday` `viewId`); absent = the day's first look. */
   views?: readonly (string | null | undefined)[];
+  eveningRecords?: readonly string[];
 }): DayPlan[] {
-  const { items, pairWeights, days, history, adjustments, swaps = [], prefer, views = [] } = args;
-  const recordsOf = (k: number): TodayRecord[] => (k === 0 ? history.today : history.ahead.filter((r) => r.date === days[k]!.date));
+  const { items, pairWeights, days, history, adjustments, swaps = [], prefer, views = [], eveningRecords = [] } = args;
+  const today = splitToday(history, eveningRecords);
+  const recordsOf = (k: number): TodayRecord[] =>
+    k === 0 ? today.day : days[k]!.evening ? today.evening : history.ahead.filter((r) => r.date === days[k]!.date);
   const out: DayPlan[] = [];
   for (let k = 0; k < days.length; k++) {
     const day = days[k]!;
     const records = recordsOf(k);
     const own = new Set(lastWorn(records)?.itemIds ?? []);
     const reserved = new Set<string>();
-    for (let j = k + 1; j < days.length; j++) for (const id of lastWorn(recordsOf(j))?.itemIds ?? []) if (!own.has(id)) reserved.add(id);
+    for (let j = k + 1; j < days.length; j++) {
+      if (days[j]!.dayType === "weekday") continue;
+      for (const id of lastWorn(recordsOf(j))?.itemIds ?? []) if (!own.has(id)) reserved.add(id);
+    }
     const pool = reserved.size === 0 ? items : items.filter((i) => !reserved.has(i.id));
 
     // Earlier days, newest first, ahead of the real history (all of which is on or before today).
     const earlier: RecentWear[] = [];
     for (let j = k - 1; j >= 0; j--) {
       const prev = out[j]!;
-      if (j === 0 && prev.plan.kind === "worn") continue;
+      if (prev.day.date === days[0]!.date && prev.plan.kind === "worn") continue;
       const look = lookOf(prev.plan);
       if (look) earlier.push({ date: prev.day.date, item_ids: look, context_key: null, context_type: contextTypeOf(prev.day) });
     }
-    const dayHistory: FeedbackHistory = { recent: [...earlier, ...history.recent], today: records, ahead: [], samples: history.samples };
+    // What is worn tonight comes after the day: logging it must not change the outfit on today's own tab.
+    const tonight = k === 0 ? lastWorn(today.evening) : null;
+    const before = tonight ? history.recent.filter((r) => !(r.date === tonight.date && lookIdOf(r.item_ids) === lookIdOf(tonight.itemIds))) : history.recent;
+    const dayHistory: FeedbackHistory = { recent: [...earlier, ...before], today: records, ahead: [], samples: history.samples };
     const adjustment = adjustments[k];
     const base = planToday({ items: pool, pairWeights, day, history: dayHistory, adjustment });
     const plan = planToday({ items: pool, pairWeights, day, history: dayHistory, adjustment, swaps: swaps[k] ?? {}, preferredId: prefer?.(k, base) ?? null, viewId: views[k] ?? null });

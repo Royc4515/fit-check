@@ -34,12 +34,18 @@ const HOUR = 3_600_000;
 
 export type DayType = "weekday" | "shabbat" | "holiday";
 
-/** A phone-free day after today's candle lighting, with what planning it needs (DESIGN.md "שלב 4.1" item 8). */
-export type PlannedDay = PhoneFreeDay & {
+/**
+ * A day planned ahead, with what planning it needs: a phone-free day after today's candle lighting (DESIGN.md "שלב 4.1"
+ * item 8), or plain tomorrow (`weekday`, "למה אתה מתכונן").
+ */
+export type PlannedDay = Omit<PhoneFreeDay, "kind"> & {
+  kind: PhoneFreeDay["kind"] | "weekday";
   /** 0 = Sunday ... 6 = Saturday. */
   weekday: number;
   /** The context stored with a wear (`outfits.context_type`): Yom Kippur is a holiday there. */
-  dayType: Exclude<DayType, "weekday">;
+  dayType: DayType;
+  /** As DayContext `festive`; only plain tomorrow can be (a phone-free day is planned as the holiday itself). */
+  festive: boolean;
   /** Planned by the Yom Kippur rules (no leather shoes; PRD section 7). */
   yomKippur: boolean;
   /** That date's forecast; null is a real state ("no forecast yet": the forecast does not reach it, or failed). */
@@ -73,6 +79,10 @@ export type DayContext = {
   tz: string;
   /** The phone-free days today's candle lighting opens, in order; [] on any day without candles. */
   chain: PlannedDay[];
+  /** Tomorrow when it is an ordinary day; null when `chain` already covers it, or it is Shabbat or a holiday. */
+  tomorrow: PlannedDay | null;
+  /** This evening's forecast (EVENING_WINDOW), null when it is not known. */
+  evening: DayWeather | null;
   /** Where `weather` (and each planned day's) comes from, and whether a newer forecast is still on its way. */
   forecast: ForecastState;
   /**
@@ -197,7 +207,10 @@ function startForecast(loc: ResolvedLocation): ForecastLoad {
   return load;
 }
 
-type WeatherPart = Pick<DayContext, "weather" | "chain" | "forecast">;
+type WeatherPart = Pick<DayContext, "weather" | "chain" | "tomorrow" | "evening" | "forecast">;
+
+/** When you are out in the evening (local hours, inclusive), beside the engine's WEEKDAY_WINDOW of 7 to 19. */
+const EVENING_WINDOW = { fromHour: 18, toHour: 23 } as const;
 
 /**
  * Today's and each planned day's weather from a forecast, and what to call its source. A forecast that does not cover
@@ -206,12 +219,14 @@ type WeatherPart = Pick<DayContext, "weather" | "chain" | "forecast">;
 function weatherFrom(
   forecast: OpenMeteoHourly | null,
   source: Exclude<ForecastSource, { kind: "none" }>,
-  base: { date: string; chain: PlannedDay[]; startedAt: number; pending: boolean }
+  base: { date: string; chain: PlannedDay[]; tomorrow: PlannedDay | null; startedAt: number; pending: boolean }
 ): WeatherPart {
   const weather = forecast ? summarizeDay(forecast, base.date) : null;
   return {
     weather,
     chain: base.chain.map((d) => ({ ...d, weather: forecast ? summarizeDay(forecast, d.date) : null })),
+    tomorrow: base.tomorrow && { ...base.tomorrow, weather: forecast ? summarizeDay(forecast, base.tomorrow.date) : null },
+    evening: forecast ? summarizeDay(forecast, base.date, EVENING_WINDOW) : null,
     forecast: { source: weather ? source : { kind: "none" }, pending: base.pending, startedAt: base.startedAt },
   };
 }
@@ -426,9 +441,25 @@ export async function loadDayContext(
       weekday: addDays(d.date, 0).weekday,
       dayType: d.kind === "shabbat" ? ("shabbat" as const) : ("holiday" as const),
       yomKippur: d.kind === "yom_kippur",
+      festive: false,
       weather: null,
     }));
-    const at = (pending: boolean) => ({ date, chain: chainBase, startedAt: forecastLoad.startedAt, pending });
+    const next = addDays(date, 1);
+    const nextCal = window ? calendarOn(window.items, next.iso) : NO_CALENDAR;
+    const tomorrow: PlannedDay | null =
+      chainBase.length === 0 && dayTypeFor(next.weekday, nextCal.yomtov, observesShabbat) === "weekday"
+        ? {
+            date: next.iso,
+            kind: "weekday",
+            holiday: nextCal.holiday,
+            weekday: next.weekday,
+            dayType: "weekday",
+            yomKippur: false,
+            festive: isFestiveWeekday(nextCal.yomtov, observesShabbat),
+            weather: null,
+          }
+        : null;
+    const at = (pending: boolean) => ({ date, chain: chainBase, tomorrow, startedAt: forecastLoad.startedAt, pending });
     /** The weather once the request has settled: its answer, else the stored forecast, else none. */
     const afterSettle = (forecast: OpenMeteoHourly | null): WeatherPart =>
       forecast

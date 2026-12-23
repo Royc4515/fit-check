@@ -7,6 +7,7 @@ import { fitFlatLay } from "../../components/ui/flatLayFit";
 import type { DayContext } from "../../data/dayContext";
 import { layout } from "../../theme/tokens";
 import { DayTabs } from "./DayTabs";
+import { slotsOf } from "./planAhead";
 import {
   DAY_TABS,
   DESKTOP_GAP,
@@ -32,12 +33,15 @@ import { Masthead, PlannedForecastLine } from "./Masthead";
  */
 export function TodayFrame({
   day,
+  eveningTab,
   tabs,
   waiting,
   weatherSettled,
   calendarSettled,
 }: {
   day: DayContext;
+  /** Tonight has its own tab (DESIGN.md "למה אתה מתכונן"). */
+  eveningTab: boolean;
   tabs: { value: string; onChange: (date: string) => void } | null;
   waiting: string;
   weatherSettled: boolean;
@@ -51,13 +55,14 @@ export function TodayFrame({
   const [aboveHeroHeight, setAboveHeroHeight] = useState<number | null>(null);
   const [tabsHeight, setTabsHeight] = useState(0);
   const [desktopTabsHeight, setDesktopTabsHeight] = useState(0);
-  const hasTabs = tabs !== null && day.chain.length > 0;
+  const hasTabs = tabs !== null && (eveningTab || day.chain.length > 0);
   const selected = hasTabs ? tabs.value : day.date;
-  const planned = day.chain.find((d) => d.date === selected) ?? null;
+  const slot = slotsOf(day, eveningTab).find((s) => s.key === selected);
+  const planned = slot?.evening ? { date: day.date, dayType: "weekday" as const, weather: day.evening, evening: true } : (slot?.planned ?? null);
 
   const masthead = <Masthead day={day} weatherSettled={weatherSettled} calendarSettled={calendarSettled} />;
   const dayTabs = hasTabs ? (
-    <DayTabs day={day} value={selected} onChange={tabs.onChange} inset={desktop ? 0 : layout.gutter} idPrefix={DAY_TABS} />
+    <DayTabs day={{ date: day.date, chain: day.chain, eveningTab }} value={selected} onChange={tabs.onChange} inset={desktop ? 0 : layout.gutter} idPrefix={DAY_TABS} />
   ) : null;
 
   if (desktop) {

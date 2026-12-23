@@ -571,6 +571,12 @@ export const YOM_KIPPUR_RULES: ContextRules = {
 };
 
 /**
+ * A meeting (DESIGN.md "למה אתה מתכונן"): the interview's garments in a calmer band, so a shirt or a polo without the
+ * dress shoes and trousers an interview may ask for. Of type "weekday": a rule set, not a stored context type.
+ */
+export const MEETING_RULES: ContextRules = { ...DEFAULT_CONTEXT_RULES.interview, type: "weekday", formality_range: [5, 7] };
+
+/**
  * The taste questionnaire's duels (duel.ts; docs/PERSONAL_STYLE.md 2.4). Two looks for the same day, "which would you
  * wear?"; each answer is a Bayesian update of the pair weights it is about.
  */

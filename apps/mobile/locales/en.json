@@ -20,7 +20,8 @@
     "dayType": {
       "weekday": "Weekday",
       "shabbat": "Shabbat",
-      "holiday": "Holiday"
+      "holiday": "Holiday",
+      "evening": "Evening"
     },
     "sky": {
       "clear": "Clear",
@@ -61,7 +62,8 @@
       "layer": "A layer for the cool morning, off by noon.",
       "rain": "Rain is possible, take a coat or an umbrella.",
       "shabbat": "Shabbat clothes by your rules.",
-      "outerwear": "A coat over it: the day is cold or wet."
+      "outerwear": "A coat over it: the day is cold or wet.",
+      "layerEvening": "A layer on top, it cools down tonight."
     },
     "data": {
       "rain": "Rain"
@@ -81,10 +83,12 @@
       "failed": "That didn't save. Try again.",
       "laundry": "Moved to the laundry: {{items}}.",
       "correctionNotSaved": "The correction wasn't saved. The earlier record stands.",
-      "correctionOldKept": "The earlier record wasn't deleted."
+      "correctionOldKept": "The earlier record wasn't deleted.",
+      "wornTomorrow": "Logged: this is your outfit for tomorrow.",
+      "wornEvening": "Logged: this is your outfit for tonight."
     },
     "adjust": {
-      "label": "Adjusted for today: {{parts}}",
+      "label": "Adjusted: {{parts}}",
       "reset": "Reset",
       "learned": "Tuned to you from recent wears: {{parts}}"
     },
@@ -120,7 +124,9 @@
       "holiday": "For the holiday",
       "holidayDay1": "Holiday, day 1",
       "holidayDay2": "Holiday, day 2",
-      "yomKippur": "For Yom Kippur"
+      "yomKippur": "For Yom Kippur",
+      "evening": "Tonight",
+      "tomorrow": "Tomorrow"
     },
     "plannedForecast": "{{day}} · {{range}} · Rain {{rain}}",
     "plannedNoForecast": "No forecast yet",
@@ -138,7 +144,9 @@
       "fromCalendar": "from the calendar",
       "cancel": "Cancel",
       "cancelLabel": "Cancel the occasion: {{type}}",
-      "failed": "The occasion wasn't saved."
+      "failed": "The occasion wasn't saved.",
+      "titleEvening": "What's on tonight",
+      "titleTomorrow": "What's on tomorrow"
     },
     "bookmark": {
       "save": "Save to outfits",
@@ -155,6 +163,31 @@
       "current": "Showing now",
       "position": "Look {{n}} of {{total}}",
       "tileLabel": "{{meta}}: {{pieces}}. Shows it on Today without skipping the others"
+    },
+    "wearTomorrow": "I'll wear it tomorrow",
+    "wearEvening": "I'll wear it tonight",
+    "plan": {
+      "title": "What are you getting ready for?",
+      "entry": "Getting ready for?",
+      "field": "What's on",
+      "placeholder": "For example: a date tonight, a meeting tomorrow",
+      "when": "When",
+      "what": "What",
+      "whenOption": {
+        "now": "Now",
+        "evening": "Tonight",
+        "tomorrow": "Tomorrow"
+      },
+      "whatOption": {
+        "regular": "Nothing special",
+        "meeting": "Meeting",
+        "date": "Date",
+        "interview": "Interview",
+        "event": "Event"
+      },
+      "tooFar": "You can plan here up to tomorrow.",
+      "tooFarTonight": "You can plan here for today and tonight only.",
+      "submit": "Suggest an outfit"
     }
   },
   "wardrobe": {

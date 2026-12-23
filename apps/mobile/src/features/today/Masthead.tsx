@@ -21,10 +21,10 @@ function HeldLine({ className }: { className: string }) {
 
 /**
  * A planned day's own forecast, named by its day (DESIGN.md "שלב 4.1" item 8): "Shabbat · 14–22° · rain 0%", or "no
- * forecast yet". On today's tab (`planned` null) the line is held empty and hidden from readers, so a tab change does
+ * forecast yet"; tonight's reads "Tonight · ...", from the evening hours. On today's tab (`planned` null) the line is held empty and hidden from readers, so a tab change does
  * not move the hero by a line's height. Today's frame and the screen with its outfit both draw it.
  */
-export function PlannedForecastLine({ planned }: { planned: PlannedDay | null }) {
+export function PlannedForecastLine({ planned }: { planned: (Pick<PlannedDay, "dayType" | "date" | "weather"> & { evening?: boolean }) | null }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === "en" ? "en" : "he";
   if (!planned)
@@ -33,8 +33,9 @@ export function PlannedForecastLine({ planned }: { planned: PlannedDay | null })
         <Meta>{" "}</Meta>
       </View>
     );
-  const name =
-    planned.dayType === "shabbat" ? t("today.dayType.shabbat") : new Intl.DateTimeFormat(locale, { weekday: "long" }).format(new Date(`${planned.date}T12:00:00`));
+  const name = planned.evening
+    ? t("today.tabs.evening")
+    : planned.dayType === "shabbat" ? t("today.dayType.shabbat") : new Intl.DateTimeFormat(locale, { weekday: "long" }).format(new Date(`${planned.date}T12:00:00`));
   return (
     <Meta>
       {planned.weather

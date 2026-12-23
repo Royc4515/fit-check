@@ -19,14 +19,14 @@ export type Explanation = {
  */
 export function explainOutfit(
   t: TFunction,
-  ctx: Pick<DayContext, "weather" | "dayType"> & { occasion?: string },
+  ctx: Pick<DayContext, "weather" | "dayType"> & { occasion?: string; evening?: boolean },
   outfit: CandidateOutfit,
   dayLabel: string
 ): Explanation {
   const w = ctx.weather;
   const lead = w ? t("today.explain.base", { day: dayLabel, min: w.temp_min_c, max: w.temp_max_c }) : t("today.explain.noWeather", { day: dayLabel });
   const notes: string[] = [];
-  if (outfit.items.some((i) => i.slot === "layer")) notes.push(t("today.explain.layer"));
+  if (outfit.items.some((i) => i.slot === "layer")) notes.push(t(ctx.evening ? "today.explain.layerEvening" : "today.explain.layer"));
   const coat = outfit.items.some((i) => i.slot === "outerwear");
   if (coat) notes.push(t("today.explain.outerwear"));
   // The rain line says "take a coat or an umbrella": with a coat already in the look it would repeat the line above.

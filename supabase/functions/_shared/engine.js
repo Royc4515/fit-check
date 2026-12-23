@@ -292,6 +292,7 @@ var YOM_KIPPUR_RULES = {
     optional: true
   }
 };
+var MEETING_RULES = { ...DEFAULT_CONTEXT_RULES.interview, type: "weekday", formality_range: [5, 7] };
 var DUEL = {
   /**
    * Logit per point of score difference: P(A over B) = sigmoid(score_logit * (score A - score B)). Placeholder until
@@ -1678,6 +1679,7 @@ export {
   LAUNDRY_AFTER_WEARS,
   LAYER_BAND_C,
   LAYER_OVER_TOP,
+  MEETING_RULES,
   NEUTRAL_COLORS,
   NO_ADJUSTMENT,
   NO_REPEAT_LAST_WEARS,
