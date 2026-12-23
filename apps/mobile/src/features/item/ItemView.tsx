@@ -109,7 +109,7 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
 
   // No photo, or one that neither store has: the drawing stands in, and the flight must hear of it as it would of a
   // photo, or the hero stays hidden behind it.
-  const drawing = item !== undefined && !heroSource.uri;
+  const drawing = item !== undefined && (!heroSource.uri || heroSource.gone);
   useEffect(() => {
     if (!drawing) return;
     onAspect(DRAWING_ASPECT);
@@ -139,6 +139,12 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
       </Animated.View>
       <Animated.View style={[{ position: "absolute", top: pad, bottom: pad, start: pad, end: pad }, flight.imageStyle]}>
         <Animated.View style={[{ flex: 1 }, heroPulse]}>
+          {/* Asked for again after it could not be had (pictureRetry.ts): the drawing stays beneath until it is here. */}
+          {heroSource.uri && heroSource.gone ? (
+            <View style={fill}>
+              <ItemArt tags={item.tags} />
+            </View>
+          ) : null}
           {heroSource.uri ? (
             <Image
               // don't touch / it ends on the full cutout, never the thumbnail: the hero is the largest the picture is ever

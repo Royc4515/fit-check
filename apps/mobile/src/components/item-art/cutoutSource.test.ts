@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutoutUrls, needsFullCutout, pictureToShow, shownUri } from "./cutoutSource";
+import { afterFailure, cutoutUrls, needsFullCutout, pictureStates, pictureToShow, shownUri } from "./cutoutSource";
 
 const supabaseUrl = (path: string) => `https://ref.supabase.co/storage/v1/object/public/cutouts/${path}`;
 const R2 = "https://pub-x.r2.dev";
@@ -19,24 +19,58 @@ describe("cutoutUrls", () => {
   });
 });
 
-describe("shownUri", () => {
+describe("shownUri and afterFailure", () => {
   const urls = cutoutUrls(KEY, R2, supabaseUrl);
+  const primaryFailed = afterFailure(urls, null, 0);
+  const lost = afterFailure(urls, primaryFailed, 0);
 
   it("shows the primary until it fails", () => {
-    expect(shownUri(urls, null)).toBe(urls.primary);
+    expect(shownUri(urls, null, 0)).toBe(urls.primary);
   });
 
   it("switches to the fallback once the primary failed", () => {
-    expect(shownUri(urls, urls.primary)).toBe(urls.fallback);
+    expect(shownUri(urls, primaryFailed, 0)).toBe(urls.fallback);
   });
 
   it("ignores a failure that belongs to another image (recycled view)", () => {
-    expect(shownUri(urls, `${R2}/other.png`)).toBe(urls.primary);
+    expect(shownUri(urls, { primary: `${R2}/other.png`, lostIn: null }, 0)).toBe(urls.primary);
   });
 
-  it("stays on the only address when there is no fallback", () => {
+  it("stays on the only address when there is no fallback, which one failure makes lost", () => {
     const only = cutoutUrls(KEY, null, supabaseUrl);
-    expect(shownUri(only, only.primary)).toBe(only.primary);
+    expect(afterFailure(only, null, 3)).toEqual({ primary: only.primary, lostIn: 3 });
+    expect(shownUri(only, afterFailure(only, null, 3), 3)).toBe(only.primary);
+  });
+
+  it("asks for a lost image from its primary again in the next round, and only then", () => {
+    expect(lost.lostIn).toBe(0);
+    expect(shownUri(urls, lost, 0)).toBe(urls.fallback);
+    expect(shownUri(urls, lost, 1)).toBe(urls.primary);
+    expect(afterFailure(urls, lost, 1)).toEqual({ primary: urls.primary, lostIn: null });
+  });
+
+  it("leaves an image that stands on its fallback there in a new round", () => {
+    expect(shownUri(urls, primaryFailed, 1)).toBe(urls.fallback);
+  });
+});
+
+describe("pictureStates", () => {
+  const old = { lostIn: 0 };
+
+  it("shows the drawing once both images are lost", () => {
+    expect(pictureStates({ hasThumb: true, thumb: old, full: undefined }, 0)).toEqual({ thumb: "lost", full: "waiting", drawn: false });
+    expect(pictureStates({ hasThumb: true, thumb: old, full: old }, 0)).toEqual({ thumb: "lost", full: "lost", drawn: true });
+    expect(pictureStates({ hasThumb: false, thumb: undefined, full: old }, 0)).toEqual({ thumb: "lost", full: "lost", drawn: true });
+  });
+
+  it("waits for both again in a new round, with the drawing in place until one has loaded", () => {
+    expect(pictureStates({ hasThumb: true, thumb: old, full: old }, 1)).toEqual({ thumb: "waiting", full: "waiting", drawn: true });
+    expect(pictureStates({ hasThumb: true, thumb: { lostIn: 1 }, full: old }, 1)).toEqual({ thumb: "lost", full: "waiting", drawn: true });
+    expect(pictureStates({ hasThumb: true, thumb: "loaded", full: old }, 1)).toEqual({ thumb: "loaded", full: "waiting", drawn: false });
+  });
+
+  it("does not take a garment off its cutout to ask for its lost thumbnail", () => {
+    expect(pictureStates({ hasThumb: true, thumb: old, full: "loaded" }, 5)).toEqual({ thumb: "lost", full: "loaded", drawn: false });
   });
 });
 

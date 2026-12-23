@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import type { ComponentRef } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { ItemArt, useCutoutSource } from "../item-art/ItemArt";
+import { ItemArt, useGarmentPicture } from "../item-art/ItemArt";
 import { tileAspect, tileTone } from "../../theme/tileTone";
 import { colors, motion, shadow } from "../../theme/tokens";
 import { Icon } from "./Icon";
@@ -93,9 +93,10 @@ export function Tile({
   const { attach: attachOrigin, style: originStyle } = useOriginVisibility(imageRef);
   const frame = FRAME[size];
   const tone = tileTone(item?.tags.color_hex);
-  const imagePath = item ? (size === "hero" ? item.cutout_path : (item.thumb_path ?? item.cutout_path)) : null;
-  // Called before the loading return below: it is a hook.
-  const source = useCutoutSource(imagePath);
+  // Called before the loading return below: it is a hook. A hero is the full cutout; the others stay on the light
+  // picture, and take the cutout only where that one cannot be read.
+  const hero = size === "hero";
+  const picture = useGarmentPicture(item?.cutout_path, hero ? null : item?.thumb_path, hero);
   const ratio = aspect ?? (size === "mini" ? 1 : item ? tileAspect(item.tags.subcategory) : 1.25);
   const box = width !== undefined ? { width, height: width * ratio } : { width: "100%" as const, aspectRatio: 1 / ratio };
 
@@ -110,10 +111,11 @@ export function Tile({
     );
   }
 
-  const image = source.uri ? (
+  const photo = picture.uri ? (
     <Image
-      source={{ uri: source.uri }}
-      onError={source.onError}
+      source={{ uri: picture.uri }}
+      onLoad={picture.onLoad}
+      onError={picture.onError}
       contentFit="contain"
       cachePolicy="memory-disk"
       // don't touch / recycled cells (windowed grid) would otherwise flash the previous item's image.
@@ -122,8 +124,18 @@ export function Tile({
       style={{ width: "100%", height: "100%" }}
       accessibilityIgnoresInvertColors
     />
-  ) : (
-    <ItemArt tags={item.tags} />
+  ) : null;
+  // The drawing: a garment without a photo, or one whose photo cannot be had. It stays beneath a new attempt
+  // (pictureRetry.ts) until the photo is here.
+  const image = (
+    <>
+      {photo === null || picture.gone ? (
+        <View style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }}>
+          <ItemArt tags={item.tags} />
+        </View>
+      ) : null}
+      {photo}
+    </>
   );
 
   const label = accessibilityLabel ?? item.name;
