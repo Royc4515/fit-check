@@ -122,6 +122,8 @@ type Props = {
   pairWeights: PairWeights;
   day: DayContext;
   history: FeedbackHistory;
+  /** The history could not be read yet (useFeedback): the suggestion does not know what was worn, and a line says so. */
+  historyUnread: boolean;
   actions: FeedbackActions;
   busy: boolean;
   /** The date of the day whose last action failed (useFeedback), or null; shown on that day's tab only. */
@@ -213,14 +215,15 @@ type StatusItem = {
  * it, swipe to skip), its numbered legend, the reason as a pull quote, and a floating bar in the thumb zone with
  * "wearing it" (the screen's one accent) and `tune` for the rest. Once the outfit is worn the bar is gone and the
  * worn and laundry lines take the skip line's place between masthead and flat-lay, so the whole flat-lay stays in
- * view (DESIGN.md section 3 "היום" item 8). A failed "wearing it" is the only status that stays in the bar, next to
- * the button it belongs to. Desktop (>= 900): two columns, nothing floats.
+ * view (DESIGN.md section 3 "היום" item 8). A failed "wearing it", or a history that was not read, stays in the
+ * bar, next to the button it belongs to. Desktop (>= 900): two columns, nothing floats.
  */
 export function TodayView({
   items,
   pairWeights,
   day,
   history,
+  historyUnread,
   actions,
   busy,
   failedOn,
@@ -372,6 +375,17 @@ export function TodayView({
   // when that garment has just been swapped out.
   const [piece, setPiece] = useState<{ slot: Slot; item: Item } | null>(null);
   const [pieceOpen, setPieceOpen] = useState(false);
+  // The history that arrives after a failed read can change the suggestion like a skip does, so the swaps go the same way.
+  const [wasUnread, setWasUnread] = useState(historyUnread);
+  if (wasUnread !== historyUnread) {
+    setWasUnread(historyUnread);
+    if (!historyUnread) {
+      setSwapsByDay({});
+      // don't touch / the day may turn out to be recorded: the open sheet would become "wore something else?" under the
+      // thumb, and the tap meant as a swap would rewrite the stored wear.
+      setPieceOpen(false);
+    }
+  }
   // "Tap any garment to swap it", shown until it has been acted on once on this device (DESIGN.md "שלב 5.1" item 2).
   // Web reads the flag before the first paint; native reads it a moment later and the line may show for that moment.
   const [showHint, setShowHint] = useState(() => settingGetNow(TAP_HINT_KEY) === null);
@@ -811,6 +825,8 @@ export function TodayView({
     statuses.push({ key: "correction", variant: "error", message: t(messageKey), action: { label: t("common.retry"), onPress: correction.retry } });
   }
   if (failed) statuses.push({ key: "failed", variant: "error", message: t("today.status.failed") });
+  // Only beside a suggestion, which is what it is about. One line at a time: a failed action is the user's own.
+  else if (historyUnread && plan.kind === "suggestion") statuses.push({ key: "unread", variant: "info", message: t("today.status.historyUnread") });
   // A failed save or removal stays with the outfit it was for, on its day's tab, with "try again" (item 6).
   // "Try again" never replays the press that failed: it presses the CURRENT intent (a save that failed, then a wear,
   // now offers "mark this worn row as saved"). A line whose outfit or day is gone, or whose wish is already met, is
@@ -836,8 +852,9 @@ export function TodayView({
   // Worn: the bar is gone (nothing left to press), so the worn line, the laundry line and any failure of undo or
   // keep-home take the skip line's slot above the hero. Pinned to the bottom they covered the shoes (Roy, 19.11).
   const wornLines = plan.kind === "worn" ? statuses.map(lineOf) : [];
-  // What stays in the bar is a failed "wearing it" or a failed bookmark, beside the buttons they belong to.
-  const barStatusLines = plan.kind === "suggestion" ? statuses.filter((s) => s.key === "failed" || s.key === "bookmark").map(lineOf) : [];
+  // What stays in the bar is a failed "wearing it" or a failed bookmark, beside the buttons they belong to, and what
+  // the suggestion beside the button does not know.
+  const barStatusLines = plan.kind === "suggestion" ? statuses.filter((s) => s.key === "failed" || s.key === "unread" || s.key === "bookmark").map(lineOf) : [];
   const barStatusLine =
     barStatusLines.length > 0 ? (
       <View tabIndex={-1} style={{ gap: 8 }}>

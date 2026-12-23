@@ -1,12 +1,12 @@
 import { applyPairUpdates, dueForLaundry, feedbackUpdates, NO_ADJUSTMENT, type DayAdjustment, type PairWeights } from "@fit-check/engine";
 import type { Availability, CandidateOutfit, ContextType, Item, WearFeedback } from "@fit-check/schema";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
 import type { WardrobeData } from "./wardrobe";
 import type { DayType } from "./dayContext";
 import {
   changeFeedback,
   deleteFeedback,
-  EMPTY_HISTORY,
   fetchFeedback,
   fetchWearCounts,
   recordFeedback,
@@ -17,6 +17,7 @@ import {
   type TodayRecord,
 } from "./feedback";
 import { keepHomeLaundry, laundryAfterCorrection, type CorrectionStage } from "./correction";
+import { afterFailedRead, createReadGuard, READ_LIMIT_MS, rereadWaitMs, within, type LoadedHistory } from "./historyRead";
 import { announceWears, laundryNow, onOtherWears, setLaundry, subscribeLaundry, type Laundered } from "./feedbackSync";
 
 export type { Laundered } from "./feedbackSync";
@@ -75,10 +76,12 @@ export type FeedbackActions = {
 export type FeedbackState = {
   /** null until the first load lands; Today waits for it so a worn outfit never flashes as a fresh suggestion. */
   history: FeedbackHistory | null;
+  /** `history` is empty because it could not be read, not because nothing was worn. It is read again by itself. */
+  historyUnread: boolean;
   busy: boolean;
   /**
-   * The date of the day whose last action failed (today's date when the history load failed), else null. The screen
-   * shows the failure line on that day's tab only: a failure belongs to the action that produced it.
+   * The date of the day whose last action failed, else null. The screen shows the failure line on that day's tab
+   * only: a failure belongs to the action that produced it. A failed read is not an action (`historyUnread`).
    */
   failedOn: string | null;
   laundered: Laundered | null;
@@ -104,7 +107,8 @@ const sameItems = (a: readonly string[], b: readonly string[]) => a.length === b
  * laundry at press time like any wear (DESIGN.md "שלב 4.1" item 6), so the wash count of migration 0003, which
  * compares `wears.created_at` with `washed_at`, counts it from the moment it is pressed.
  *
- * A failed history load is not fatal: Today still works, just without freshness (logged, shown as `failedOn`).
+ * A failed history load is not fatal: Today still works, just without freshness (logged, told as `historyUnread`), and
+ * the history is read again after 5 to 60 seconds and when the app comes back to the screen (data/historyRead.ts).
  */
 export function useFeedback(args: {
   userId: string;
@@ -139,13 +143,15 @@ export function useFeedback(args: {
   }, [items]);
   // Stored with the range it belongs to, so a new day reads as "not loaded" without resetting state in an effect.
   const range = `${date}..${until}`;
-  const [loaded, setLoaded] = useState<{ range: string; history: FeedbackHistory } | null>(null);
+  const [loaded, setLoaded] = useState<LoadedHistory | null>(null);
   const history = loaded?.range === range ? loaded.history : null;
   const setHistory = useCallback(
     (fn: (h: FeedbackHistory | null) => FeedbackHistory | null) =>
       setLoaded((cur) => {
-        const next = fn(cur?.range === range ? cur.history : null);
-        return next ? { range, history: next } : cur;
+        // A write that ends after midnight belongs to a day no longer on screen: it must not bring that day back.
+        if (cur && cur.range !== range) return cur;
+        const next = fn(cur?.history ?? null);
+        return next ? { range, history: next, lost: cur?.lost ?? null } : cur;
       }),
     [range]
   );
@@ -159,40 +165,74 @@ export function useFeedback(args: {
     weights.current = pairWeights;
   }, [pairWeights]);
 
-  useEffect(() => {
-    let active = true;
-    fetchFeedback(date, until)
-      .then((h) => {
-        if (active) setLoaded({ range: `${date}..${until}`, history: h });
-      })
-      .catch((error: unknown) => {
-        console.error("Wear history load failed", error);
-        if (active) {
-          setLoaded({ range: `${date}..${until}`, history: EMPTY_HISTORY });
-          setFailedOn(date);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [date, until]);
+  // This hook's writes, for the reads below.
+  const [guard] = useState(createReadGuard);
+  const writing = useCallback(
+    (on: boolean) => {
+      if (on) {
+        guard.writeStarted();
+        setBusy(true);
+        return;
+      }
+      const ended = guard.writeEnded();
+      if (ended.idle) setBusy(false);
+      announceWears(token);
+      if (ended.read) setReread((n) => n + 1);
+    },
+    [guard, token]
+  );
 
-  // Another screen wrote a wear (the outfit screen's "לובש היום", or Today's): read the history again so this screen
-  // shows the day as it now is. The history on screen stays until the read lands, so nothing flashes; a failed re-read
-  // keeps it (logged), it does not empty it the way a failed first load does.
+  // Read when the screen opens, again when another screen wrote a wear (the outfit screen's "לובש היום", or Today's),
+  // and again after a failed first read. The history on screen stays until the read lands, so nothing flashes.
   useEffect(() => {
-    if (reread === 0) return;
     let active = true;
+    const ticket = guard.started();
+    const failed = () => setLoaded((cur) => afterFailedRead(cur, `${date}..${until}`, reread));
+    // A timer and not `within`: an answer that comes after all, before the next read, is still taken.
+    const limit = setTimeout(failed, READ_LIMIT_MS);
     fetchFeedback(date, until).then(
       (h) => {
-        if (active) setLoaded({ range: `${date}..${until}`, history: h });
+        clearTimeout(limit);
+        if (!active) return;
+        // don't touch / never shown unasked: a read beside a write can take a stored wear off the screen
+        // (data/historyRead.ts createReadGuard; independent check, 2026-12-23).
+        const verdict = guard.landed(ticket);
+        if (verdict === "show") setLoaded({ range: `${date}..${until}`, history: h, lost: null });
+        else if (verdict === "again") setReread((n) => n + 1);
       },
-      (error: unknown) => console.error("Wear history re-read failed", error)
+      (error: unknown) => {
+        console.error("Wear history load failed", error);
+        clearTimeout(limit);
+        if (active) failed();
+      }
     );
     return () => {
       active = false;
+      clearTimeout(limit);
     };
-  }, [reread, date, until]);
+  }, [guard, reread, date, until]);
+
+  // A connection that comes back with the app open tells the app nothing, so an unread history is asked for again.
+  const historyUnread = loaded?.range === range && loaded.lost !== null;
+  // Read by the actions at the moment of the press, like the weights above.
+  const unread = useRef(historyUnread);
+  useEffect(() => {
+    unread.current = historyUnread;
+  }, [historyUnread]);
+  const waitMs = rereadWaitMs(loaded, range, reread);
+  useEffect(() => {
+    if (waitMs === null) return;
+    const timer = setTimeout(() => setReread((n) => n + 1), waitMs);
+    return () => clearTimeout(timer);
+    // `reread`: two waits in a row can be equally long.
+  }, [waitMs, reread]);
+  useEffect(() => {
+    if (!historyUnread) return;
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") setReread((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, [historyUnread]);
 
   const learn = useCallback(
     async (itemIds: string[], feedback: WearFeedback, sign: 1 | -1) => {
@@ -232,7 +272,7 @@ export function useFeedback(args: {
 
   const run = useCallback(
     async (on: string, fn: () => Promise<void>) => {
-      setBusy(true);
+      writing(true);
       setFailedOn(null);
       try {
         await fn();
@@ -240,11 +280,10 @@ export function useFeedback(args: {
         console.error("Feedback write failed", error);
         setFailedOn(on);
       } finally {
-        setBusy(false);
-        announceWears(token);
+        writing(false);
       }
     },
-    [token]
+    [writing]
   );
 
   const actions = useMemo<FeedbackActions>(() => {
@@ -277,6 +316,14 @@ export function useFeedback(args: {
         recordWearOfSaved({ userId, date: target.date, itemIds: saved.itemIds, feedback: "worn", savedOutfitId: saved.outfitId });
     /** Records a worn outfit for `target`, then learns from it and moves what is due to the laundry. */
     const wearNow = async (write: WearWrite, adjustment: DayAdjustment, target: FeedbackTarget) => {
+      if (unread.current) {
+        // don't touch / the day may already have a wear the screen does not know of, and a second one would count
+        // twice. The history is read first (a failure is this press's own failure); a day that turns out to be
+        // recorded is shown as recorded, and the user decides from there.
+        const h = await within(fetchFeedback(date, until), READ_LIMIT_MS);
+        setLoaded({ range: `${date}..${until}`, history: h, lost: null });
+        if ([...h.today, ...h.ahead].some((r) => r.date === target.date && r.feedback === "worn")) return;
+      }
       const record = await write(target);
       addWorn(record, target, adjustment);
       onWornChange?.(record, 1);
@@ -342,7 +389,7 @@ export function useFeedback(args: {
     };
     /** The earlier wear could not be deleted: retried alone, the corrected wear already stands. */
     const retryRetire = async (earlier: TodayRecord) => {
-      setBusy(true);
+      writing(true);
       setCorrection(null);
       try {
         await retireEarlier(earlier);
@@ -350,15 +397,14 @@ export function useFeedback(args: {
         console.error("Deleting the earlier wear failed", error);
         setCorrection({ date: earlier.date, stage: "delete", retry: () => void retryRetire(earlier) });
       } finally {
-        setBusy(false);
-        announceWears(token);
+        writing(false);
       }
     };
     // don't touch / record first, delete second (independent verification, 19.11): the reverse order lost the day's
     // only record when the second write failed. Not through run(): its failure line is generic, a correction says
     // which step failed and what stands.
     const correctNow = async (earlier: TodayRecord, write: WearWrite, adjustment: DayAdjustment, target: FeedbackTarget): Promise<void> => {
-      setBusy(true);
+      writing(true);
       setFailedOn(null);
       setCorrection(null);
       try {
@@ -385,8 +431,7 @@ export function useFeedback(args: {
           setCorrection({ date: earlier.date, stage: "delete", retry: () => void retryRetire(earlier) });
         }
       } finally {
-        setBusy(false);
-        announceWears(token);
+        writing(false);
       }
     };
     return {
@@ -432,7 +477,7 @@ export function useFeedback(args: {
         }),
       dismissFailure: () => setFailedOn(null),
     };
-  }, [run, learn, launder, move, setHistory, userId, date, dayType, resolveRow, onWornChange, token]);
+  }, [run, learn, launder, move, setHistory, userId, date, until, dayType, resolveRow, onWornChange, writing]);
 
-  return { history, busy, failedOn, laundered, correction, actions };
+  return { history, historyUnread, busy, failedOn, laundered, correction, actions };
 }
