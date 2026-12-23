@@ -220,6 +220,7 @@ function Today(props: { userId: string; wardrobe: Exclude<WardrobeState, { statu
       pairWeights={pairWeights}
       day={day}
       history={feedback.history}
+      historyUnread={feedback.historyUnread}
       actions={feedback.actions}
       busy={feedback.busy}
       failedOn={feedback.failedOn}

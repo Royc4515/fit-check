@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23 (A failure line for an action nobody took)
+
+- Opened without a connection, Today said "the action was not saved, try again" although nothing had been pressed (Roy). The line came from the failed read of the recent wears. It now appears only after a press that failed; for the unread wears Today says what is true, in an information line: the suggestion does not take into account what was worn lately.
+- The recent wears are read again by themselves, 5 to 60 seconds after a failed read and when the app comes back to the screen. Before, they stayed unread until the next start: an outfit already recorded today was offered again as a new suggestion, and could be recorded twice.
+- When they arrive the suggestion can change, so garments swapped in the meantime go back, as after a skip.
+- The saved outfit's screen showed the same false line, with a "try again" that would have recorded a wear.
+- `data/historyRead.ts` (tested), `data/useFeedback.ts`. Look at: flight mode on, open the app, flight mode off, wait a few seconds.
+
 ## 2026-12-23 (Drawings that stayed after an opening offline)
 
 - Opened without a connection before its pictures were on the phone, the app showed drawings, and they stayed after the connection came back until the app was started again (Roy). Now a picture that could not be had is asked for again once the wardrobe has been read from the server, when the app comes back to the screen, and five times by the clock (after 5 to 60 seconds). The drawing stays until the picture is there, so nothing blinks.
@@ -7,7 +15,6 @@
 - A tile in the wardrobe whose light picture cannot be read shows the full one, and the drawing when neither can be; it was blank.
 - Independent check, fixed before merging: tiles on the website that stayed blank after a failed second attempt, a connection lost after the wardrobe was read, and the error screen, which did not read again.
 - `item-art/pictureRetry.ts` (when), `item-art/cutoutSource.ts` (what is asked for again), both tested; used by Today, the item screen and every tile. A garment that stands on its second address or on its cutout is left alone.
-- Known and left: opened offline, Today also says "the action was not saved" although nothing was done; it comes from the failed read of the wear history.
 - Look at: flight mode on, open the app, flight mode off, wait a few seconds.
 
 ## 2026-12-23 (The wardrobe's pictures on the phone)

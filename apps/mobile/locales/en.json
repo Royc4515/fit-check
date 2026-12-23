@@ -81,6 +81,7 @@
       "skipped": "You skipped the previous suggestion.",
       "disliked": "Noted: the previous combination didn't work.",
       "failed": "That didn't save. Try again.",
+      "historyUnread": "This doesn't account for what you wore lately.",
       "laundry": "Moved to the laundry: {{items}}.",
       "correctionNotSaved": "The correction wasn't saved. The earlier record stands.",
       "correctionOldKept": "The earlier record wasn't deleted.",
