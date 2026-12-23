@@ -12,6 +12,8 @@
  * @returns the path to open, or null to stay on the current screen
  */
 export function nativeRedirect(path: string, initial: boolean): string | null {
+  // Photos sent from another app's share sheet arrive under this made-up address; useSharedPhotos picks them up there.
+  if (/^(?:fitcheck:\/\/)?\/*expo-sharing\/?(?:[?#]|$)/.test(path)) return "/intake";
   // `/auth/google` is the website's own callback route and stays a normal route.
   const isAuthReturn = /^(?:fitcheck:\/\/)?\/*auth\/?(?:[?#]|$)/.test(path);
   if (!isAuthReturn) return path;

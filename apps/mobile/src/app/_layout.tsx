@@ -18,6 +18,7 @@ import { startAutoUpdate } from "../features/update/updateController";
 import { takePendingConsent } from "../features/auth/oauthPending";
 import { claimPendingReferral } from "../features/referral/pendingReferral";
 import { claimReferral } from "../data/referral";
+import { ShareBridge } from "../features/photos/ShareBridge";
 import { ReminderBridge } from "../features/reminder/ReminderBridge";
 import { SessionProvider, sessionUserId, useSession } from "../features/auth/SessionProvider";
 
@@ -135,6 +136,7 @@ function Routes() {
       {/* Outside both guards: a shared invitation link, opened signed out (a new friend) or signed in. */}
       <Stack.Screen name="join/[code]" />
     </Stack>
+    {signedInNow ? <ShareBridge /> : null}
     {/* Not for the design preview: it has no user whose reminder it could be. */}
     <ReminderBridge signedIn={signedInNow} />
     </>

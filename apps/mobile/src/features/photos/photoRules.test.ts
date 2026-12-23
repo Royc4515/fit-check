@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addShots, cameraAvailable, clampLimit, MAX_PHOTOS, resultOf, shotsLeft, type PickedAsset } from "./photoRules";
+import { addShots, cameraAvailable, clampLimit, MAX_PHOTOS, resultOf, sharedImages, shotsLeft, type PickedAsset } from "./photoRules";
 
 const shot = (n: number): PickedAsset => ({ uri: `file:///shot-${n}.jpg`, width: 3000, height: 4000 });
 const shots = (n: number) => Array.from({ length: n }, (_, i) => shot(i + 1));
@@ -54,5 +54,25 @@ describe("the tray of shots", () => {
     expect(addShots([shot(1)], [shot(2)]).map((s) => s.uri)).toEqual([shot(1).uri, shot(2).uri]);
     expect(addShots(shots(9), [shot(10), shot(11)])).toHaveLength(MAX_PHOTOS);
     expect(addShots(shots(10), [shot(11)])).toHaveLength(MAX_PHOTOS);
+  });
+});
+
+describe("sharedImages", () => {
+  const image = (n: number) => ({ contentType: "image", contentUri: `file:/data/cache/${n}.jpg` });
+  it("keeps the images, with an address the image tools can read", () => {
+    expect(sharedImages([image(1), { contentType: "image", contentUri: "file:///data/2.jpg" }])).toEqual({
+      uris: ["file:///data/cache/1.jpg", "file:///data/2.jpg"],
+      dropped: 0,
+      other: 0,
+    });
+  });
+  it("ignores a caption, a link and an image that could not be copied, and counts a video", () => {
+    const rest = [{ contentType: "text", contentUri: null }, { contentType: "website", contentUri: "https://x.co" }, { contentType: "video", contentUri: "file:/v.mp4" }, { contentType: "image", contentUri: null }, {}];
+    expect(sharedImages(rest)).toEqual({ uris: [], dropped: 0, other: 1 });
+  });
+  it("takes at most the limit and counts the rest", () => {
+    const { uris, dropped } = sharedImages(Array.from({ length: MAX_PHOTOS + 3 }, (_, i) => image(i)));
+    expect(uris).toHaveLength(MAX_PHOTOS);
+    expect(dropped).toBe(3);
   });
 });
