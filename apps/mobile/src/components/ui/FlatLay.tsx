@@ -113,6 +113,8 @@ const NUM_H = 18;
 const NUM_INSET = 8;
 /** Until the surface has been measured: a common phone width, only to place numbers on the first frame. */
 const DEFAULT_WIDTH = 390;
+/** How long the surface must keep its width before a full cutout is asked for by it. */
+const STILL_MS = 300;
 
 /**
  * A slot offered but not filled yet (the build screen): drawn as a plain rectangle at that slot's place and size,
@@ -305,6 +307,15 @@ export function FlatLay({
   const height = maxHeight !== undefined && measured ? Math.min(width * FLAT_LAY_ASPECT, maxHeight) : null;
   // The 4:5 frame the composition is laid out in: the whole surface, or a centred column when the cap binds.
   const frameWidth = height !== null ? Math.min(width, height / FLAT_LAY_ASPECT) : width;
+  // The width once it has stood still. Today's cap arrives in steps while the masthead and the bars are measured, and
+  // the trousers' first, too large box sent for a full cutout nobody saw (independent check, 2026-12-23: 965 pixels
+  // for a moment, 688 in the end). The light picture is on screen meanwhile, so the wait costs nothing.
+  const [stillWidth, setStillWidth] = useState<number | null>(null);
+  useEffect(() => {
+    if (!measured) return;
+    const t = setTimeout(() => setStillWidth(frameWidth), STILL_MS);
+    return () => clearTimeout(t);
+  }, [measured, frameWidth]);
 
   return (
     <View
@@ -361,7 +372,7 @@ export function FlatLay({
               key={`${arrangement}-${p.slot}`}
               piece={p}
               place={place}
-              sharp={needsFullCutout(measured ? longEdge(place, frameWidth) : null, PixelRatio.get(), p.item.thumb_path ?? null)}
+              sharp={needsFullCutout(stillWidth !== null ? longEdge(place, stillWidth) : null, PixelRatio.get(), p.item.thumb_path ?? null)}
               instantKey={instantKey}
               fadeKey={fadeKey}
               onPress={onPressPiece}

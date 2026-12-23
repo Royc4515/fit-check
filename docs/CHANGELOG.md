@@ -18,6 +18,8 @@
 - `needsFullCutout` knows the new size; a colour variant's picture, which the server makes itself, is still 400 px.
 - Found on the way: three garments had no picture file at all since the move to R2 (their last redraw was lost). The black fabric belt and the navy striped sweater point to their earlier redraw again. The black leather belt has no good earlier one and shows as a drawing until it is redrawn.
 - Known and left: a garment cut by the fallback service while Cloudflare is down gets a 400 px picture and looks a little soft on Today.
+- Independent check: no garment is softer than before except the finest weave when zoomed in (quality 80), and fixed before merging: Today measured its picture area in steps and asked for one full picture it never showed.
+- Also left: new light pictures are WebP under a `.png` name until the intake functions are deployed again; every reader goes by the bytes.
 - Look at: Today and an item on a phone.
 
 ## 2026-12-23 (Small picture first)
