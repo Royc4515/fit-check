@@ -1,17 +1,19 @@
 import { adminClient } from "../_shared/auth.ts";
 import { cloudflareAllows, CLOUDFLARE_CUTOUT_MODEL, MONTHLY_CLOUDFLARE_CUTOUTS, monthStart } from "../_shared/ai/cloudflare.ts";
 import { countModelCalls, logAiCall } from "../_shared/ai/log.ts";
+import { sniffImageType } from "../_shared/media.ts";
 import { GARMENT_BUCKET, garmentStore } from "../_shared/objects.ts";
 import { backfill, BackfillInputSchema, EXPIRES, thumbCloudflare, tokenMatches, type Row } from "./core.ts";
 
 /**
- * thumb-backfill (one-off, 2026-12-06): a 400 px thumbnail for every item that has a cutout and no thumbnail, so
- * the wardrobe grid stops loading 0.4-1.8 MB cutouts for them. Made the way intake makes them (the Worker's
- * `?op=thumb`, a free Cloudflare Images transformation), written to R2 next to the cutout, then `thumb_path` set.
+ * thumb-backfill (one-off, 2026-12-06, reopened 2026-12-23): the light picture (800 px WebP) for every item whose
+ * `thumb_path` is empty or still a 400 px PNG. Made the way intake makes them (the Worker's `?op=thumb`, a free
+ * Cloudflare Images transformation), written to R2 next to the cutout, then `thumb_path` set. The PNG stays in R2:
+ * phones that have not refreshed their wardrobe still ask for it.
  *
  * Input: POST JSON { token, limit?: 1-12, dry_run?: boolean }. No JWT (config.toml): the token is checked against a
- * hash in core.ts. Each call does the next `limit` items still missing a thumbnail, oldest first; call again until
- * `remaining` is 0. Archived items are included: restoring one should not bring the heavy image back.
+ * hash in core.ts. Each call does the next `limit` items still without one, oldest first; call again until
+ * `remaining` stops falling (an item whose cutout file is missing stays). Archived items are included: restoring one should not bring the heavy image back.
  *
  * Money: free. Every Worker call is logged in ai_calls under the cutout model, so the monthly Cloudflare cap in code
  * (MONTHLY_CLOUDFLARE_CUTOUTS) counts it, and a call stops when that cap is reached.
@@ -35,7 +37,7 @@ Deno.serve(async (req) => {
   if (!url || !token) return json(503, { ok: false, reason: "not_configured" });
 
   const db = adminClient();
-  const missing = () => db.from("items").select("id,user_id,cutout_path", { count: "exact" }).is("thumb_path", null).not("cutout_path", "is", null);
+  const missing = () => db.from("items").select("id,user_id,cutout_path,thumb_path", { count: "exact" }).or("thumb_path.is.null,thumb_path.not.like.*.webp").not("cutout_path", "is", null);
   const { data, error } = await missing().order("created_at", { ascending: true }).limit(input.data.limit);
   const used = await countModelCalls(CLOUDFLARE_CUTOUT_MODEL, monthStart(new Date()));
   // An unknown count is spent (cloudflareAllows): nothing starts.
@@ -48,11 +50,12 @@ Deno.serve(async (req) => {
     {
       read: (path) => store.read(path),
       thumb: (bytes, type) => thumbCloudflare(bytes, type, url, token),
-      write: (path, bytes) => store.write(path, bytes, "image/png"),
-      save: async (id, path) => {
-        // Only where it is still null: a thumbnail written meanwhile (a recut) is not replaced.
-        const { data: rows, error: e } = await db.from("items").update({ thumb_path: path }).eq("id", id).is("thumb_path", null).select("id");
-        if (e) console.error("thumb-backfill save", id, e.message);
+      write: (path, bytes) => store.write(path, bytes, sniffImageType(bytes, "image/webp")),
+      save: async (row, path) => {
+        // Only where both are as they were read: a picture made meanwhile (a recut, a redraw) is not replaced by one of the old.
+        const mine = db.from("items").update({ thumb_path: path }).eq("id", row.id).eq("cutout_path", row.cutout_path);
+        const { data: rows, error: e } = await (row.thumb_path === null ? mine.is("thumb_path", null) : mine.eq("thumb_path", row.thumb_path)).select("id");
+        if (e) console.error("thumb-backfill save", row.id, e.message);
         return !e && (rows?.length ?? 0) === 1;
       },
       log: logAiCall,

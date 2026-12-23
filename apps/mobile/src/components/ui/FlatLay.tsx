@@ -1,10 +1,11 @@
 import type { Slot } from "@fit-check/schema";
 import { Image, type ImageContentPosition, type ImageLoadEventData } from "expo-image";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from "react";
-import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
+import { PixelRatio, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { ItemArt, useCutoutSource } from "../item-art/ItemArt";
+import { needsFullCutout } from "../item-art/cutoutSource";
+import { ItemArt, useGarmentPicture } from "../item-art/ItemArt";
 import { tileTone } from "../../theme/tileTone";
 import { colors, motion } from "../../theme/tokens";
 import { arrivalOf } from "./flatLayArrival";
@@ -360,6 +361,7 @@ export function FlatLay({
               key={`${arrangement}-${p.slot}`}
               piece={p}
               place={place}
+              sharp={needsFullCutout(measured ? longEdge(place, frameWidth) : null, PixelRatio.get(), p.item.thumb_path ?? null)}
               instantKey={instantKey}
               fadeKey={fadeKey}
               onPress={onPressPiece}
@@ -503,6 +505,10 @@ function drawn(place: FlatLayPlacement, aspect: number, centred: boolean): { gx:
   return { gx, gy, gw, gh };
 }
 
+/** The longer side of a placement's box, in layout points, on a frame this wide. */
+const longEdge = (place: FlatLayPlacement, frameWidth: number) =>
+  Math.max((place.width / 100) * frameWidth, (place.height / 100) * frameWidth * FLAT_LAY_ASPECT);
+
 /** expo-image positions in physical edges; the config speaks start/end, so the side flips with the direction. */
 function contentPosition(place: FlatLayPlacement, rtl: boolean): ImageContentPosition {
   const v = place.alignY === "top" ? 0 : place.alignY === "bottom" ? "100%" : "50%";
@@ -513,12 +519,15 @@ function contentPosition(place: FlatLayPlacement, rtl: boolean): ImageContentPos
 function GarmentImage({
   item,
   place,
+  sharp,
   onAspect,
   onSettled,
   onLost,
 }: {
   item: TileItem;
   place: FlatLayPlacement;
+  /** The box is large enough for the full cutout to show; else the thumbnail is all that is loaded. */
+  sharp: boolean;
   onAspect?: (id: string, aspect: number) => void;
   /** The photo has loaded or failed: it no longer holds the outfit's arrival back. */
   onSettled?: (id: string) => void;
@@ -526,34 +535,36 @@ function GarmentImage({
   onLost?: (id: string) => void;
 }) {
   const rtl = useRtl();
-  const source = useCutoutSource(item.cutout_path);
-  // The address that last failed. `source.onError` moves to the second store when there is one; an address that
-  // failed and is still the one offered is the last there was. The slot then showed nothing at all, with no number
-  // (independent check, 2026-12-06): the drawing is what a garment without a photo looks like everywhere else.
-  const [failed, setFailed] = useState<string | null>(null);
-  const gone = source.uri !== null && failed === source.uri;
+  const picture = useGarmentPicture(item.cutout_path, item.thumb_path, sharp);
+  // Neither store has it: the drawing is what a garment without a photo looks like everywhere else. The slot once
+  // showed nothing at all, with no number (independent check, 2026-12-06).
+  const { gone } = picture;
   useEffect(() => {
-    if (gone) onLost?.(item.id);
-  }, [gone, item.id, onLost]);
-  if (!source.uri || gone) return <ItemArt tags={item.tags} />;
+    if (!gone) return;
+    onLost?.(item.id);
+    onSettled?.(item.id);
+  }, [gone, item.id, onLost, onSettled]);
+  if (!picture.uri) return <ItemArt tags={item.tags} />;
   return (
     <Image
-      // don't touch / the full cutout, not a thumbnail: the hero is up to 560 wide at 2-3x density.
-      source={{ uri: source.uri }}
-      onError={() => {
-        setFailed(source.uri);
-        source.onError();
-        // A failure settles too, even when a fallback address is tried next: a broken photo must not hold the
-        // other garments back for the whole cap.
-        onSettled?.(item.id);
-      }}
+      // don't touch / the thumbnail first, then the full cutout where the box can show it: the hero is up to 560 wide
+      // at 2-3x density, but waiting for four full cutouts kept a phone's table empty for seconds (Roy, 2026-12-23).
+      source={{ uri: picture.uri }}
+      // don't touch / a failure settles only when no address is left (the effect above). Settling on the first one let a
+      // garment whose thumbnail is missing enter with no picture: a swap faded the old shirt into an empty slot for a
+      // second while the cutout loaded (independent check, 2026-12-23). The cap still bounds an address that hangs.
+      onError={picture.onError}
       contentFit="contain"
       contentPosition={contentPosition(place, rtl)}
       cachePolicy="memory-disk"
+      // don't touch / the garment, not the address: a key that changed with the address would blank the thumbnail
+      // while the full cutout loads.
       recyclingKey={item.id}
       onLoad={(e: ImageLoadEventData) => {
         const { width, height } = e.source;
-        if (width > 0 && height > 0) onAspect?.(item.id, height / width);
+        // From the first picture only: the thumbnail's rounded shape differs by a hair, and the number would shift.
+        if (picture.first && width > 0 && height > 0) onAspect?.(item.id, height / width);
+        picture.onLoad();
         onSettled?.(item.id);
       }}
       style={{ width: "100%", height: "100%" }}
@@ -575,6 +586,7 @@ type Layers = { cur: TileItem; prev: TileItem | null; entered: boolean; instantK
 function Piece({
   piece,
   place,
+  sharp,
   instantKey,
   fadeKey,
   onPress,
@@ -590,6 +602,8 @@ function Piece({
 }: {
   piece: FlatLayPiece;
   place: FlatLayPlacement;
+  /** See GarmentImage's `sharp`. */
+  sharp: boolean;
   instantKey: Key;
   fadeKey: Key;
   onPress?: (slot: Slot) => void;
@@ -721,11 +735,11 @@ function Piece({
           photo took a frame to come back from the cache: a one-frame hole in the slot at the start of every swap. */}
       {layers.prev ? (
         <Animated.View key={layers.prev.id} style={[fill, leave]}>
-          <GarmentImage item={layers.prev} place={place} />
+          <GarmentImage item={layers.prev} place={place} sharp={sharp} />
         </Animated.View>
       ) : null}
       <Animated.View key={layers.cur.id} style={[fill, enter]}>
-        <GarmentImage item={layers.cur} place={place} onAspect={onAspect} onSettled={onSettled} onLost={onLost} />
+        <GarmentImage item={layers.cur} place={place} sharp={sharp} onAspect={onAspect} onSettled={onSettled} onLost={onLost} />
       </Animated.View>
       {onNode && drawn ? (
         <View

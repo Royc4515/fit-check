@@ -21,7 +21,7 @@ import { countAiCalls, logAiCall } from "../_shared/ai/log.ts";
  * - enhance { cutout_path, spec | description }: on request only, the paid image model redraws one crop the app uploaded
  *   to `cutouts/{uid}/...` as a complete, clean product photo (`...-enhanced-<ts>.png`). `spec` comes from the redraw
  *   composer and the prompt is built here from it; `description` is the pre-composer free text, its white
- *   background removed on the spot (_shared/whitebg.ts; `transparent: false` when that check declined), with its 400 px thumbnail
+ *   background removed on the spot (_shared/whitebg.ts; `transparent: false` when that check declined), with its light picture
  *   (`thumb_path`, null when not made: _shared/ai/thumb.ts). While the project has no
  *   billing it answers reason "billing_required" and the crop stays as it is.
  * - quote {}: one redraw's price and what is left of the month's Google budget, so the composer's button can say it.

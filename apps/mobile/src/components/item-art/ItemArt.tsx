@@ -2,7 +2,7 @@ import type { ItemTags } from "@fit-check/schema";
 import { Image } from "expo-image";
 import { useId, useState } from "react";
 import { supabase } from "../../lib/supabase";
-import { cutoutUrls, shownUri, type CutoutUrls } from "./cutoutSource";
+import { cutoutUrls, pictureToShow, shownUri, type CutoutUrls, type PictureState } from "./cutoutSource";
 import Svg, { Circle, ClipPath, Defs, G, Line, Path, Pattern, Rect } from "react-native-svg";
 import { SHAPES } from "./shapes";
 
@@ -59,6 +59,62 @@ export function useCutoutSource(path: string | null | undefined): { uri: string 
     uri: shownUri(urls, failedPrimary),
     onError: () => {
       if (urls.fallback !== null && failedPrimary !== urls.primary) setFailedPrimary(urls.primary);
+    },
+  };
+}
+
+/**
+ * Full cutouts that have loaded since the app started; expo-image has them in its cache, so a second screen showing
+ * the same garment starts sharp instead of going back through the thumbnail (the item screen opens over the very
+ * picture it was opened from). Module state on purpose: it mirrors that cache, which is the app's too.
+ */
+const fullInCache = new Set<string>();
+
+/**
+ * A garment's picture that is there quickly and then sharp: the address to give one `<Image>`, moving from the
+ * thumbnail to the full cutout once the thumbnail is on screen (`pictureToShow`). expo-image keeps the picture it has
+ * until the next one has loaded, so give both the same `recyclingKey` and nothing blinks.
+ *
+ * `first` is false only for the full cutout that replaces a thumbnail already shown: the garment has arrived, and its
+ * shape is known. `gone` means neither image can be read from either store.
+ *
+ * @param wantFull false where the thumbnail fills the box (`needsFullCutout`)
+ */
+export function useGarmentPicture(
+  cutoutPath: string | null | undefined,
+  thumbPath: string | null | undefined,
+  wantFull: boolean,
+): { uri: string | null; gone: boolean; first: boolean; onLoad: () => void; onError: () => void } {
+  // By path, not one flag per kind: a garment whose picture changes starts from the new one's own state.
+  const [known, setKnown] = useState<Readonly<Record<string, PictureState>>>({});
+  // Decided once per garment, when it first asks: a full cutout that another view loads meanwhile must not switch this
+  // one in the middle of its own thumbnail.
+  const [startsFull, setStartsFull] = useState({ path: cutoutPath, full: Boolean(cutoutPath && fullInCache.has(cutoutPath)) });
+  if (startsFull.path !== cutoutPath) setStartsFull({ path: cutoutPath, full: Boolean(cutoutPath && fullInCache.has(cutoutPath)) });
+  const thumb = useCutoutSource(thumbPath);
+  const full = useCutoutSource(cutoutPath);
+  const stateOf = (path: string | null | undefined): PictureState => (path ? (known[path] ?? "waiting") : "lost");
+  const skipThumb = startsFull.path === cutoutPath && startsFull.full && wantFull && stateOf(cutoutPath) !== "lost";
+  const show = pictureToShow({ hasThumb: Boolean(thumbPath) && !skipThumb, thumb: stateOf(thumbPath), full: stateOf(cutoutPath), wantFull });
+  const path = show === "thumb" ? thumbPath : cutoutPath;
+  const source = show === "thumb" ? thumb : full;
+  const mark = (state: PictureState) => {
+    if (path && known[path] !== state) setKnown((cur) => ({ ...cur, [path]: state }));
+  };
+  return {
+    uri: show === "none" ? null : source.uri,
+    gone: show === "none" && Boolean(cutoutPath),
+    first: show !== "full" || stateOf(thumbPath) !== "loaded",
+    onLoad: () => {
+      if (show === "full" && path) fullInCache.add(path);
+      mark("loaded");
+    },
+    onError: () => {
+      if (!path) return;
+      const urls = cutoutSources(path);
+      // The last address there was: this image is in neither store. Otherwise the second store is tried.
+      if (source.uri === (urls.fallback ?? urls.primary)) mark("lost");
+      else source.onError();
     },
   };
 }

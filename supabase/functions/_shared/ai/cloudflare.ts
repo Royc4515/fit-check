@@ -38,7 +38,7 @@ const CALL_TIMEOUT_MS = 25_000;
  * cutoutCloudflare: background removal for one garment crop on the `fit-check-cutout` Worker (worker/cloudflare),
  * which runs Cloudflare Images `segment: "foreground"`. Never throws.
  *
- * Two requests: the crop in, the trimmed transparent PNG out; then that PNG in, its 400 px thumbnail out. Neither
+ * Two requests: the crop in, the trimmed transparent PNG out; then that PNG in, its light picture out (WebP, 800 px). Neither
  * isolates the front garment the way the Modal worker's SAM pass did, so clothes hanging behind it can stay in the
  * cutout (`isolated: false`); the redraw on request is the way to a single garment.
  *
@@ -99,11 +99,11 @@ export async function cutoutCloudflare(
   return { ok: true, cutout, thumb, isolated: false, log };
 }
 
-/** A 400 px thumbnail from the Worker, or why not. `quota` is a 429: the month's free transformations are used up. */
+/** A light picture (800 px WebP) from the Worker, or why not. `quota` is a 429: the month's free transformations are used up. */
 export type ThumbResult = { ok: true; bytes: Uint8Array; latencyMs: number } | { ok: false; error: string; quota: boolean; latencyMs: number };
 
 /**
- * One POST to the `fit-check-cutout` Worker's `?op=thumb` (worker/cloudflare): the image in, scaled to fit 400 x 400
+ * One POST to the `fit-check-cutout` Worker's `?op=thumb` (worker/cloudflare): the image in, scaled to fit 800 x 800
  * out. A 429 is the month's free transformations used up. Never throws; 25 s timeout, no retry (the next run picks up
  * whatever failed, since only a saved thumbnail takes an item off the list).
  */

@@ -17,7 +17,7 @@ export type ThumbDeps = {
 };
 
 /**
- * Makes the 400 px thumbnail of a transparent PNG and writes it to `thumbPath`. Returns the path, or null when it was
+ * Makes the light picture (800 px WebP) of a transparent PNG and writes it to `thumbPath`. Returns the path, or null when it was
  * not made: the monthly Cloudflare cap reached or unknown (the money rule counts unknown as spent), the Worker
  * failing, or the write failing. A null is never an error for the caller: the item then shows its full image, as
  * before. Never throws. The Worker call is logged under the cutout model, so the monthly cap counts it.
