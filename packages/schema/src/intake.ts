@@ -60,8 +60,8 @@ export type IntakeDetectResult = z.infer<typeof IntakeDetectResultSchema>;
 
 export const IntakeEnhanceResultSchema = z.union([
   // transparent: the white background was already removed on the server (_shared/whitebg.ts), so the app skips the
-  // worker's cutout. Optional so an older deployed function still parses. thumb_path: the cleared redraw's 400 px
-  // thumbnail (2026-12-06), null when it was not made; the item then shows the full image.
+  // worker's cutout. Optional so an older deployed function still parses. thumb_path: the cleared redraw's light
+  // picture (2026-12-06), null when it was not made; the item then shows the full image.
   z.object({ ok: z.literal(true), path: z.string(), url: z.string().url(), transparent: z.boolean().optional(), thumb_path: z.string().nullable().optional() }),
   z.object({ ok: z.literal(false), reason: z.string() }),
 ]);
