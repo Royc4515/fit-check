@@ -10,7 +10,9 @@ echo no | "$bin/avdmanager" create avd -f -n lab -k "$image" -d pixel_6 >/dev/nu
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 emulator -avd lab -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 >/tmp/emulator.log 2>&1 &
 timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || exit 1
-adb root; sleep 4; adb wait-for-device; adb install -r "$1"; node lab/stub.js >/tmp/stub.log 2>&1 & sleep 25; adb reverse tcp:54321 tcp:54321; adb logcat -c
+adb root; sleep 4; adb wait-for-device
+if [ -n "${LANG_TAG:-}" ]; then adb shell "setprop persist.sys.locale $LANG_TAG; setprop ctl.restart zygote"; sleep 15; timeout 200 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ] || ! pm path android >/dev/null 2>&1; do sleep 2; done'; sleep 20; fi
+ adb install -r "$1"; node lab/stub.js >/tmp/stub.log 2>&1 & sleep 25; adb reverse tcp:54321 tcp:54321; adb logcat -c
 alive(){ if adb shell pidof $pkg >/dev/null; then echo "[$1] running"; else echo "[$1] CLOSED"; adb logcat -d -b crash -v brief | tail -60; adb logcat -d -v brief ReactNativeJS:V AndroidRuntime:E '*:S' | tail -40; adb logcat -c; go; fi; }
 ui(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | awk '!s[$0]++' | head -${1:-25} | paste -sd'|'; }
 shot(){ adb exec-out screencap -p > /tmp/s.png; python3 -c "
