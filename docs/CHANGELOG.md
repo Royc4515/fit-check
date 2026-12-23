@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 (The Android app closed on its first screen)
+
+- Roy installed the first APK and it kept closing. The sign-in picture calls `timing()` from an animation on the UI thread, and `timing` was not marked "worklet". The website has one thread and never noticed; a phone closes the app. A swipe between looks on Today would have closed it too.
+- Fixed in `components/ui/interaction.ts`, which every animation takes its timing from.
+- `scripts/worklets.test.ts` reads the code and fails when an animation calls one of our functions that is not a worklet. Types, lint and the browser checks cannot see this.
+- Look at: the sign-in on an Android phone, then a swipe on Today.
+
 ## 2026-12-23 (Share photos into the app, Android)
 
 - Roy asked for features that use the phone's system. Photos shared from the gallery or WhatsApp to Fit Check open Add clothes and wait in the tray of shots, up to 10. Nothing is uploaded or paid for before "add".
