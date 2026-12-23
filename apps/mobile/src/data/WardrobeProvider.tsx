@@ -1,6 +1,7 @@
 import type { PairWeights } from "@fit-check/engine";
 import type { Item } from "@fit-check/schema";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AppState } from "react-native";
 import { readWardrobeCache, writeWardrobeCache } from "./cache";
 import { archiveItem, restoreItem } from "./items";
 import { usePicturesOnPhone } from "./usePicturesOnPhone";
@@ -66,6 +67,16 @@ export function WardrobeProvider({ userId, children }: { userId: string; childre
       active = false;
     };
   }, [userId, attempt, reload, patch]);
+
+  // Opened without a connection, the stored copy stays on screen. Coming back to the app is when there may be one again.
+  const stale = state.status === "ready" && state.stale;
+  useEffect(() => {
+    if (!stale) return;
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") reload();
+    });
+    return () => sub.remove();
+  }, [stale, reload]);
 
   // Not from the stored copy: it can name pictures that were replaced since, and the real list is a moment away.
   usePicturesOnPhone(state.status === "ready" && !state.stale ? state.items : null);

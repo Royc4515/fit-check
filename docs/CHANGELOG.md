@@ -3,11 +3,13 @@
 ## 2026-12-23 (The wardrobe's pictures on the phone)
 
 - The third step for "all the pictures load slowly", and Roy's own idea: after signing in, the phone app downloads the light picture of every garment in the background, about 5 MB once, three at a time, starting three seconds after the wardrobe has loaded. From then on the screens open with their pictures already there, also without a connection.
-- It looks again when a garment's picture changes and when the app comes back to the screen, and downloads only what is missing. Offline it stops after four failures. The website does not do this.
+- It looks again when a garment's picture changes and when the app comes back to the screen, and downloads only what is missing. Offline it stops after four failures in a row; a garment whose file is gone does not count as one. The website does not do this.
 - `data/usePicturesOnPhone.native.ts`, with the rules in `data/pictureDownload.ts` (tested). The pictures go to the image library's own store. Not `Image.prefetch`: on Android it keeps every opened picture in memory, about 250 MB for this wardrobe.
 - New direct dependency: `expo-file-system` (Expo's own; it was already in the app through `expo`).
 - Weighed and left out: a full copy of the database on the phone with two-way sync. The garments' details are already stored on the phone; what was slow was the pictures.
-- Known and left: the phone may empty this store when it runs out of space, and an iPhone drops what is a week old; the next opening brings it back.
+- A wardrobe opened offline is now read again when the app comes back to the screen; until now it stayed on the stored copy until the next start.
+- Independent check, fixed before merging: the downloads could hold up the app's own requests on Android; a few garments with a missing file could keep every newer garment from being downloaded; nothing started after an offline opening; a picture the phone had dropped was not brought back while the app stayed open.
+- Known and left: the phone may empty this store when it runs out of space, and an iPhone drops what was not used for a week; the next opening brings it back.
 - Checked on an Android emulator with the signed-in app and a stand-in server: 108 garments, each picture asked for once in the first 45 seconds; after a restart with a server that had no pictures, Today and the wardrobe showed all of theirs and asked for none. Memory rose by about 17 MB. Not checked: a real phone, an iPhone.
 - Look at: open the app once on a connection, wait half a minute, turn on flight mode and open it again.
 
