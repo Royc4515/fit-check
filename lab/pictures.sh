@@ -34,7 +34,9 @@ count(){ echo "== $1: r2 $(grep -a 'GET /r2/t/' /tmp/stub.log | sort -u | wc -l)
 : > /tmp/stub.log; go 45; alive online; count "online, 11 files gone from r2 and 6 of them from both"; shot today-first
 adb shell am force-stop $pkg; adb shell rm -rf /data/data/$pkg/cache/image_manager_disk_cache; adb reverse --remove-all; : > /tmp/stub.log
 go 25; alive offline; ui 12; shot offline; count "no connection"
-adb shell input keyevent HOME; sleep 3; adb reverse tcp:54321 tcp:54321; go 50; alive back-online; count "back with a connection"; shot back-online
+adb reverse tcp:54321 tcp:54321; sleep 75; alive untouched; count "a connection again, the app untouched"; shot back-untouched
+adb shell am force-stop $pkg; adb shell rm -rf /data/data/$pkg/cache/image_manager_disk_cache; adb reverse --remove-all; : > /tmp/stub.log; go 25; shot offline-again
+adb shell input keyevent HOME; sleep 3; adb reverse tcp:54321 tcp:54321; go 15; alive back-online; count "back to the screen with a connection"; shot back-online; sleep 30
 adb shell input keyevent HOME; sleep 3; : > /tmp/stub.log; go 15; count "to the screen again"
 adb shell "ls /data/data/$pkg/cache | grep -c picture-"
 adb shell am force-stop $pkg; touch /tmp/nopics; : > /tmp/stub.log
