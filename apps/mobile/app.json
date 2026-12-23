@@ -74,6 +74,13 @@
           "cameraPermission": "Fit Check uses the camera only to photograph clothes for your wardrobe.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-sharing",
+        {
+          "ios": { "enabled": false },
+          "android": { "enabled": true, "singleShareMimeTypes": ["image/*"], "multipleShareMimeTypes": ["image/*"] }
+        }
       ]
     ],
     "experiments": {

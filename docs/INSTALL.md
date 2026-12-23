@@ -18,7 +18,7 @@ Apple does not let an iPhone open an app file from a link. There are three ways:
 
 | Way | Cost | What it gives |
 | --- | --- | --- |
-| The website on the home screen: Safari, `fit-check-il.vercel.app`, Share, Add to Home Screen | Free | Full screen with its own icon, always the latest version. No notifications and no sharing into the app |
+| The website on the home screen: Safari, `fit-check-il.vercel.app`, Share, Add to Home Screen | Free | Full screen with its own icon, always the latest version. No notifications |
 | The iPhone file through [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), with a computer and an Apple ID | Free | The real app. Apple ends a free signature after 7 days, so it has to be refreshed every week |
 | TestFlight or the App Store | Apple Developer Program, $99 a year | The real app from a link, with updates. Not set up: it needs the owner's go (the money rule in `CLAUDE.md`) |
 

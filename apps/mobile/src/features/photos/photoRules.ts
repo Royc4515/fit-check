@@ -53,3 +53,17 @@ export function addShots(batch: readonly PickedAsset[], added: readonly PickedAs
   const room = shotsLeft(batch.length, max);
   return room === 0 ? [...batch] : [...batch, ...added.slice(0, room)];
 }
+
+/** What another app shared, as `expo-sharing` resolves it; only the fields read here. */
+export type SharedPayload = { contentType?: string | null; contentUri?: string | null };
+
+/**
+ * The images among what another app shared, at most `max` of them, and how many were left out by that limit. A text or
+ * a link that came along with a photo (WhatsApp, a shop's page) is ignored.
+ * don't touch / the slashes: Android builds the address with `File.toURI()`, which writes `file:/data/...`, and the
+ * image tools read only `file:///data/...`.
+ */
+export function sharedImages(payloads: readonly SharedPayload[], max: number = MAX_PHOTOS): { uris: string[]; dropped: number } {
+  const all = payloads.flatMap((p) => (p.contentType === "image" && p.contentUri ? [p.contentUri.replace(/^file:\/(?!\/)/, "file:///")] : []));
+  return { uris: all.slice(0, max), dropped: Math.max(0, all.length - max) };
+}

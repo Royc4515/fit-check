@@ -24,8 +24,9 @@ import { setItemImage } from "../../data/items";
 import { saveRedrawSpec } from "../../data/redraw";
 import { Reveal } from "../../components/editorial/Reveal";
 import { layout } from "../../theme/tokens";
-import { addShots, MAX_PHOTOS, type PhotoSource, type PickedAsset } from "../photos/photoRules";
+import { addShots, MAX_PHOTOS, shotsLeft, type PhotoSource, type PickedAsset } from "../photos/photoRules";
 import { usePhotoPicker } from "../photos/usePhotoPicker";
+import { useSharedPhotos } from "../photos/useSharedPhotos";
 import { failureMessage, isRetryable } from "./failure";
 import { GarmentReview, type Draft, type ReviewState } from "./GarmentReview";
 import { JobCard, type JobStatus } from "./JobCard";
@@ -299,6 +300,13 @@ export function IntakeView({ userId }: { userId: string }) {
   const queue = usePendingQueue(userId);
   // Shots wait here until the user adds them, so several garments can be shot in a row before anything runs.
   const [shots, setShots] = useState<PickedAsset[]>([]);
+  // Photos sent here from another app wait in the same tray: nothing runs, and nothing is paid for, before "add".
+  const [sharedNote, setSharedNote] = useState<{ failed: number; dropped: number } | null>(null);
+  useSharedPhotos(({ photos, failed, dropped }) => {
+    const over = Math.max(0, photos.length - shotsLeft(shots.length));
+    setShots((all) => addShots(all, photos));
+    setSharedNote({ failed, dropped: dropped + over });
+  });
   // A reload mid-intake would lose photos in flight, shots not yet added and reviews not yet saved: the automatic
   // updater offers instead.
   useHoldUpdates(
@@ -396,6 +404,7 @@ export function IntakeView({ userId }: { userId: string }) {
   const sendShots = async () => {
     const assets = shots;
     setShots([]);
+    setSharedNote(null);
     await runAssets(assets, mode === "single");
   };
 
@@ -479,10 +488,17 @@ export function IntakeView({ userId }: { userId: string }) {
                 max={MAX_PHOTOS}
                 onSend={() => void sendShots()}
                 onMore={() => void mainPhotos.pick("camera", 1, onMainPhotos)}
-                onDiscard={() => setShots([])}
+                onDiscard={() => {
+                  setShots([]);
+                  setSharedNote(null);
+                }}
                 sendDisabled={running}
               />
             </View>
+          ) : null}
+          {sharedNote && sharedNote.failed > 0 ? <StatusLine variant="error" message={t("intake.shared.failed", { count: sharedNote.failed })} /> : null}
+          {sharedNote && sharedNote.dropped > 0 ? (
+            <StatusLine variant="info" message={t("intake.shared.dropped", { count: sharedNote.dropped, max: MAX_PHOTOS })} />
           ) : null}
           <PhotoIssueLine {...mainPhotos.issueProps} />
           <View className="mt-3 flex-row flex-wrap items-center" style={{ columnGap: 12, rowGap: 8 }}>

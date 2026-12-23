@@ -11,6 +11,11 @@ describe("nativeRedirect", () => {
     expect(nativeRedirect("fitcheck://auth?code=abc", true)).toBe("/");
   });
 
+  it.each(["fitcheck://expo-sharing", "fitcheck://expo-sharing/", "/expo-sharing"])("opens Add for photos shared into the app: %s", (path) => {
+    expect(nativeRedirect(path, true)).toBe("/intake");
+    expect(nativeRedirect(path, false)).toBe("/intake");
+  });
+
   it.each(["fitcheck://auth/google", "fitcheck://privacy", "fitcheck://join/abc", "/", "fitcheck://authors", ""])("leaves %s alone", (path) => {
     expect(nativeRedirect(path, false)).toBe(path);
     expect(nativeRedirect(path, true)).toBe(path);

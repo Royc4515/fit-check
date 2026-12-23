@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 (Share photos into the app, Android)
+
+- Roy asked for features that use the phone's system. Photos shared from the gallery or WhatsApp to Fit Check open Add clothes and wait in the tray of shots, up to 10. Nothing is uploaded or paid for before "add".
+- New dependency: `expo-sharing` (Expo's own). Its receiving side is marked experimental by Expo. Android only; the iPhone side needs a second signed program in the app, so it is off in `app.json`.
+- `features/photos/useSharedPhotos.native.ts` reads the share, `sharedImages` (tested) picks the images, `nativeRedirect` sends the share's address to `/intake`.
+- Look at: on an Android phone, gallery, Share, Fit Check. Not verified: a real phone.
+
 ## 2026-12-23 (The app as a file: Android APK and iPhone IPA)
 
 - Roy asked for the Android app ready for direct download, and iOS too. `.github/workflows/app.yml` builds both on GitHub's runners and keeps them on one release with fixed links. How to install: `docs/INSTALL.md`.

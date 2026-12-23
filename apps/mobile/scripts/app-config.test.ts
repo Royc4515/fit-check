@@ -48,6 +48,8 @@ describe("app.json: the phone is asked only for what the app uses", () => {
   it("no push entitlement, microphone, background location or motion", () => {
     expect(options("expo-notifications")).toMatchObject({ enableRemoteNotifications: false });
     expect(options("expo-image-picker")).toMatchObject({ microphonePermission: false });
+    // A share extension is a second app to sign, which a free Apple ID install does not reliably keep.
+    expect(options("expo-sharing")).toMatchObject({ ios: { enabled: false }, android: { enabled: true } });
     expect(options("expo-location")).toMatchObject({ locationAlwaysPermission: false, motionUsagePermission: false });
   });
 });
