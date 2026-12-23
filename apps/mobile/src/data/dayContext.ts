@@ -16,7 +16,7 @@ import {
 } from "./calendarWindow";
 import { cacheGetEntry, cacheSet } from "./kv";
 import { CHAIN_MAX_DAYS, stripNiqqud, type PhoneFreeDay, type ShabbatTimes } from "./shabbatTimes";
-import { placeNameFor, resolveLocation, type ResolvedLocation } from "./location";
+import { knownLocation, placeNameFor, resolveLocation, type ResolvedLocation } from "./location";
 import type { PlaceLang } from "./placeName";
 import { localDate } from "./localDate";
 import { dayTypeFor, isFestiveWeekday, NO_CALENDAR } from "./observance";
@@ -326,12 +326,13 @@ function startCalendar(date: string, loc: ResolvedLocation): WindowLoad<Calendar
 
 /**
  * The Hebrew calendar for the saved place from today on, for the daily reminder (features/reminder): the stored window,
- * else the network's. Null when neither is there. Never rejects.
+ * else the network's; null when neither is there. `tz` is the place's zone. Asks the phone for no location
+ * (knownLocation). Never rejects.
  */
-export async function calendarFromToday(now: Date = new Date()): Promise<CalendarWindow | null> {
-  const loc = await resolveLocation();
+export async function calendarFromToday(now: Date = new Date()): Promise<{ tz: string; calendar: CalendarWindow | null }> {
+  const loc = await knownLocation();
   const load = startCalendar(localDate(loc.tz, now).date, loc);
-  return (await load.stored)?.value ?? (await load.fresh);
+  return { tz: loc.tz, calendar: (await load.stored)?.value ?? (await load.fresh) };
 }
 
 /** Hebcal's Hebrew date for each civil date from `date` on (the same for every place: the line shows the day's date). */

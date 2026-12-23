@@ -2,7 +2,8 @@ import { t } from "i18next";
 import * as Notifications from "expo-notifications";
 import { calendarFromToday } from "../../data/dayContext";
 import { getObservesShabbat } from "../../data/useObservance";
-import { planReminders, type Reminder } from "./plan";
+import { settingGet, settingSet } from "../../data/kv";
+import { parseBasis, planReminders, planStands, storedBasis, type Reminder } from "./plan";
 import { getReminder } from "./store";
 
 /**
@@ -11,6 +12,8 @@ import { getReminder } from "./store";
  */
 
 const CHANNEL = "daily";
+/** What the plan on the phone was made with (plan.ts PlanBasis); empty when it was made without a calendar. */
+const BASIS_KEY = "fitcheck:daily-reminder:basis";
 
 /** `noCalendar`: the user keeps Shabbat and Hebcal has never answered on this phone, so nothing is planned yet. */
 export type SyncResult = "off" | "scheduled" | "noCalendar" | "failed";
@@ -32,17 +35,25 @@ async function openChannel(): Promise<void> {
   });
 }
 
-async function replaceAll(signedIn: boolean): Promise<SyncResult> {
+/** Takes every planned reminder off the phone. The basis goes first: a plan half removed must not count as standing. */
+async function cancelAll(): Promise<void> {
+  await settingSet(BASIS_KEY, "");
+  await Notifications.cancelAllScheduledNotificationsAsync();
+}
+
+async function replaceAll(): Promise<SyncResult> {
   try {
-    const time = signedIn ? await getReminder() : null;
+    const time = await getReminder();
     if (time === null) {
-      await Notifications.cancelAllScheduledNotificationsAsync();
+      await cancelAll();
       return "off";
     }
     const observes = await getObservesShabbat();
-    const calendar = observes ? await calendarFromToday() : null;
+    const { tz, calendar } = observes ? await calendarFromToday() : { tz: "", calendar: null };
+    // No network and no stored calendar for this spot: a right plan made earlier is better than none.
+    if (observes && calendar === null && planStands(parseBasis(await settingGet(BASIS_KEY)), { time, tz })) return "scheduled";
     const reminders = planReminders({ now: new Date(), time, observes, calendar });
-    await Notifications.cancelAllScheduledNotificationsAsync();
+    await cancelAll();
     await openChannel();
     for (const reminder of reminders) {
       await Notifications.scheduleNotificationAsync({
@@ -50,7 +61,10 @@ async function replaceAll(signedIn: boolean): Promise<SyncResult> {
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: reminder.at, channelId: CHANNEL },
       });
     }
-    return observes && calendar === null ? "noCalendar" : "scheduled";
+    if (!observes) return "scheduled";
+    if (calendar === null) return "noCalendar";
+    await settingSet(BASIS_KEY, storedBasis({ time, tz }));
+    return "scheduled";
   } catch (error) {
     console.error("Scheduling the daily reminder failed", error);
     return "failed";
@@ -58,17 +72,46 @@ async function replaceAll(signedIn: boolean): Promise<SyncResult> {
 }
 
 let queue: Promise<unknown> = Promise.resolve();
+let last: SyncResult | null = null;
+const listeners = new Set<() => void>();
 
-/**
- * Plans the reminders again from the current settings. Never throws.
- * @param signedIn false clears them: a signed-out phone has no outfit to announce.
- */
-export function syncReminders(signedIn: boolean): Promise<SyncResult> {
+/** Lets the profile follow `lastSync`, also for plans made while it was not the one asking. */
+export function onSync(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
+/** How the last planning ended; null before the first one. */
+export const lastSync = (): SyncResult | null => last;
+
+function enqueue(work: () => Promise<SyncResult>): Promise<SyncResult> {
   // don't touch / one at a time. Two runs side by side both cancel first and then both schedule, and the phone rings
   // twice every morning.
-  const run = queue.then(() => replaceAll(signedIn));
+  const run = queue.then(work).then((result) => {
+    last = result;
+    for (const fn of listeners) fn();
+    return result;
+  });
   queue = run;
   return run;
+}
+
+/** Plans the reminders again from the current settings, for a signed-in user. Never throws. */
+export function syncReminders(): Promise<SyncResult> {
+  return enqueue(replaceAll);
+}
+
+/** Clears the plan and leaves the setting: a signed-out phone has no outfit to announce. Never throws. */
+export function clearReminders(): Promise<SyncResult> {
+  return enqueue(async () => {
+    try {
+      await cancelAll();
+      return "off";
+    } catch (error) {
+      console.error("Clearing the daily reminder failed", error);
+      return "failed";
+    }
+  });
 }
 
 /** Asks for the permission if it can still be asked. False = refused; only the phone's settings can change that. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import tishrei from "../../data/__fixtures__/window-tishrei-5787.json";
 import type { HebcalItem } from "../../data/shabbatTimes";
-import { DEFAULT_TIME, parseReminder, planReminders, REMINDER_DAYS } from "./plan";
+import { DEFAULT_TIME, parseBasis, parseReminder, planReminders, planStands, REMINDER_DAYS, storedBasis } from "./plan";
 
 const calendar = { items: tishrei.items as HebcalItem[], end: "2026-10-31" };
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -51,6 +51,14 @@ describe("planReminders for a user who does not", () => {
     expect(all.every((r) => r.kind === "morning" && r.at.getHours() === 8 && r.at.getMinutes() === 30)).toBe(true);
   });
   it("stays under the 64 pending notifications iOS keeps", () => expect(REMINDER_DAYS).toBeLessThanOrEqual(64));
+});
+
+describe("planStands, when the calendar cannot be read", () => {
+  const made = { time: "07:00", tz: "Asia/Jerusalem" } as const;
+  it("keeps a plan made for the same hour and zone", () => expect(planStands(parseBasis(storedBasis(made)), made)).toBe(true));
+  it("drops it for another hour", () => expect(planStands(made, { ...made, time: "08:00" })).toBe(false));
+  it("drops it abroad, where Yom Tov has a second day", () => expect(planStands(made, { ...made, tz: "America/New_York" })).toBe(false));
+  it.each([null, "", "07:00", "07:15|Asia/Jerusalem"])("%j is no plan", (raw) => expect(planStands(parseBasis(raw), made)).toBe(false));
 });
 
 describe("parseReminder", () => {

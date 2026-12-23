@@ -33,6 +33,27 @@ export function parseReminder(raw: string | null): ReminderTime | null {
   return REMINDER_TIMES.find((time) => time === raw) ?? null;
 }
 
+/** What the plan now on the phone was made with, for a user who keeps Shabbat: the hour and the place's time zone. */
+export type PlanBasis = { time: ReminderTime; tz: string };
+
+/** The stored basis, or null when there is none or it cannot be read. */
+export function parseBasis(raw: string | null): PlanBasis | null {
+  const [stored, tz] = (raw ?? "").split("|");
+  const time = parseReminder(stored ?? null);
+  return time && tz ? { time, tz } : null;
+}
+
+/** The basis as `parseBasis` reads it. */
+export const storedBasis = (basis: PlanBasis): string => `${basis.time}|${basis.tz}`;
+
+/**
+ * Whether the plan already on the phone stands when the calendar cannot be read now: it does if it was made for the same
+ * hour and zone. Another zone may keep other holidays (a second day of Yom Tov abroad), so that plan must go.
+ */
+export function planStands(made: PlanBasis | null, wanted: PlanBasis): boolean {
+  return made !== null && made.time === wanted.time && made.tz === wanted.tz;
+}
+
 const two = (n: number) => String(n).padStart(2, "0");
 
 /**

@@ -5,7 +5,9 @@
 - Stage 4.4, which waited for the phone app; Roy asked for features that use the phone's system. Profile, "תזכורת יומית": once a day at a chosen hour; on the eve of Shabbat or a holiday three hours before candle lighting instead; never on Shabbat or a holiday when "keeps Shabbat and holidays" is on.
 - Local notifications: no server, no push token, no cost. Thirty days are planned ahead and renewed whenever the app opens or closes, and when the hour, the place, the language or the Shabbat switch changes. Signing out clears them.
 - Android delivers close to the hour, not to the minute: an exact alarm needs one more permission, which a daily reminder does not justify.
-- Tests: `features/reminder/plan.test.ts` (15), over Hebcal's own answer for Tishrei 5787, where Rosh Hashana falls on Shabbat and Sunday.
+- An independent check before the merge found, and this fixes: with "my current location" the planning asked Android for the location each time the app left the screen, which pauses the app and started it again without end (now it uses the stored place); the "keeps Shabbat" value of a user who had just signed in was not read until the next start; being offline erased a good plan; a tap on the reminder over an item screen opened a second set of tabs. A failed plan now shows in the profile also when it was made on opening the app.
+- Known and left: the times are fixed when they are planned, so after a flight they ring by the old zone until the app is opened there.
+- Tests: `features/reminder/plan.test.ts` (22), over Hebcal's own answer for Tishrei 5787, where Rosh Hashana falls on Shabbat and Sunday.
 - Look at: `/design-system`, "תזכורת יומית" (`design/screens/2026-12-23-reminder-*`); on a phone, the profile. Not verified: a real phone.
 
 ## 2026-12-23 (The app as a file: Android APK and iPhone IPA)

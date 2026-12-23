@@ -123,18 +123,30 @@ export async function readLocationFacts(): Promise<Pick<LocationFacts, "permissi
   return { permission, hasStoredFix: fix !== null };
 }
 
-/** Turns the saved setting into coordinates. "Current" falls back to the last fix, then to the default. */
-export async function resolveLocation(): Promise<ResolvedLocation> {
+/**
+ * Turns the saved setting into coordinates. "Current" falls back to the last fix, then to the default.
+ * @param position where "current" is now; `knownLocation` passes one that asks the phone nothing.
+ */
+export async function resolveLocation(position: () => Promise<Fix | null> = currentPosition): Promise<ResolvedLocation> {
   const saved = await getSavedLocation();
   if (saved.kind === "city") {
     return { kind: "city", label: saved.name, lat: saved.lat, lon: saved.lon, tz: saved.tz, geonameid: saved.geonameid };
   }
   if (saved.kind === "current") {
-    const fix = (await currentPosition()) ?? (await lastFix());
+    const fix = (await position()) ?? (await lastFix());
     // You are standing there, so the device's own zone is the right one for "today".
     if (fix) return { kind: "current", label: null, lat: fix.lat, lon: fix.lon, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, geonameid: null };
   }
   return DEFAULT_LOCATION;
+}
+
+/**
+ * The saved place from what the device already knows: no permission request, no new fix.
+ * don't touch / for work that runs while the app is leaving the screen. On Android a location request pauses the app
+ * even when the permission is granted, and the reminders are planned again on every pause: asking there never ends.
+ */
+export function knownLocation(): Promise<ResolvedLocation> {
+  return resolveLocation(() => Promise.resolve(null));
 }
 
 const GeocodingSchema = z.object({

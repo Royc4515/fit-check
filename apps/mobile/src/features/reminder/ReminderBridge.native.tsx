@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { AppState } from "react-native";
 import { onLocationChange } from "../../data/location";
 import { useObservesShabbat } from "../../data/useObservance";
-import { syncReminders } from "./schedule.native";
+import { supabase } from "../../lib/supabase";
+import { clearReminders, syncReminders } from "./schedule.native";
 
 /**
  * Keeps the planned reminders true to the settings while the app lives (mounted once, in the root layout), and opens
@@ -21,11 +22,21 @@ export function ReminderBridge({ signedIn }: { signedIn: boolean }): null {
   const { i18n } = useTranslation();
   const language = i18n.language;
 
+  // don't touch / cleared by the sign-out itself and not by "no session": opened offline with an expired token, the app
+  // has no session either, and that must not take a month of reminders away from somebody who never signed out.
   useEffect(() => {
-    void syncReminders(signedIn);
-    const off = onLocationChange(() => void syncReminders(signedIn));
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") void clearReminders();
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    void syncReminders();
+    const off = onLocationChange(() => void syncReminders());
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "background") void syncReminders(signedIn);
+      if (state === "background") void syncReminders();
     });
     return () => {
       off();
@@ -38,7 +49,9 @@ export function ReminderBridge({ signedIn }: { signedIn: boolean }): null {
     if (!response || !signedIn) return;
     // Cleared first: the phone keeps the last tap, and the next start would jump to Today again for no reason.
     Notifications.clearLastNotificationResponse();
-    router.navigate("/");
+    // don't touch / not navigate: over an item or a settings screen that opens a second set of tabs, and the photos
+    // waiting in Add stay behind in the first.
+    router.dismissTo("/");
   }, [response, signedIn, router]);
   return null;
 }
