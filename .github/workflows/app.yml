@@ -1,0 +1,144 @@
+# Builds the installable apps: an Android APK, and an iPhone IPA without a signature (docs/INSTALL.md says how to
+# install each). A push to main puts both on the "app-latest" release, whose download links never change. A pull
+# request that touches the native setup only builds them, as artifacts of the run.
+#
+# Costs nothing: the repository is public, so GitHub's standard Linux and macOS runners are free.
+name: App
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/mobile/**", "packages/**", "pnpm-lock.yaml", ".github/workflows/app.yml"]
+  pull_request:
+    paths: ["apps/mobile/app.json", "apps/mobile/app.config.js", "apps/mobile/package.json", "pnpm-lock.yaml", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # don't touch / Android installs an update only over a lower number. run_number only grows; renaming this file
+  # restarts it at 1, and every phone that has the app would refuse the next APK.
+  APP_BUILD_NUMBER: ${{ github.run_number }}
+  # Public by design, the same values the website ships in its bundle: row level security protects the data, not these.
+  EXPO_PUBLIC_SUPABASE_URL: https://fgaywkeyqwnelfpmvnmq.supabase.co
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_f_FpB61xRBxBYK013nHRsw_X3mW73wE
+  EXPO_PUBLIC_R2_PUBLIC_URL: https://pub-f2da1b7a2eec4ee4b455393488a88bab.r2.dev
+  EXPO_NO_TELEMETRY: "1"
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+      - run: npx expo prebuild --platform android --no-install
+        working-directory: apps/mobile
+      # Phones only: the two x86 builds serve emulators and would double the download.
+      - run: ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        working-directory: apps/mobile/android
+      - name: Sign
+        id: sign
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p out
+          built=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          # don't touch / Gradle signs with Expo's template key, which anyone can download. An APK with it is fine for
+          # a test but must never reach the release: whoever holds the key can sign an "update" the phone accepts.
+          if [ -z "$KEYSTORE" ]; then
+            cp "$built" out/fit-check.apk
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: this APK is for testing and is not released (docs/INSTALL.md)."
+          else
+            printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
+            "$signer" sign --ks "$RUNNER_TEMP/release.p12" --ks-type PKCS12 --ks-key-alias fitcheck --ks-pass env:KEYSTORE_PASSWORD --out out/fit-check.apk "$built"
+            rm -f "$RUNNER_TEMP/release.p12"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          fi
+          "$signer" verify --print-certs out/fit-check.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fit-check-android
+          path: out/fit-check.apk
+          if-no-files-found: error
+
+  ios:
+    # Expo SDK 58 is built with Xcode 27 (Expo's own build service uses 27.1); macos-latest still defaults to 26.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npx expo prebuild --platform ios --no-install
+        working-directory: apps/mobile
+      - run: pod install
+        working-directory: apps/mobile/ios
+      # No signature: signing needs a paid Apple account. The tool that installs the file signs it with the user's own
+      # Apple ID (docs/INSTALL.md).
+      - name: Build
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace FitCheck.xcworkspace -scheme FitCheck -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*fatal|BUILD|▸" || { tail -100 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+      - name: Package
+        run: |
+          mkdir -p out/Payload
+          cp -R "$RUNNER_TEMP/derived/Build/Products/Release-iphoneos/FitCheck.app" out/Payload/
+          # The app reads its code from this file; an IPA without it opens to a blank screen.
+          test -s out/Payload/FitCheck.app/main.jsbundle
+          cd out && zip -qry fit-check.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fit-check-ios
+          path: out/fit-check.ipa
+          if-no-files-found: error
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Replace the files on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SIGNED: ${{ needs.android.outputs.signed }}
+        run: |
+          files=(fit-check.ipa)
+          if [ "$SIGNED" = "true" ]; then files+=(fit-check.apk); fi
+          notes="Build ${{ github.run_number }}, commit ${{ github.sha }}. How to install: https://github.com/${{ github.repository }}/blob/main/docs/INSTALL.md"
+          gh release view app-latest >/dev/null 2>&1 || gh release create app-latest --title "Fit Check app" --notes "$notes" --target "${{ github.sha }}"
+          gh release edit app-latest --notes "$notes"
+          gh release upload app-latest "${files[@]}" --clobber
