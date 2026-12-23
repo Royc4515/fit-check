@@ -45,6 +45,7 @@ import { layout, masonryColumnsFor } from "../../theme/tokens";
 import { InsightsGallery } from "../insights/InsightsGallery";
 import { IntakeGallery } from "../intake/IntakeGallery";
 import { ItemGallery } from "../item/ItemGallery";
+import { ReminderGallery } from "../reminder/ReminderGallery";
 import { COLOR_HEX } from "../intake/palette";
 import { CATEGORY_ORDER, groupByCategory } from "../wardrobe/filters";
 
@@ -598,6 +599,12 @@ export function Gallery() {
             increase={{ label: t("ds.stepper.more"), onPress: noop }}
             disabled
           />
+        </View>
+      </Block>
+
+      <Block title={t("reminder.title")}>
+        <View style={{ maxWidth: layout.maxContentWidth }}>
+          <ReminderGallery />
         </View>
       </Block>
 
