@@ -10,7 +10,7 @@ concurrency:
 env:
   EXPO_PUBLIC_SUPABASE_URL: http://localhost:54321
   EXPO_PUBLIC_SUPABASE_ANON_KEY: anon
-  EXPO_PUBLIC_R2_PUBLIC_URL: https://pub-f2da1b7a2eec4ee4b455393488a88bab.r2.dev
+  EXPO_PUBLIC_R2_PUBLIC_URL: http://localhost:54321/r2
   EXPO_NO_TELEMETRY: "1"
 jobs:
   build:
@@ -47,4 +47,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: lab-apk }
-      - run: pip install pillow -q && LANG_TAG=he-IL lab/signed-in.sh app-release.apk
+      - run: pip install pillow -q && LANG_TAG=he-IL bash lab/pictures.sh app-release.apk
