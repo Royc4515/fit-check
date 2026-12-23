@@ -8,8 +8,17 @@ import { motion } from "../../theme/tokens";
 /** The one easing DESIGN.md allows, built once. */
 export const easeOut = Easing.bezier(...motion.easeOut);
 
-/** Timing config for a duration from `motion`. */
-export const timing = (duration: number) => ({ duration, easing: easeOut });
+/**
+ * Timing config for a duration from `motion`.
+ *
+ * don't touch / a worklet, because animations call it on the UI thread. The website runs everything on one thread and
+ * does not care; on a phone, calling a function without this line from there closes the app (it did, on the sign-in
+ * screen and on a swipe between looks, 2026-12-23). `scripts/worklets.test.ts` checks every such call.
+ */
+export const timing = (duration: number) => {
+  "worklet";
+  return { duration, easing: easeOut };
+};
 
 /**
  * Spread onto a Pressable: on web it adds `data-focusring`, which global.css turns into the keyboard focus ring
