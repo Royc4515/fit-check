@@ -4,15 +4,32 @@ on:
     branches: [claude/android-start-crash]
 permissions:
   contents: read
+env:
+  EXPO_PUBLIC_SUPABASE_URL: http://localhost:54321
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: anon
+  EXPO_PUBLIC_R2_PUBLIC_URL: https://pub-f2da1b7a2eec4ee4b455393488a88bab.r2.dev
+  EXPO_NO_TELEMETRY: "1"
 jobs:
-  released:
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [30, 34]
+  signed-in:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: curl -sSLo app.apk https://github.com/Royc4515/fit-check/releases/download/app-latest/fit-check.apk
-      - run: scripts/android-smoke.sh app.apk ${{ matrix.api }} x86_64
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-lab-${{ github.sha }}
+          restore-keys: gradle-lab-
+      - run: pnpm install --frozen-lockfile
+      - run: npx expo prebuild --platform android --no-install && sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
+        working-directory: apps/mobile
+      - run: ./gradlew :app:assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=x86_64
+        working-directory: apps/mobile/android
+      - run: pip install pillow -q && lab/signed-in.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk
