@@ -51,7 +51,7 @@ export type WearToday = {
    * The kind of the selected tab's planned day (Shabbat, the holiday, Yom Kippur), or null on today's tab or with no
    * tabs: the button, the recorded line and the replace step then use Today's planned-day words (plannedKeys).
    */
-  planned: "shabbat" | "holiday" | "yom_kippur" | null;
+  planned: PlannedDay["kind"] | null;
   /** The day tabs to draw (DayTabs), or null when there is no planned day (no tabs; the screen is about today). */
   days: { date: string; chain: readonly PlannedDay[] } | null;
   /** The selected tab's date: the day the button records on and the lines are about. */

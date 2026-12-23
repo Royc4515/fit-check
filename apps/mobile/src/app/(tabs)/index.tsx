@@ -3,9 +3,10 @@ import type { Item } from "@fit-check/schema";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AppState } from "react-native";
 import { WardrobeGate } from "../../components/WardrobeGate";
 import { addDays } from "../../data/calendarWindow";
-import { localTime, type DayContext } from "../../data/dayContext";
+import { localDate, localTime, reloadDayContext, type DayContext } from "../../data/dayContext";
 import { useDayContext } from "../../data/useDayContext";
 import { useFeedback } from "../../data/useFeedback";
 import { useOccasions } from "../../data/occasions";
@@ -18,9 +19,11 @@ import { listNow, recordWornChange, refreshOutfits, useSavedOutfits, whenSettled
 import { resolveWearRow } from "../../features/today/bookmark";
 import { dayInForce } from "../../features/today/dayInForce";
 import { CALENDAR_GRACE_MS, firstSuggestion, SAVED_LIST_GRACE_MS, WEATHER_GRACE_MS } from "../../features/today/learning";
+import { canPlanAhead, PLAN_AHEAD_FROM, slotsOf, withTomorrow } from "../../features/today/planAhead";
 import { TodayFrame } from "../../features/today/TodayFrame";
 import { TodayView } from "../../features/today/TodayView";
 import { useBookmark } from "../../features/today/useBookmark";
+import { useAheadNotes } from "../../features/today/useAheadNotes";
 
 const NO_ITEMS: Item[] = [];
 const NO_WEIGHTS: PairWeights = new Map();
@@ -68,16 +71,29 @@ function useBound(active: boolean, startedAt: number, bound: number): boolean {
 }
 
 function Today(props: { userId: string; wardrobe: Exclude<WardrobeState, { status: "error" }>; day: DayContext }) {
-  const { userId, wardrobe, day } = props;
+  const { userId, wardrobe, day: calendarDay } = props;
   const { t } = useTranslation();
   const ready = wardrobe.status === "ready";
   const items = ready ? wardrobe.items : NO_ITEMS;
   const pairWeights = ready ? wardrobe.pairWeights : NO_WEIGHTS;
   const patch: (fn: (data: WardrobeData) => WardrobeData) => void = ready ? wardrobe.patch : noPatch;
+  // The clock when the screen opened, in the location's zone: it picks the opening tab (three hours before candles) and
+  // whether tonight and tomorrow are offered. Read again when the app comes back to the front: a phone keeps the
+  // morning's screen alive until the evening, and past midnight the day itself has changed.
+  const [clock, setClock] = useState(() => localTime(calendarDay.tz));
+  const { tz, date: shownDate } = calendarDay;
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      if (localDate(tz).date === shownDate) setClock(localTime(tz));
+      else reloadDayContext();
+    });
+    return () => sub.remove();
+  }, [tz, shownDate]);
   // don't touch / the records are read up to the longest chain of planned days whatever today's chain is: the chain can
   // arrive after the screen opened (the calendar was late), and a new range would read the history again and take the
   // outfit off the screen while it loads.
-  const until = addDays(day.date, CHAIN_MAX_DAYS).iso;
+  const until = addDays(calendarDay.date, CHAIN_MAX_DAYS).iso;
   const bookmark = useBookmark(userId);
   const { settled } = bookmark;
   // Which outfit row an answer is recorded on is decided here, at write time, from a settled saved list (a save still
@@ -100,18 +116,33 @@ function Today(props: { userId: string; wardrobe: Exclude<WardrobeState, { statu
     (record: { outfitId: string; itemIds: string[]; date: string }, delta: 1 | -1) => recordWornChange(userId, record, delta),
     [userId]
   );
-  const feedback = useFeedback({ userId, date: day.date, dayType: day.dayType, until, items, pairWeights, patch, resolveRow, onWornChange });
+  const feedback = useFeedback({ userId, date: calendarDay.date, dayType: calendarDay.dayType, until, items, pairWeights, patch, resolveRow, onWornChange });
+  // Tonight and tomorrow beside today (DESIGN.md "למה אתה מתכונן"): from noon, or earlier when the user asked for them
+  // or something was already planned there, so a reload in the morning does not hide it.
+  const kept = useAheadNotes(calendarDay.date);
+  const [asked, setAsked] = useState(false);
+  const available = canPlanAhead(calendarDay, clock);
+  const tomorrow = calendarDay.tomorrow?.date ?? null;
+  const aheadShown =
+    available &&
+    (asked ||
+      clock >= PLAN_AHEAD_FROM ||
+      kept.notes.records.length > 0 ||
+      kept.notes.occasionFor === "evening" ||
+      kept.notes.meetings.some((id) => id !== calendarDay.date) ||
+      (feedback.history?.ahead.some((r) => r.date === tomorrow) ?? false));
+  const day = useMemo(() => (aheadShown ? withTomorrow(calendarDay) : calendarDay), [aheadShown, calendarDay]);
+  // Without the "tonight" tab everything of today's date is today's.
+  const notes = useMemo(() => (aheadShown ? kept.notes : { ...kept.notes, records: [], occasionFor: null }), [aheadShown, kept.notes]);
   // What is on each date on screen (DESIGN.md "שלב 4.5"): today and the planned days.
   const dates = useMemo(() => [day.date, ...day.chain.map((d) => d.date)], [day]);
   const occasions = useOccasions(userId, dates);
-  // The clock when the screen opened, in the location's zone: it picks the opening tab (three hours before candles).
-  const [clock] = useState(() => localTime(day.tz));
   // The saved list Index reads (see there).
   const saved = useSavedOutfits(userId);
   // The first suggestion waits for the saved list, at most SAVED_LIST_GRACE_MS after everything else is in
   // (firstGeneration). The only moment of that wait that changes the answer is its end, so a timer started when the
   // rest is in marks it; no clock is read during render.
-  const othersReady = ready && feedback.history !== null;
+  const othersReady = ready && feedback.history !== null && kept.ready;
   const [graceOver, setGraceOver] = useState(false);
   useEffect(() => {
     if (!othersReady) return;
@@ -157,15 +188,16 @@ function Today(props: { userId: string; wardrobe: Exclude<WardrobeState, { statu
 
   // The frame until the first suggestion: the device's data now, every other line in its place as it fills.
   if (!feedback.history || gate === "wait" || openingTab === null) {
-    const dates = [day.date, ...day.chain.map((d) => d.date)];
+    const keys = slotsOf(day, aheadShown).map((s) => s.key);
     // The tabs row is drawn as soon as there is a planned day (a Friday's Shabbat is known from the weekday, from the
     // first frame), so the hero does not move when the outfit comes; until the records are read, the tab marked is the
     // rule's answer without them (only an outfit already worn today would change it, and there is no outfit yet).
     const provisional = openingTab ?? dayInForce({ day, now: clock, history: { today: [], ahead: [] } });
-    const selected = [chosenTab, provisional].find((d): d is string => d !== null && dates.includes(d)) ?? day.date;
+    const selected = [chosenTab, provisional].find((d): d is string => d !== null && keys.includes(d)) ?? day.date;
     return (
       <TodayFrame
         day={day}
+        eveningTab={aheadShown}
         tabs={{ value: selected, onChange: setChosenTab }}
         waiting={t("common.loading")}
         weatherSettled={weatherSettled}
@@ -186,6 +218,7 @@ function Today(props: { userId: string; wardrobe: Exclude<WardrobeState, { statu
       correction={feedback.correction}
       stylist={requestStyle}
       occasions={occasions}
+      ahead={{ available, eveningTab: aheadShown, tomorrow, notes, updateNotes: kept.update, start: () => setAsked(true) }}
       bookmark={bookmark}
       savedOutfits={saved.status === "ready" ? saved.outfits : null}
       clock={clock}

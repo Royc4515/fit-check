@@ -10,7 +10,7 @@ import {
   type PairWeights,
   type SavedOutfitSignal,
 } from "@fit-check/engine";
-import type { Item, Slot, StylistInput, StylistOutput } from "@fit-check/schema";
+import type { Item, OccasionType, Slot, StylistInput, StylistOutput } from "@fit-check/schema";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -41,9 +41,8 @@ import {
 import { fitFlatLay, HERO_MIN } from "../../components/ui/flatLayFit";
 import { reloadDayContext, type DayContext } from "../../data/dayContext";
 import type { FeedbackHistory } from "../../data/feedback";
-import { chainTabLabels } from "../../data/shabbatTimes";
 import { DayTabs } from "./DayTabs";
-import { plannedKeys, tabKey } from "./dayInForce";
+import { dayTabKeys, plannedKeys } from "./dayInForce";
 import type { OccasionsState } from "../../data/occasions";
 import { correctionFailure } from "../../data/correction";
 import type { FeedbackActions, FeedbackState, FeedbackTarget, Laundered } from "../../data/useFeedback";
@@ -76,6 +75,9 @@ import { defaultAdjustment, occasionInEffect, occasionMayApply, planDays } from 
 import { correctedPieces, outfitIndex, SLOT_ORDER, tapHintFit, wordList, type HintFit } from "./pieces";
 import { useSwipeToBrowse } from "./useSwipeToBrowse";
 import { LooksSheet } from "./LooksSheet";
+import { answerOf, EVENING_TAB, meetingId, occasionIsFor, slotsOf, type AheadNotes } from "./planAhead";
+import { PlanSheet } from "./PlanSheet";
+import type { PlanWhat, PlanWhen } from "./readPlan";
 
 /** What the calendar says a day is, as the engine plans it: the part of DayInput a late calendar can change. */
 type DayRules = Pick<DayInput, "dayType" | "festive" | "yomKippur">;
@@ -99,6 +101,21 @@ const sameWeather = (a: DayWeather | null, b: DayWeather | null) =>
     a.temp_max_c === b.temp_max_c &&
     a.rain_probability === b.rain_probability &&
     a.sky === b.sky);
+
+/** Planning ahead on an ordinary day (DESIGN.md "למה אתה מתכונן"); the container decides what is offered. */
+export type AheadState = {
+  /** "What are you getting ready for?" can be asked now (planAhead.ts canPlanAhead). */
+  available: boolean;
+  /** Tonight has its own tab. */
+  eveningTab: boolean;
+  /** Tomorrow's date when it can be planned here, shown as a tab or not yet; null when it cannot. */
+  tomorrow: string | null;
+  /** Which of today's records and occasion are tonight's. */
+  notes: AheadNotes;
+  updateNotes: (fn: (n: AheadNotes) => AheadNotes) => void;
+  /** Shows the tabs before their hour: the user asked for tonight or tomorrow in the morning. */
+  start: () => void;
+};
 
 type Props = {
   items: Item[];
@@ -129,6 +146,7 @@ type Props = {
   stylist?: (input: StylistInput) => Promise<StylistOutput | null>;
   /** What is on each date on screen, and how to change it (DESIGN.md "שלב 4.5"). */
   occasions: OccasionsState;
+  ahead: AheadState;
   /** Saving the shown outfit to the collection, and the saved outfits it is compared with (DESIGN.md "שלב 5.2" item 6). */
   bookmark: BookmarkApi;
   /**
@@ -209,6 +227,7 @@ export function TodayView({
   chosenTab,
   onChooseTab,
   occasions,
+  ahead,
   bookmark,
   savedOutfits = null,
 }: Props) {
@@ -219,29 +238,37 @@ export function TodayView({
   const desktop = width >= layout.desktopMin;
   const reduceMotion = useReducedMotion();
 
-  // Today first, then each phone-free day that today's candle lighting opens (DESIGN.md "שלב 4.1"). Without candles
-  // the list is just today and the screen is exactly what it was before the tabs.
-  const dates = useMemo(() => [day.date, ...day.chain.map((d) => d.date)], [day.date, day.chain]);
-  const tabLabels = useMemo(() => chainTabLabels(day.chain), [day.chain]);
-  const hasTabs = day.chain.length > 0;
+  // Today first, then tonight and tomorrow when they are offered ("למה אתה מתכונן"), or each phone-free day that
+  // today's candle lighting opens (DESIGN.md "שלב 4.1"). With none of these the list is just today, with no tabs.
+  // Everything the session keeps per tab is keyed by the slot's `key`; `date` is what is written to the database.
+  const { eveningTab, notes } = ahead;
+  const slots = useMemo(() => slotsOf(day, eveningTab), [day, eveningTab]);
+  const tabKeys = dayTabKeys({ date: day.date, chain: day.chain, eveningTab });
+  const hasTabs = slots.length > 1;
   // The opening tab is decided once by the container (dayInForce); a tab chosen by hand lasts while the screen is
   // mounted, no longer (item 3). A tab that is not (or no longer) on screen falls back to today.
-  const selectedDate = [chosenTab, openingTab].find((d) => d !== null && dates.includes(d)) ?? day.date;
+  const slot = [chosenTab, openingTab].map((key) => slots.find((s) => s.key === key)).find((s) => s !== undefined) ?? slots[0]!;
+  const selectedKey = slot.key;
+  const selectedDate = slot.date;
   const setChosenTab = onChooseTab;
-  const sel = Math.max(0, dates.indexOf(selectedDate));
-  const planned = sel > 0 ? day.chain[sel - 1]! : null;
+  const sel = slots.indexOf(slot);
+  const planned = slot.planned;
 
   // What each date is as the calendar says now (null: not on screen). The facts on screen (dates, times, the names of
   // the days) always follow these; the outfits follow the conditions in force below.
-  const liveRulesOf = (date: string): DayRules | null => {
-    if (date === day.date) return { dayType: day.dayType, festive: day.festive, yomKippur: day.yomKippur };
-    const d = day.chain.find((c) => c.date === date);
-    return d ? { dayType: d.dayType, festive: false, yomKippur: d.yomKippur } : null;
+  const liveRulesOf = (key: string): DayRules | null => {
+    const s = slots.find((x) => x.key === key);
+    if (!s) return null;
+    if (s.planned) return { dayType: s.planned.dayType, festive: s.planned.festive, yomKippur: s.planned.yomKippur };
+    // Tonight is offered only on an ordinary day or once Shabbat or the holiday is over (canPlanAhead).
+    if (s.evening) return { dayType: "weekday", festive: day.dayType === "weekday" && day.festive, yomKippur: false };
+    return { dayType: day.dayType, festive: day.festive, yomKippur: day.yomKippur };
   };
-  const liveOf = (date: string): Conditions => ({
-    weather: date === day.date ? day.weather : (day.chain.find((d) => d.date === date)?.weather ?? null),
-    rules: liveRulesOf(date),
-  });
+  const liveWeatherOf = (key: string): DayWeather | null => {
+    const s = slots.find((x) => x.key === key);
+    return !s ? null : s.planned ? s.planned.weather : s.evening ? day.evening : day.weather;
+  };
+  const liveOf = (key: string): Conditions => ({ weather: liveWeatherOf(key), rules: liveRulesOf(key) });
   // Session-only nudges and swaps (see engine/adjust.ts), per day. Swaps belong to one suggestion: anything that
   // changes the suggestion (a nudge, a skip) clears them, or a swapped shirt would be pasted onto a different outfit.
   const [adjustments, setAdjustments] = useState<Readonly<Record<string, DayAdjustment>>>({});
@@ -266,13 +293,20 @@ export function TodayView({
   const [refresh, setRefresh] = useState(0);
   // The stored occasion, not the one in effect: whether it applies depends on the day's rules, which are in force here.
   const storedOccasion = occasions.byDate[day.date]?.type ?? null;
-  const weatherTriggers = { skips, adjustments, tab: selectedDate, today: day.date, occasion: storedOccasion, refresh };
+  const weatherTriggers = {
+    skips,
+    adjustments,
+    tab: selectedKey,
+    today: slot.evening ? EVENING_TAB : day.date,
+    occasion: storedOccasion && `${storedOccasion}|${notes.occasionFor}`,
+    refresh,
+  };
   const [weatherState, setWeatherState] = useState<WeatherInForce<Conditions>>(() => initialWeatherInForce(weatherTriggers, liveOf));
   const weatherNow = nextWeatherInForce(weatherState, weatherTriggers, liveOf);
   if (weatherNow !== weatherState) setWeatherState(weatherNow);
   const inForceOf = (date: string): Conditions => weatherInForceFor(weatherNow, date, liveOf);
   const rulesOf = (date: string): DayRules => inForceOf(date).rules ?? liveRulesOf(date) ?? { dayType: "weekday", festive: false, yomKippur: false };
-  const rulesList = dates.map(rulesOf);
+  const rulesList = slots.map((s) => rulesOf(s.key));
   const rulesKey = JSON.stringify(rulesList);
   // Whether today's occasion may decide its look now: a weekday, or Shabbat / a holiday after its havdalah (4.5 item 3),
   // by the day type the outfit is planned with.
@@ -285,24 +319,35 @@ export function TodayView({
   // force is put in by planningDays below; `days` keeps the live one for the printed numbers).
   const days = useMemo<DayInput[]>(
     () =>
-      dates.map((date, k) => {
+      slots.map((s, k) => {
+        const { date } = s;
         const rules = rulesList[k]!;
-        const weather = date === day.date ? day.weather : (day.chain.find((d) => d.date === date)?.weather ?? null);
-        // A planned day's tab is planned by Shabbat's or the holiday's rules, never by an occasion (4.5 item 3).
-        return k === 0
-          ? { date, weather, ...rules, occasion: occasionInEffect(occasions.byDate[day.date]?.type, todayOccasion) }
-          : { date, weather, dayType: rules.dayType, yomKippur: rules.yomKippur };
+        const weather = liveWeatherOf(s.key);
+        const stored = occasions.byDate[date]?.type;
+        const meeting = notes.meetings.includes(meetingId(s));
+        if (s.evening) return { date, weather, ...rules, meeting, evening: true, occasion: occasionIsFor(notes, "evening") ? stored : undefined };
+        if (!s.planned)
+          return { date, weather, ...rules, meeting: meeting && occasionMayApply(todayOccasion), occasion: occasionIsFor(notes, "day") ? occasionInEffect(stored, todayOccasion) : undefined };
+        // A phone-free day's tab is planned by Shabbat's or the holiday's rules, never by an occasion (4.5 item 3).
+        return s.planned.kind === "weekday" ? { date, weather, ...rules, meeting, occasion: stored } : { date, weather, dayType: rules.dayType, yomKippur: rules.yomKippur };
       }),
     // rulesKey carries rulesList by value, so a new list with the same rules does not re-plan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dates, rulesKey, day, occasions.byDate, todayOccasion]
+    [slots, rulesKey, day, occasions.byDate, todayOccasion, notes]
   );
   // A planned day's answers go on its date; a day with an occasion records the occasion's context (4.5 item 6).
   const occasion = days[sel]!.occasion ?? null;
+  const meeting = days[sel]!.meeting === true && !occasion;
   const target: FeedbackTarget | undefined =
-    planned || occasion ? { date: selectedDate, dayType: contextTypeOf(days[sel]!) } : undefined;
+    planned || occasion || meeting || slot.evening
+      ? {
+          date: selectedDate,
+          dayType: contextTypeOf(days[sel]!),
+          onStored: slot.evening ? (id) => ahead.updateNotes((n) => ({ ...n, records: [...n.records, id] })) : undefined,
+        }
+      : undefined;
   const failed = failedOn !== null && failedOn === selectedDate;
-  const plannedWeather = days.map((d) => inForceOf(d.date).weather);
+  const plannedWeather = slots.map((s) => inForceOf(s.key).weather);
   const plannedKey = JSON.stringify(plannedWeather);
   const planningDays = useMemo<DayInput[]>(
     () => days.map((d, k) => ({ ...d, weather: plannedWeather[k] ?? null })),
@@ -316,8 +361,8 @@ export function TodayView({
   const scoringWeights = useMemo(() => withSavedPairs(pairWeights, learnedFrom(learnNow)), [pairWeights, learnNow]);
   // A day's taps start from its default (one "dressier" step on a holiday with the observance switch off), so the
   // sheet shows that step as taken and can take it back.
-  const tapsOf = (d: DayInput) => adjustments[d.date] ?? defaultAdjustment(d);
-  const adjustment = tapsOf(days[sel]!);
+  const tapsOf = (k: number) => adjustments[slots[k]!.key] ?? defaultAdjustment(days[k]!);
+  const adjustment = tapsOf(sel);
   // The piece sheet keeps the garment it was opened for, so its title does not change under the closing animation
   // when that garment has just been swapped out.
   const [piece, setPiece] = useState<{ slot: Slot; item: Item } | null>(null);
@@ -350,6 +395,7 @@ export function TodayView({
   };
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [tryOnOpen, setTryOnOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
   // The floating bar's measured height; 0 = not rendered or not measured yet (reset when the bar leaves, so a bar that
   // comes back is never capped against its old height).
   const [barHeight, setBarHeight] = useState(0);
@@ -384,13 +430,19 @@ export function TodayView({
   // worn outfit (see engine learnedAdjustment for why the total and not the taps).
   const learned = useMemo(() => learnedAdjustment(history.samples.map((s) => s.adjustment)), [history.samples]);
   const effectiveByDay = useMemo(
-    () => days.map((d) => combineAdjustments(learned, tapsOf(d))),
+    () => days.map((_, k) => combineAdjustments(learned, tapsOf(k))),
     // tapsOf reads only `adjustments`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [days, learned, adjustments]
   );
   const effective = effectiveByDay[sel]!;
   const locale = i18n.language === "en" ? "en" : "he";
+  /** The holiday a tab is called by: its own day's; tonight is never called by the holiday that ended today. */
+  const holidayOf = (k: number) => {
+    const s = slots[k]!;
+    return s.planned ? s.planned.holiday : s.evening && day.dayType !== "weekday" ? null : day.holiday;
+  };
+  const dayTypeKey = (d: DayInput) => (d.meeting ? "today.plan.whatOption.meeting" : d.evening ? "today.dayType.evening" : `today.dayType.${d.dayType}`);
   /** A day's name in the explanation: the holiday's own name on a Yom Tov, else its day type. */
   const dayLabelOf = (k: number, lng: "he" | "en" = locale) => {
     const d = days[k]!;
@@ -398,9 +450,9 @@ export function TodayView({
     if (d.occasion) return t(`today.occasion.type.${d.occasion}`, { lng });
     // The holiday's name only while the outfit is planned as that holiday: a weekday outfit drawn before the calendar
     // came is not called "for the holiday".
-    const holiday = k === 0 ? day.holiday : (day.chain[k - 1]?.holiday ?? null);
+    const holiday = holidayOf(k);
     // A festive weekday (the switch off) is still called by its holiday's name.
-    return holiday && (d.dayType === "holiday" || d.festive) ? holiday[lng] : t(`today.dayType.${d.dayType}`, { lng });
+    return holiday && !d.meeting && (d.dayType === "holiday" || d.festive) ? holiday[lng] : t(dayTypeKey(d), { lng });
   };
   const dayLabel = dayLabelOf(sel);
 
@@ -411,8 +463,8 @@ export function TodayView({
   const labelHe = (k: number) => {
     const d = days[k]!;
     if (d.occasion) return `${d.date} ${t(`today.occasion.type.${d.occasion}`, { lng: "he" })}`;
-    const holiday = d.dayType === "holiday" || d.festive ? (k === 0 ? day.holiday : (day.chain[k - 1]?.holiday ?? null)) : null;
-    return `${d.date} ${holiday?.he ?? t(`today.dayType.${d.dayType}`, { lng: "he" })}`;
+    const holiday = !d.meeting && (d.dayType === "holiday" || d.festive) ? holidayOf(k) : null;
+    return `${d.date} ${holiday?.he ?? t(dayTypeKey(d), { lng: "he" })}`;
   };
   const keyFor = (k: number, base: TodayPlan) =>
     base.kind === "suggestion" ? `${labelHe(k)}|${base.candidates.slice(0, 8).map((c) => c.outfit_id).join(",")}` : null;
@@ -427,8 +479,9 @@ export function TodayView({
         days: planningDays,
         history,
         adjustments: effectiveByDay,
-        swaps: days.map((d) => swapsByDay[d.date]),
-        views: days.map((d) => viewByDay[d.date]),
+        swaps: slots.map((s) => swapsByDay[s.key]),
+        views: slots.map((s) => viewByDay[s.key]),
+        eveningRecords: notes.records,
         prefer: (k, base) => {
           const key = keyFor(k, base);
           return key ? (answers[key]?.chosen_outfit_id ?? null) : null;
@@ -436,14 +489,14 @@ export function TodayView({
       }),
     // keyFor reads only `days`, `day` and `t`, all listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, scoringWeights, planningDays, day, history, effectiveByDay, swapsByDay, viewByDay, answers, t]
+    [items, scoringWeights, planningDays, day, history, effectiveByDay, swapsByDay, viewByDay, answers, notes, t]
   );
   const selected = plans[sel]!;
   const base = selected.base;
   const plan = selected.plan;
   const dayHistory = selected.history;
   // The forecast the selected day's outfit was planned with: what the stylist is told and the explanation names.
-  const dayWeather = inForceOf(selectedDate).weather;
+  const dayWeather = inForceOf(selectedKey).weather;
   const stylistKey = keyFor(sel, base);
   const stylistInput = useMemo<StylistInput | null>(() => {
     if (base.kind !== "suggestion") return null;
@@ -514,26 +567,54 @@ export function TodayView({
   }, [failed]);
 
   // Each acts on the selected day; the date is read when the action is taken, so a later tab change cannot redirect it.
-  const resetSwaps = (date: string = selectedDate) => setSwapsByDay((cur) => (cur[date] ? { ...cur, [date]: {} } : cur));
+  const resetSwaps = (key: string = selectedKey) => setSwapsByDay((cur) => (cur[key] ? { ...cur, [key]: {} } : cur));
   // Shows another of the day's open looks; null goes back to the first. Swaps belong to the look they were made on.
-  const showLook = (id: string | null, date: string = selectedDate) => {
-    resetSwaps(date);
-    setViewByDay((cur) => (cur[date] === id ? cur : { ...cur, [date]: id }));
+  const showLook = (id: string | null, key: string = selectedKey) => {
+    resetSwaps(key);
+    setViewByDay((cur) => (cur[key] === id ? cur : { ...cur, [key]: id }));
   };
   const adjust = (a: Adjust) => {
     // A nudge asks for different looks: start again from the first of the new list.
     showLook(null);
     setAdjustments((cur) => {
-      const now = cur[selectedDate] ?? defaultAdjustment(days[sel]!);
+      const now = cur[selectedKey] ?? defaultAdjustment(days[sel]!);
       return {
         ...cur,
-        [selectedDate]: { temp_steps: now.temp_steps + ADJUST[a].temp_steps, formality_steps: now.formality_steps + ADJUST[a].formality_steps },
+        [selectedKey]: { temp_steps: now.temp_steps + ADJUST[a].temp_steps, formality_steps: now.formality_steps + ADJUST[a].formality_steps },
       };
     });
   };
   const resetAdjust = () => {
     showLook(null);
-    setAdjustments((cur) => ({ ...cur, [selectedDate]: NO_ADJUSTMENT }));
+    setAdjustments((cur) => ({ ...cur, [selectedKey]: NO_ADJUSTMENT }));
+  };
+  /** Notes or removes a tab's meeting. An occasion or "nothing special" takes a meeting's place. */
+  const noteMeeting = (s: Parameters<typeof meetingId>[0], on: boolean) => {
+    const id = meetingId(s);
+    ahead.updateNotes((n) => (on === n.meetings.includes(id) ? n : { ...n, meetings: on ? [...n.meetings, id] : n.meetings.filter((m) => m !== id) }));
+  };
+  /** Sets (null: clears) the occasion of the tab on screen, and notes whose part of today it is. */
+  const chooseOccasion = (type: OccasionType | null) => {
+    // With no "tonight" tab an occasion is the whole day's, so one set in the morning is there in the evening too.
+    if (!planned) ahead.updateNotes((n) => ({ ...n, occasionFor: type && eveningTab ? (slot.evening ? "evening" : "day") : null }));
+    noteMeeting(slot, false);
+    occasions.choose(selectedDate, type);
+  };
+  /** The answer to "what are you getting ready for?": its tab and what is on. */
+  const planFor = (when: PlanWhen, what: PlanWhat) => {
+    setPlanOpen(false);
+    const date = when === "tomorrow" ? ahead.tomorrow : day.date;
+    if (!date) return;
+    const key = when === "evening" ? EVENING_TAB : date;
+    const answer = answerOf(when, what, notes, storedOccasion);
+    if (when !== "now") ahead.start();
+    ahead.updateNotes((n) => ({ ...n, occasionFor: answer.occasionFor }));
+    noteMeeting({ date, evening: when === "evening" }, what === "meeting");
+    if (answer.occasion !== undefined) occasions.choose(date, answer.occasion);
+    showLook(null, key);
+    // A new answer starts over: no entry is the day's own default (defaultAdjustment).
+    setAdjustments(({ [key]: _taps, ...others }) => others);
+    onChooseTab(key);
   };
   const skip = () => {
     if (plan.kind !== "suggestion") return Promise.resolve();
@@ -571,8 +652,8 @@ export function TodayView({
 
   // The selected day's live forecast: every temperature the screen prints is this one (the numbers are facts); only the
   // outfit stays as it was planned (dayWeather).
-  const liveSelWeather = liveOf(selectedDate).weather;
-  const template = outfit ? explainOutfit(t, { weather: liveSelWeather, dayType: days[sel]!.dayType, occasion: occasion ?? undefined }, outfit, dayLabel) : null;
+  const liveSelWeather = liveWeatherOf(selectedKey);
+  const template = outfit ? explainOutfit(t, { weather: liveSelWeather, dayType: days[sel]!.dayType, occasion: occasion ?? (meeting ? "meeting" : undefined), evening: slot.evening }, outfit, dayLabel) : null;
   // The stylist's sentence replaces the template lead only for the outfit it actually chose (not after a swap), and
   // only while the forecast it was told is still the live one: its words may carry the older numbers.
   const explanation =
@@ -605,8 +686,8 @@ export function TodayView({
     : [];
   const heroPieces = ordered.map((p) => `${typeOf(p.subcategory)} ${p.name}`).join(", ");
   // A planned day's flat-lay is named by its tab ("For Shabbat: ..."), not as today's outfit.
-  const heroLabel = planned
-    ? t("today.heroLabelPlanned", { tab: t(tabKey(tabLabels[sel - 1]!)), pieces: heroPieces })
+  const heroLabel = sel > 0
+    ? t("today.heroLabelPlanned", { tab: t(tabKeys[sel]!.labelKey), pieces: heroPieces })
     : t("today.heroLabel", { pieces: heroPieces });
 
   const openPiece = (slot: Slot) => {
@@ -625,7 +706,7 @@ export function TodayView({
   const statuses: StatusItem[] = [];
   if (plan.kind === "worn") {
     const record = plan.record;
-    const wornMessage = planned ? t(plannedKeys(planned.kind).worn) : t("today.status.worn");
+    const wornMessage = t(planned ? plannedKeys(planned.kind).worn : slot.evening ? "today.status.wornEvening" : "today.status.worn");
     statuses.push({ key: "worn", variant: "ok", message: wornMessage, action: { label: t("today.undo"), onPress: () => void actions.undo(record).then(() => requestFocus("undo")) } });
     if (laundered && laundered.wearId === record.wearId && laundered.itemIds.length > 0) {
       const ids = laundered.itemIds;
@@ -701,15 +782,19 @@ export function TodayView({
     ) : null;
   // What is on the day (4.5 item 2): first among the status lines, with its label and, unless set by hand, where it
   // came from; "cancel" clears it. A failed write takes its place, with "try again" (item 4).
-  // Only where an occasion can apply: today, on a weekday or after the day's havdalah (4.5 items 1 and 3).
-  const occasionChoosable = !planned && occasionMayApply(todayOccasion);
-  const occasionRow = occasionChoosable ? (occasions.byDate[selectedDate] ?? null) : null;
+  // Only where an occasion can apply: today, on a weekday or after the day's havdalah (4.5 items 1 and 3), tonight, or
+  // an ordinary tomorrow.
+  const occasionChoosable = planned ? planned.kind === "weekday" : slot.evening || occasionMayApply(todayOccasion);
+  const occasionHere = planned !== null || occasionIsFor(notes, slot.evening ? "evening" : "day");
+  const occasionRow = occasionChoosable && occasionHere ? (occasions.byDate[selectedDate] ?? null) : null;
   const occasionFailed = occasionChoosable && occasions.failed?.date === selectedDate ? occasions.failed : null;
   const occasionText = occasionRow
     ? [t(`today.occasion.type.${occasionRow.type}`), occasionRow.label, occasionRow.source === "calendar" ? t("today.occasion.fromCalendar") : undefined]
         .filter((part): part is string => Boolean(part))
         .reduce((first, second) => t("today.timesJoin", { first, second }))
-    : null;
+    : meeting
+      ? t("today.plan.whatOption.meeting")
+      : null;
   const occasionLine = occasionFailed ? (
     <StatusLine variant="error" message={t("today.occasion.failed")} action={{ label: t("common.retry"), onPress: occasionFailed.retry }} />
   ) : occasionText ? (
@@ -719,9 +804,9 @@ export function TodayView({
       action={{
         label: t("today.occasion.cancel"),
         // The visible word is the screen's usual "cancel"; the name says what it cancels.
-        accessibilityLabel: occasionRow ? t("today.occasion.cancelLabel", { type: t(`today.occasion.type.${occasionRow.type}`) }) : undefined,
+        accessibilityLabel: occasionRow ? t("today.occasion.cancelLabel", { type: t(`today.occasion.type.${occasionRow.type}`) }) : t("today.occasion.cancelLabel", { type: occasionText }),
         onPress: () => {
-          occasions.choose(selectedDate, null);
+          chooseOccasion(null);
           focusTune();
         },
       }}
@@ -740,8 +825,8 @@ export function TodayView({
   const plannedSelWeather = dayWeather;
   // The same for the calendar: it arrived after the outfit was drawn and gives the day rules the outfit breaks
   // (today turned out to be a holiday, or Yom Kippur). Judged on the live rules with the live forecast.
-  const liveSelRules = liveRulesOf(selectedDate);
-  const plannedSelRules = inForceOf(selectedDate).rules;
+  const liveSelRules = liveRulesOf(selectedKey);
+  const plannedSelRules = inForceOf(selectedKey).rules;
   const liveSelDay: DayInput | null = liveSelRules ? { ...days[sel]!, ...liveSelRules, weather: liveSelWeather } : null;
   // Not memoized: the engine is asked only while the two differ, which is rare and brief.
   const calendarOutdated =
@@ -859,13 +944,24 @@ export function TodayView({
 
   // The day tabs (DESIGN.md "שלב 4.1" item 2): today, then each planned day. Moving between them with the keyboard
   // keeps focus on the tab (TextTabs stays mounted in one place in every state, see the layouts below).
-  const dayTabs = hasTabs ? <DayTabs day={day} value={selectedDate} onChange={setChosenTab} inset={desktop ? 0 : layout.gutter} idPrefix={DAY_TABS} /> : null;
+  const planButton = ahead.available ? <Button variant="text" label={t("today.plan.entry")} onPress={() => setPlanOpen(true)} disabled={busy} /> : null;
+  const dayTabs = hasTabs ? (
+    <DayTabs
+      day={{ date: day.date, chain: day.chain, eveningTab }}
+      value={selectedKey}
+      onChange={setChosenTab}
+      inset={desktop ? 0 : layout.gutter}
+      idPrefix={DAY_TABS}
+      trailing={planButton}
+    />
+  ) : null;
   // A planned day's own forecast, named by its day (item 8). Mobile: it opens the measured block above the hero,
   // inside the day's panel, held on the today tab too so a tab change does not move the hero by a line's height.
-  const plannedForecast = planned ? <PlannedForecastLine planned={planned} /> : null;
+  const forecastOf = slot.evening ? { date: day.date, dayType: "weekday" as const, weather: day.evening, evening: true } : planned;
+  const plannedForecast = forecastOf ? <PlannedForecastLine planned={forecastOf} /> : null;
   const forecastSlot = hasTabs ? (
     <View className="mt-4 px-5">
-      <PlannedForecastLine planned={planned} />
+      <PlannedForecastLine planned={forecastOf} />
     </View>
   ) : null;
 
@@ -965,10 +1061,10 @@ export function TodayView({
   // A tab change cross-fades the two looks in motion.state (item 3). Their status lines can differ in height, so the
   // hero keeps the size it had for the duration and takes its new size when the old look is gone: the outgoing
   // garments never move. Layout state on purpose: the fade itself runs on shared values inside FlatLay.
-  const [shownTab, setShownTab] = useState(selectedDate);
+  const [shownTab, setShownTab] = useState(selectedKey);
   const [heldSize, setHeldSize] = useState<{ max: number | undefined; card: number | null } | null>(null);
-  if (shownTab !== selectedDate) {
-    setShownTab(selectedDate);
+  if (shownTab !== selectedKey) {
+    setShownTab(selectedKey);
     if (!reduceMotion) setHeldSize({ max: measuredMax, card: cardWidth });
   }
   useEffect(() => {
@@ -995,7 +1091,7 @@ export function TodayView({
             // A skip, an undo or a browse replaces the whole look at once (the swipe animates the change itself).
             instantKey={`${dayHistory.today.length}|${plan.kind === "suggestion" ? plan.browse.index : ""}`}
             // A tab change replaces the whole outfit in place: a still cross-fade (DESIGN.md "שלב 4.1" item 3).
-            fadeKey={selectedDate}
+            fadeKey={selectedKey}
             radius={desktop || card ? "md" : "none"}
             accessibilityLabel={heroLabel}
             contentStyle={swipe.style}
@@ -1024,7 +1120,7 @@ export function TodayView({
   ) : null;
 
   // The legend changes with the day's tab: a still fade, like the garments (item 3). Plain on a day without tabs.
-  const legend = hasTabs && captions ? <CrossFade swapKey={selectedDate}>{captions}</CrossFade> : captions;
+  const legend = hasTabs && captions ? <CrossFade swapKey={selectedKey}>{captions}</CrossFade> : captions;
   // "On a figure" (DESIGN.md "שלב 5.3" item 1): a text button under the legend, on the outfit as shown (after swaps),
   // suggested or worn. Absent when the outfit cannot be drawn (no shoes on Yom Kippur, incomplete): the server needs
   // a top, bottom and shoes. It sits below the hero and legend, so the flat-lay's measured space is untouched.
@@ -1041,8 +1137,10 @@ export function TodayView({
   const legendBlock = legend ? (
     <View>
       <View nativeID={FOCUS_LEGEND}>{legend}</View>
-      {looksButton || tryOnGarments ? (
+      {looksButton || tryOnGarments || (planButton && !hasTabs) ? (
         <View className="flex-row flex-wrap items-start" style={{ columnGap: 16 }}>
+          {/* Before the tabs' hour the question waits here, so the morning's flat-lay keeps its height. */}
+          {hasTabs ? null : planButton}
           {looksButton}
           {tryOnGarments ? <Button variant="text" label={t("tryon.entry")} onPress={() => setTryOnOpen(true)} /> : null}
         </View>
@@ -1093,7 +1191,7 @@ export function TodayView({
           <View style={{ flex: 1 }} nativeID={FOCUS_WEAR}>
             <Button
               variant="primary"
-              label={planned ? t(plannedKeys(planned.kind).wear) : t("today.wearing")}
+              label={t(planned ? plannedKeys(planned.kind).wear : slot.evening ? "today.wearEvening" : "today.wearing")}
               onPress={wear}
               disabled={busy}
               fullWidth
@@ -1160,11 +1258,11 @@ export function TodayView({
             const corrected = correctedPieces(shownItems, piece.item.id, o);
             const record = plan.record;
             void actions
-              .correct(record, asCandidate(corrected, plan.req, scoringWeights, selected.pool), "swap", effective, { date: record.date, dayType: contextTypeOf(days[sel]!) })
+              .correct(record, asCandidate(corrected, plan.req, scoringWeights, selected.pool), "swap", effective, { ...target, date: record.date, dayType: contextTypeOf(days[sel]!) })
               .then(() => requestFocus("wear"));
             return;
           }
-          setSwapsByDay((cur) => ({ ...cur, [selectedDate]: { ...cur[selectedDate], [piece.slot]: o.id } }));
+          setSwapsByDay((cur) => ({ ...cur, [selectedKey]: { ...cur[selectedKey], [piece.slot]: o.id } }));
         }}
         onOpenItem={(id) => {
           setPieceOpen(false);
@@ -1193,13 +1291,13 @@ export function TodayView({
         onAdjust={adjust}
         onReset={resetAdjust}
         occasion={occasion}
-        occasionTitle={t("today.occasion.title")}
+        occasionTitle={t(planned ? "today.occasion.titleTomorrow" : slot.evening ? "today.occasion.titleEvening" : "today.occasion.title")}
         onOccasion={
           occasionChoosable
             ? (type) => {
                 setAdjustOpen(false);
                 showLook(null);
-                occasions.choose(selectedDate, type);
+                chooseOccasion(type);
               }
             : undefined
         }
@@ -1212,6 +1310,15 @@ export function TodayView({
             : undefined
         }
         busy={busy}
+      />
+      <PlanSheet
+        open={planOpen}
+        onClose={() => setPlanOpen(false)}
+        current={slot.evening ? "evening" : planned ? "tomorrow" : "now"}
+        tomorrow={ahead.tomorrow !== null}
+        weekday={day.weekday}
+        clock={clock}
+        onChoose={planFor}
       />
     </>
   );
@@ -1237,7 +1344,7 @@ export function TodayView({
                   {dayTabs}
                 </View>
               ) : null}
-              <TabPanel idPrefix={DAY_TABS} selectedKey={selectedDate} active={hasTabs}>
+              <TabPanel idPrefix={DAY_TABS} selectedKey={selectedKey} active={hasTabs}>
                 <Reveal index={1}>{hero ?? placeholder ?? empty}</Reveal>
               </TabPanel>
             </View>
@@ -1305,7 +1412,7 @@ export function TodayView({
               <View className="mt-6">{dayTabs}</View>
             </View>
           ) : null}
-          <TabPanel idPrefix={DAY_TABS} selectedKey={selectedDate} active={hasTabs}>
+          <TabPanel idPrefix={DAY_TABS} selectedKey={selectedKey} active={hasTabs}>
             {outfit ? (
               <>
                 <Reveal index={1}>

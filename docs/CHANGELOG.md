@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-23 (What are you getting ready for?)
+
+- Roy asked to write to the app what he has on and get a suggestion, and, when he opens it later than the morning, to choose what he is preparing for: tomorrow, a date tonight, a meeting.
+- From 12:00 Today has the tabs "today", "tonight" and "tomorrow", each with its own look, forecast (tonight: 18:00-23:00) and wear record. "What are you getting ready for?" opens a sheet with a text field and two rows of chips; the text ("date tonight", "פגישה מחר") marks the chips as it is typed. Before noon the button sits under the garment list. The text is read on the device: no AI call, no cost, not stored.
+- A meeting has its own rules (`MEETING_RULES`: the interview's garments at formality 5-7), because one formality step up from a weekday still offered a T-shirt. It is recorded as a weekday.
+- The database keeps one occasion and one wear list per date, so which of today's are the evening's, and where a meeting is, stays on the device (`fitcheck:ahead:v1`). No schema change. On another device tonight's outfit reads as today's.
+- Not offered on a day with candle lighting (it has its own tabs), nor during Shabbat or a holiday.
+- The adjustment line reads "Adjusted:" instead of "Adjusted for today:", since it may be tomorrow's.
+- Look at: `apps/mobile/src/features/today/planAhead.ts`, `readPlan.ts`, `PlanSheet.tsx`, `MEETING_RULES` in `packages/engine/src/config.ts`. DESIGN.md "שלב 4.31", PRD 7.1. Checked in a local web export with a stubbed server; not on a phone.
+
 ## 2026-12-21 (A wide winter day no longer leaves Today empty)
 
 - Roy's Today on 2026-12-21 said "no suggestion for today" (Tel Aviv, feels like 3-19C, weekday). The top, trousers and shoes must cover the whole day within the slack (4C cold, 2C warm), and on a 16-degree swing no shoe did: the hiking boots (rated to 15C) miss the afternoon, every sneaker and the loafers (rated from 8-12C) miss the morning, and both Derbys sit above the weekday band. An empty shoe slot meant no outfit at all.
