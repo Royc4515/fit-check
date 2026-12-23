@@ -8,7 +8,7 @@ if(process.argv[2]==='session'){console.log(JSON.stringify(session));process.exi
 http.createServer((q,r)=>{const u=new URL(q.url,'http://x'),one=(q.headers.accept||'').includes('pgrst.object');console.log(q.method,q.url.slice(0,120));
  const J=(x,s=200)=>{r.writeHead(s,{'content-type':'application/json'});r.end(JSON.stringify(x))};
  q.resume();
- if(u.pathname.startsWith('/r2/')||u.pathname.startsWith('/storage/')){const f='/tmp/pics/'+u.pathname.split('/').pop().replace(/\.\w+$/,'')+'.webp';if(fs.existsSync('/tmp/nopics')||!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':'image/webp','cache-control':'public, max-age=31536000, immutable'});return r.end(fs.readFileSync(f));}
+ if(u.pathname.startsWith('/r2/')||u.pathname.startsWith('/storage/')){const f='/tmp/pics/'+u.pathname.split('/').pop().replace(/\.\w+$/,'')+'.webp';const at=w.findIndex(i=>u.pathname.includes(i.id));if(fs.existsSync('/tmp/nopics')||!fs.existsSync(f)||(at%10===5&&(u.pathname.startsWith('/r2/')||at%20===5))){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':'image/webp','cache-control':'public, max-age=31536000, immutable'});return r.end(fs.readFileSync(f));}
  if(u.pathname.startsWith('/auth'))return J(u.pathname.endsWith('/user')?user:session);
  if(u.pathname.startsWith('/functions'))return J({ok:false},500);
  const t=u.pathname.slice(9);

@@ -30,8 +30,13 @@ P
 own=$(adb shell stat -c %u:%g /data/data/$pkg | tr -d '\r'); adb shell rm -f $db-journal $db-wal $db-shm; adb push /tmp/RK $db >/dev/null; adb shell chown $own $db; adb shell restorecon $db
 pics(){ grep -c "GET /r2/$1" /tmp/stub.log; }
 count(){ echo "== $1: light $(pics t/) (different $(grep -o 'GET /r2/t/[^ ]*' /tmp/stub.log | sort -u | wc -l)), full $(pics c/)"; adb shell dumpsys meminfo $pkg | grep -E 'TOTAL PSS|Graphics:|Native Heap:' | head -3; }
-: > /tmp/stub.log; go 5; count "5 s after a first start"; sleep 40; alive today; count "45 s"; shot today-first
-adb shell run-as $pkg true 2>/dev/null; adb shell "du -sh /data/data/$pkg/cache/*; ls /data/data/$pkg/cache | grep -c picture-"
+count(){ echo "== $1: r2 $(grep -a 'GET /r2/t/' /tmp/stub.log | sort -u | wc -l) of $(grep -ac 'GET /r2/t/' /tmp/stub.log), storage $(grep -a 'GET /storage' /tmp/stub.log | sort -u | wc -l) of $(grep -ac 'GET /storage' /tmp/stub.log), full $(grep -ac 'GET /r2/c/' /tmp/stub.log)"; }
+: > /tmp/stub.log; go 45; alive online; count "online, 11 files gone from r2 and 6 of them from both"; shot today-first
+adb shell am force-stop $pkg; adb shell rm -rf /data/data/$pkg/cache/image_manager_disk_cache; adb reverse --remove-all; : > /tmp/stub.log
+go 25; alive offline; ui 12; shot offline; count "no connection"
+adb shell input keyevent HOME; sleep 3; adb reverse tcp:54321 tcp:54321; go 50; alive back-online; count "back with a connection"; shot back-online
+adb shell input keyevent HOME; sleep 3; : > /tmp/stub.log; go 15; count "to the screen again"
+adb shell "ls /data/data/$pkg/cache | grep -c picture-"
 adb shell am force-stop $pkg; touch /tmp/nopics; : > /tmp/stub.log
 go 20; alive second; count "second start, the server has no pictures"; shot today-second
 open wardrobe; adb shell input swipe 540 1700 540 500 300; sleep 2; shot wardrobe-scrolled; open outfits; count "after wardrobe and outfits"
