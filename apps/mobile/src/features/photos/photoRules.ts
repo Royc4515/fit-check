@@ -58,12 +58,14 @@ export function addShots(batch: readonly PickedAsset[], added: readonly PickedAs
 export type SharedPayload = { contentType?: string | null; contentUri?: string | null };
 
 /**
- * The images among what another app shared, at most `max` of them, and how many were left out by that limit. A text or
- * a link that came along with a photo (WhatsApp, a shop's page) is ignored.
+ * The images among what another app shared, at most `max` of them, how many were left out by that limit, and how many
+ * files are not photos (`other`: Android lets a mixed selection through). A text or a link that came along with a photo
+ * (WhatsApp, a shop's page) is ignored.
  * don't touch / the slashes: Android builds the address with `File.toURI()`, which writes `file:/data/...`, and the
  * image tools read only `file:///data/...`.
  */
-export function sharedImages(payloads: readonly SharedPayload[], max: number = MAX_PHOTOS): { uris: string[]; dropped: number } {
+export function sharedImages(payloads: readonly SharedPayload[], max: number = MAX_PHOTOS): { uris: string[]; dropped: number; other: number } {
   const all = payloads.flatMap((p) => (p.contentType === "image" && p.contentUri ? [p.contentUri.replace(/^file:\/(?!\/)/, "file:///")] : []));
-  return { uris: all.slice(0, max), dropped: Math.max(0, all.length - max) };
+  const other = payloads.filter((p) => p.contentType === "video" || p.contentType === "audio" || p.contentType === "file").length;
+  return { uris: all.slice(0, max), dropped: Math.max(0, all.length - max), other };
 }

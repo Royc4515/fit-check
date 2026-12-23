@@ -301,11 +301,16 @@ export function IntakeView({ userId }: { userId: string }) {
   // Shots wait here until the user adds them, so several garments can be shot in a row before anything runs.
   const [shots, setShots] = useState<PickedAsset[]>([]);
   // Photos sent here from another app wait in the same tray: nothing runs, and nothing is paid for, before "add".
-  const [sharedNote, setSharedNote] = useState<{ failed: number; dropped: number } | null>(null);
-  useSharedPhotos(({ photos, failed, dropped }) => {
+  const [sharedNote, setSharedNote] = useState<{ failed: number; dropped: number; other: number } | null>(null);
+  const { reading: readingShared } = useSharedPhotos(({ photos, failed, dropped, other }) => {
     const over = Math.max(0, photos.length - shotsLeft(shots.length));
     setShots((all) => addShots(all, photos));
-    setSharedNote({ failed, dropped: dropped + over });
+    // Added up: a second share may arrive while the first is read, and its line must not hide the first one's.
+    setSharedNote((note) => ({
+      failed: (note?.failed ?? 0) + failed,
+      dropped: (note?.dropped ?? 0) + dropped + over,
+      other: (note?.other ?? 0) + other,
+    }));
   });
   // A reload mid-intake would lose photos in flight, shots not yet added and reviews not yet saved: the automatic
   // updater offers instead.
@@ -496,6 +501,8 @@ export function IntakeView({ userId }: { userId: string }) {
               />
             </View>
           ) : null}
+          {readingShared ? <StatusLine variant="info" message={t("intake.shared.reading")} /> : null}
+          {sharedNote && sharedNote.other > 0 ? <StatusLine variant="info" message={t("intake.shared.other", { count: sharedNote.other })} /> : null}
           {sharedNote && sharedNote.failed > 0 ? <StatusLine variant="error" message={t("intake.shared.failed", { count: sharedNote.failed })} /> : null}
           {sharedNote && sharedNote.dropped > 0 ? (
             <StatusLine variant="info" message={t("intake.shared.dropped", { count: sharedNote.dropped, max: MAX_PHOTOS })} />

@@ -81,7 +81,8 @@
           "ios": { "enabled": false },
           "android": { "enabled": true, "singleShareMimeTypes": ["image/*"], "multipleShareMimeTypes": ["image/*"] }
         }
-      ]
+      ],
+      "./plugins/withFreshShares.js"
     ],
     "experiments": {
       "typedRoutes": true

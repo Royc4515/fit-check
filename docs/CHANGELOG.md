@@ -5,6 +5,7 @@
 - Roy asked for features that use the phone's system. Photos shared from the gallery or WhatsApp to Fit Check open Add clothes and wait in the tray of shots, up to 10. Nothing is uploaded or paid for before "add".
 - New dependency: `expo-sharing` (Expo's own). Its receiving side is marked experimental by Expo. Android only; the iPhone side needs a second signed program in the app, so it is off in `app.json`.
 - `features/photos/useSharedPhotos.native.ts` reads the share, `sharedImages` (tested) picks the images, `nativeRedirect` sends the share's address to `/intake`.
+- An independent check before the merge found, and this fixes: a share that arrived after Android had stopped the app in the background, or before sign-in, landed on Today with no sign of the photos (`ShareBridge`); after such a stop an old share came back, with a second paid run if added again (`plugins/withFreshShares.js`); a second share during the reading of the first was lost; photos were decoded at full size; files that are not photos were dropped without a word.
 - Look at: on an Android phone, gallery, Share, Fit Check. Not verified: a real phone.
 
 ## 2026-12-23 (The app as a file: Android APK and iPhone IPA)

@@ -63,11 +63,12 @@ describe("sharedImages", () => {
     expect(sharedImages([image(1), { contentType: "image", contentUri: "file:///data/2.jpg" }])).toEqual({
       uris: ["file:///data/cache/1.jpg", "file:///data/2.jpg"],
       dropped: 0,
+      other: 0,
     });
   });
-  it("ignores a caption, a link, a video and an image that could not be copied", () => {
+  it("ignores a caption, a link and an image that could not be copied, and counts a video", () => {
     const rest = [{ contentType: "text", contentUri: null }, { contentType: "website", contentUri: "https://x.co" }, { contentType: "video", contentUri: "file:/v.mp4" }, { contentType: "image", contentUri: null }, {}];
-    expect(sharedImages(rest)).toEqual({ uris: [], dropped: 0 });
+    expect(sharedImages(rest)).toEqual({ uris: [], dropped: 0, other: 1 });
   });
   it("takes at most the limit and counts the rest", () => {
     const { uris, dropped } = sharedImages(Array.from({ length: MAX_PHOTOS + 3 }, (_, i) => image(i)));

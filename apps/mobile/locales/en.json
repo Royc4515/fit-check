@@ -791,6 +791,9 @@
     },
     "retakeFromGallery": "Another photo from gallery",
     "shared": {
+      "reading": "Reading the photos you shared…",
+      "other_one": "Only photos can be added. One file was left out.",
+      "other_other": "Only photos can be added. {{count}} files were left out.",
       "failed_one": "One photo you shared could not be read. Try sharing it again.",
       "failed_other": "{{count}} photos you shared could not be read. Try sharing them again.",
       "dropped_one": "Up to {{max}} photos at a time. One photo was left out.",

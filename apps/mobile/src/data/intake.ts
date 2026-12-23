@@ -23,7 +23,7 @@ import { isPreview, PreviewReadOnlyError } from "./preview";
  * Long edge of the photo sent for detection and cropped from. 1600 keeps small details (logos, collars) for the
  * crops while uploads stay around 300-500KB instead of 4-8MB.
  */
-const MAX_EDGE = 1600;
+export const MAX_EDGE = 1600;
 /**
  * Below this long edge a photo cannot show weave or yarn: Roy's first test photos were ~200 px and every fabric
  * came back wrong. The app still runs them, but says why the result will be rough.
