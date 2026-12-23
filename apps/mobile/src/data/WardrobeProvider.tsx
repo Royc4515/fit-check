@@ -38,8 +38,8 @@ const RemovedContext = createContext<RemovedSlot>([null, () => {}]);
 export function WardrobeProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const [state, setState] = useState<WardrobeState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  /** Reads that failed in a row; 0 once one has landed. */
-  const [failures, setFailures] = useState(0);
+  /** How many reads failed in a row, and which was the last of them; count 0 once one has landed. */
+  const [failed, setFailed] = useState({ count: 0, attempt: -1 });
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const patch = useCallback(
     (fn: (data: WardrobeData) => WardrobeData) =>
@@ -64,14 +64,14 @@ export function WardrobeProvider({ userId, children }: { userId: string; childre
         void writeWardrobeCache(userId, fresh);
         if (!active) return;
         setState({ status: "ready", ...fresh, stale: false, reload, patch });
-        setFailures(0);
+        setFailed({ count: 0, attempt });
         // The server has just answered, so pictures that failed without a connection can be had now.
         retryLostPictures();
       } catch (error) {
         console.error("Wardrobe load failed", error);
         if (!active) return;
         setState((prev) => (prev.status === "ready" ? prev : { status: "error", reload }));
-        setFailures((n) => n + 1);
+        setFailed((f) => ({ count: f.count + 1, attempt }));
       }
     })();
     return () => {
@@ -82,21 +82,25 @@ export function WardrobeProvider({ userId, children }: { userId: string; childre
   // Opened without a connection, the stored copy stays on screen. It is read again after a while, because a connection
   // that comes back while the app is open (flight mode turned off from the shade) tells the app nothing, and at once when
   // the app comes back to the screen.
-  const stale = state.status === "ready" && state.stale;
+  // The same goes for the error screen, where there is no stored copy.
+  const unread = state.status === "error" || (state.status === "ready" && state.stale);
+  // Not while a read is under way: a slow one would be dropped and started over, and might never land.
+  const waitMs = unread && failed.count > 0 && failed.attempt === attempt ? rereadDelayMs(failed.count) : null;
   useEffect(() => {
-    if (!stale || failures === 0) return;
-    const timer = setTimeout(reload, rereadDelayMs(failures));
+    if (waitMs === null) return;
+    const timer = setTimeout(reload, waitMs);
     return () => clearTimeout(timer);
-  }, [stale, failures, reload]);
+    // `attempt`: two waits in a row can be equally long.
+  }, [waitMs, attempt, reload]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
       if (next !== "active") return;
-      if (stale) reload();
+      if (unread) reload();
       // With the wardrobe already read, nothing else would ask for a picture that failed since.
       else retryLostPictures();
     });
     return () => sub.remove();
-  }, [stale, reload]);
+  }, [unread, reload]);
 
   // Not from the stored copy: it can name pictures that were replaced since, and the real list is a moment away.
   usePicturesOnPhone(state.status === "ready" && !state.stale ? state.items : null);

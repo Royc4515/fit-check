@@ -61,9 +61,8 @@ const usePictureRound = () => useSyncExternalStore(onPictureRound, pictureRound,
  * The address to give an `<Image>` for a stored garment, and the `onError` that moves it to the Supabase copy when the
  * R2 copy cannot be read. Call it unconditionally (it is a hook); a null path gives a null uri.
  *
- * Failure modes: both copies missing leaves the image on the fallback address, where expo-image shows nothing; the
- * caller's own placeholder decides what the user sees. It is asked for again in the next round (`pictureRetry.ts`),
- * where a build with one address only shows it when its view is next mounted: the address does not change.
+ * Failure modes: with no address left the uri is null until the next round (`pictureRetry.ts`), and the caller shows
+ * its own placeholder.
  */
 export function useCutoutSource(path: string | null | undefined): { uri: string | null; onError: () => void } {
   const [failure, setFailure] = useState<SourceFailure | null>(null);
@@ -71,7 +70,10 @@ export function useCutoutSource(path: string | null | undefined): { uri: string 
   if (!path) return { uri: null, onError: noop };
   const urls = cutoutSources(path);
   return {
-    uri: shownUri(urls, failure, round),
+    // don't touch / null, so that the `<Image>` is unmounted: on the web, one with a transition keeps the elements that
+    // failed, brings the old one back for a new attempt and never reports again: a tile stayed blank for good
+    // (independent check, 2026-12-23).
+    uri: failure?.primary === urls.primary && failure.lostIn === round ? null : shownUri(urls, failure, round),
     onError: () => {
       const next = afterFailure(urls, failure, round);
       if (next.lostIn !== null) pictureWasLost();
