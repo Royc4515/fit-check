@@ -8,6 +8,7 @@
 - New direct dependency: `expo-file-system` (Expo's own; it was already in the app through `expo`).
 - Weighed and left out: a full copy of the database on the phone with two-way sync. The garments' details are already stored on the phone; what was slow was the pictures.
 - Known and left: the phone may empty this store when it runs out of space, and an iPhone drops what is a week old; the next opening brings it back.
+- Checked on an Android emulator with the signed-in app and a stand-in server: 108 garments, each picture asked for once in the first 45 seconds; after a restart with a server that had no pictures, Today and the wardrobe showed all of theirs and asked for none. Memory rose by about 17 MB. Not checked: a real phone, an iPhone.
 - Look at: open the app once on a connection, wait half a minute, turn on flight mode and open it again.
 
 ## 2026-12-23 (Light pictures)
