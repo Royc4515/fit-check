@@ -361,7 +361,7 @@ export function FlatLay({
               key={`${arrangement}-${p.slot}`}
               piece={p}
               place={place}
-              sharp={needsFullCutout(measured ? longEdge(place, frameWidth) : null, PixelRatio.get())}
+              sharp={needsFullCutout(measured ? longEdge(place, frameWidth) : null, PixelRatio.get(), p.item.thumb_path ?? null)}
               instantKey={instantKey}
               fadeKey={fadeKey}
               onPress={onPressPiece}

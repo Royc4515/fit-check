@@ -11,7 +11,7 @@ Every call to a model provider goes through this folder. Edge Functions never ca
 | `anthropic.ts` | `styleOutfit`: picks one of at most 8 engine candidates and explains it in Hebrew and English | `claude-sonnet-5-5` | `style-outfit` |
 | `stylist-persona.ts` | `STYLIST_SYSTEM`: the stylist's Hebrew system prompt, kept apart so tone can change without touching the call | - | `anthropic.ts` |
 | `background.ts` | `removeBackground`: Cloudflare first, Modal as fallback; logs each provider it called; reasons `not_configured`, `cutout_monthly_limit`, `ai_failed` | - | `intake-cutout`, `mcp` (intake, `item_recut`, redraw) |
-| `cloudflare.ts` | `cutoutCloudflare`: background removal on the `fit-check-cutout` Worker (Cloudflare Images segment, trim, 400 px thumbnail); `MONTHLY_CLOUDFLARE_CUTOUTS` (2,400), `cloudflareAllows` | `cf-images-segment-foreground`, Worker in `/worker/cloudflare` | `background.ts` |
+| `cloudflare.ts` | `cutoutCloudflare`: background removal on the `fit-check-cutout` Worker (Cloudflare Images segment, trim, light picture); `MONTHLY_CLOUDFLARE_CUTOUTS` (2,400), `cloudflareAllows` | `cf-images-segment-foreground`, Worker in `/worker/cloudflare` | `background.ts` |
 | `modal.ts` | `cutout`: background removal on the Modal worker (BiRefNet, SAM 2 to keep the front garment) | worker in `/worker` | `background.ts` |
 | `tryon.ts` | `renderOutfit`, `renderFigure`: one generated image of the whole outfit (stage 5.3; never called against Google yet) | `gemini-nano-banana-2.1` | `tryon` |
 | `log.ts` | `logAiCall`, `countAiCalls`, `sumAiCost`, `sumProviderCost`, `countModelCalls`: the `ai_calls` table (service role) | - | every caller |

@@ -12,7 +12,7 @@ export interface SeparateResult {
 }
 
 export interface CutoutResult {
-  /** Transparent PNG of the garment and a 400px thumbnail. */
+  /** Transparent PNG of the garment, and its light picture (Cloudflare: WebP up to 800 px; Modal: PNG up to 400 px). */
   cutout: Uint8Array;
   thumb: Uint8Array;
 }

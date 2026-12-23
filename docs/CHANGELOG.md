@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-23 (Light pictures)
+
+- The second of three steps for Roy's "all the pictures load slowly". Each garment's small picture is now WebP, 800 px on its long edge, instead of a 400 px PNG: sharper and several times lighter. On most phones an outfit no longer needs the full 850 KB picture at all.
+- `worker/cloudflare/index.js` (`?op=thumb`): WebP at quality 80. Without a stated quality Cloudflare keeps a PNG's WebP near lossless, 330-440 KB each, which the first two garments showed.
+- `thumb-backfill`, reopened until 2026-12-27, remade the pictures of the garments that were already in the wardrobe: about 120 of the month's 5,000 free transformations, no cost. All 121 checked: median 26 KB, 4.6 MB for the whole wardrobe (the 400 px ones 17.1 MB, the full pictures 112 MB). The old files stay in R2.
+- `needsFullCutout` knows the new size; a colour variant's picture, which the server makes itself, is still 400 px.
+- Found on the way: three garments had no picture file at all since the move to R2 (their last redraw was lost). The black fabric belt and the navy striped sweater point to their earlier redraw again. The black leather belt has no good earlier one and shows as a drawing until it is redrawn.
+- Known and left: a garment cut by the fallback service while Cloudflare is down gets a 400 px picture and looks a little soft on Today.
+- Look at: Today and an item on a phone.
+
 ## 2026-12-23 (Small picture first)
 
 - Roy: in the phone app "all the pictures load slowly". Measured: a garment's full picture is about 850 KB (up to 2.2 MB), the 115 readable ones 112 MB together, and Today, every outfit tile and the item screen loaded the full one.

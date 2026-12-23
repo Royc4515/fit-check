@@ -41,17 +41,28 @@ describe("shownUri", () => {
 });
 
 describe("needsFullCutout", () => {
-  it("keeps a small tile on the thumbnail and gives the hero the full cutout", () => {
-    // The tallest garment (trousers) in a two-column outfit tile on phones 390 to 440 points wide, and in the hero
-    // across the phone (about 230).
-    expect(needsFullCutout(158, 2.75)).toBe(false);
-    expect(needsFullCutout(158, 3)).toBe(false);
-    expect(needsFullCutout(180, 3.5)).toBe(false);
-    expect(needsFullCutout(230, 2.75)).toBe(true);
+  const LIGHT = "u/intake/1-0/1-thumb-42.webp";
+  const VARIANT = "u/variants/v17-thumb.png";
+
+  it("is content with the light picture on a phone's Today, and wants the full cutout where the box is larger", () => {
+    // Trousers on Today: 250 points on a 390 wide phone, 330 on a 440 wide one.
+    expect(needsFullCutout(250, 2.75, LIGHT)).toBe(false);
+    expect(needsFullCutout(330, 3, LIGHT)).toBe(true);
+  });
+
+  it("knows a colour variant's own thumbnail is half the size", () => {
+    expect(needsFullCutout(250, 2.75, VARIANT)).toBe(true);
+    expect(needsFullCutout(250, 2.75, "u/variants/v17-thumb-42.webp")).toBe(false);
+  });
+
+  it("keeps an outfit tile on the thumbnail whatever its size", () => {
+    // The tallest garment in a two-column tile, on phones 390 to 440 points wide.
+    expect(needsFullCutout(158, 2.75, VARIANT)).toBe(false);
+    expect(needsFullCutout(180, 3.5, VARIANT)).toBe(false);
   });
 
   it("asks for nothing large before the box is measured", () => {
-    expect(needsFullCutout(null, 3)).toBe(false);
+    expect(needsFullCutout(null, 3, null)).toBe(false);
   });
 });
 

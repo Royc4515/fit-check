@@ -11,7 +11,7 @@ function assert(cond: unknown, msg = "assertion failed"): asserts cond {
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 9]);
-const row = (id: string, cutout_path = `u/intake/${id}/1-enhanced-17.png`): Row => ({ id, user_id: "u", cutout_path });
+const row = (id: string, cutout_path = `u/intake/${id}/1-enhanced-17.png`): Row => ({ id, user_id: "u", cutout_path, thumb_path: null });
 
 /** Deps that succeed, recording what was asked of them. */
 function deps(over: Partial<Deps> = {}) {
@@ -26,8 +26,8 @@ function deps(over: Partial<Deps> = {}) {
       calls.write.push(path);
       return Promise.resolve(true);
     },
-    save: (id) => {
-      calls.save.push(id);
+    save: (r) => {
+      calls.save.push(r.id);
       return Promise.resolve(true);
     },
     log: (_u, entry) => {
@@ -40,9 +40,9 @@ function deps(over: Partial<Deps> = {}) {
 }
 
 Deno.test("thumbPathFor: next to the cutout, a new key per run, -cutout dropped", () => {
-  assertEquals(thumbPathFor("u/intake/1-mcp/1-enhanced-9-cutout.png", 42), "u/intake/1-mcp/1-enhanced-9-thumb-42.png");
-  assertEquals(thumbPathFor("u/intake/1-0/1-enhanced-9.png", 42), "u/intake/1-0/1-enhanced-9-thumb-42.png");
-  assertEquals(thumbPathFor("u/intake/1-0/1.jpg", 42), "u/intake/1-0/1-thumb-42.png");
+  assertEquals(thumbPathFor("u/intake/1-mcp/1-enhanced-9-cutout.png", 42), "u/intake/1-mcp/1-enhanced-9-thumb-42.webp");
+  assertEquals(thumbPathFor("u/intake/1-0/1-enhanced-9.png", 42), "u/intake/1-0/1-enhanced-9-thumb-42.webp");
+  assertEquals(thumbPathFor("u/intake/1-0/1.jpg", 42), "u/intake/1-0/1-thumb-42.webp");
   assertEquals(thumbPathFor("u/intake/1-0/1.gif", 42), null);
   assertEquals(thumbPathFor(".png", 42), null);
   assertEquals(thumbPathFor("u/a.png", 0), null);
@@ -67,7 +67,7 @@ Deno.test("backfill: thumbnails each row, declares what the bytes are, logs ever
   const { d, calls } = deps({ read: (p) => Promise.resolve(p.includes("b") ? JPEG : PNG) });
   const out = await backfill([row("a"), row("b")], d, 42, 10, false);
   assertEquals(out.map((o) => o.result), ["done", "done"]);
-  assertEquals(out[0]!.path, "u/intake/a/1-enhanced-17-thumb-42.png");
+  assertEquals(out[0]!.path, "u/intake/a/1-enhanced-17-thumb-42.webp");
   assertEquals(calls.thumb, ["image/png", "image/jpeg"]);
   assertEquals(calls.save, ["a", "b"]);
   assertEquals(calls.log.map((l) => [l.model, l.task, l.ok, l.cost_usd]), [
@@ -79,7 +79,7 @@ Deno.test("backfill: thumbnails each row, declares what the bytes are, logs ever
 Deno.test("backfill: dry run calls nothing", async () => {
   const { d, calls } = deps();
   const out = await backfill([row("a")], d, 42, 10, true);
-  assertEquals(out, [{ id: "a", result: "would_do", path: "u/intake/a/1-enhanced-17-thumb-42.png" }]);
+  assertEquals(out, [{ id: "a", result: "would_do", path: "u/intake/a/1-enhanced-17-thumb-42.webp" }]);
   assertEquals([calls.thumb.length, calls.write.length, calls.save.length, calls.log.length], [0, 0, 0, 0]);
 });
 
@@ -101,7 +101,7 @@ Deno.test("backfill: a missing cutout, a failed Worker call, write or save each 
     read: (p) => Promise.resolve(p.includes("/m/") ? null : PNG),
     thumb: (b) => Promise.resolve(b === PNG ? { ok: true, bytes: new Uint8Array([7]), latencyMs: 1 } : { ok: false, error: "x", quota: false, latencyMs: 1 }),
     write: (p) => Promise.resolve(!p.includes("/w/")),
-    save: (id) => Promise.resolve(id !== "s"),
+    save: (r) => Promise.resolve(r.id !== "s"),
   });
   const out = await backfill([row("m"), row("w"), row("s"), row("ok"), row("bad", "u/x.gif")], d, 42, 10, false);
   assertEquals(out.map((o) => o.result), ["missing", "write_failed", "save_failed", "done", "bad_path"]);
