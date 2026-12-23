@@ -12,6 +12,7 @@ import { needsRestartForDirection, setLanguage, type Locale } from "../../i18n";
 import { signOut } from "../auth/signOut";
 import { useIsDesktop } from "../shell/ShellTabBar";
 import { BuiltBy } from "./BuiltBy";
+import { ReminderSection } from "../reminder/ReminderSection";
 import { UpdateSection } from "./UpdateSection";
 import { UsageSection } from "./UsageSection";
 
@@ -132,6 +133,8 @@ export function ProfileView() {
                 />
               ) : null}
             </View>
+            {/* Phone apps only: under the Shabbat switch, because it follows it. */}
+            <ReminderSection />
             <ListRow label={t("profile.archive")} value={archived === null ? undefined : String(archived)} onPress={() => router.push("/archive")} />
             <ListRow label={t("profile.invite")} onPress={() => router.push("/invite")} />
             <ListRow label={t("profile.contact")} onPress={() => router.push("/contact")} />

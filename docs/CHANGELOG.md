@@ -9,6 +9,27 @@
 - Known and left: a photo shared while signed out is lost if Android stops the app during the sign-in; share it again.
 - Look at: on an Android phone, gallery, Share, Fit Check. Not verified: a real phone.
 
+## 2026-12-23 (Daily reminder on the phone)
+
+- Stage 4.4, which waited for the phone app; Roy asked for features that use the phone's system. Profile, "תזכורת יומית": once a day at a chosen hour; on the eve of Shabbat or a holiday three hours before candle lighting instead; never on Shabbat or a holiday when "keeps Shabbat and holidays" is on.
+- Local notifications: no server, no push token, no cost. Thirty days are planned ahead and renewed whenever the app opens or closes, and when the hour, the place, the language or the Shabbat switch changes. Signing out clears them.
+- Android delivers close to the hour, not to the minute: an exact alarm needs one more permission, which a daily reminder does not justify.
+- An independent check before the merge found, and this fixes: with "my current location" the planning asked Android for the location each time the app left the screen, which pauses the app and started it again without end (now it uses the stored place); the "keeps Shabbat" value of a user who had just signed in was not read until the next start; being offline erased a good plan; a tap on the reminder over an item screen opened a second set of tabs. A failed plan now shows in the profile also when it was made on opening the app.
+- Known and left: the times are fixed when they are planned, so after a flight they ring by the old zone until the app is opened there.
+- Tests: `features/reminder/plan.test.ts` (22), over Hebcal's own answer for Tishrei 5787, where Rosh Hashana falls on Shabbat and Sunday.
+- Look at: `/design-system`, "תזכורת יומית" (`design/screens/2026-12-23-reminder-*`); on a phone, the profile. Not verified: a real phone.
+
+## 2026-12-23 (What are you getting ready for?)
+
+- Roy asked to write to the app what he has on and get a suggestion, and, when he opens it later than the morning, to choose what he is preparing for: tomorrow, a date tonight, a meeting.
+- From 12:00 Today has the tabs "today", "tonight" and "tomorrow", each with its own look, forecast (tonight: 18:00-23:00) and wear record. "What are you getting ready for?" opens a sheet with a text field and two rows of chips; the text ("date tonight", "פגישה מחר") marks the chips as it is typed. Before noon the button sits under the garment list. The text is read on the device: no AI call, no cost, not stored.
+- A meeting has its own rules (`MEETING_RULES`: the interview's garments at formality 5-7), because one formality step up from a weekday still offered a T-shirt. It is recorded as a weekday.
+- The database keeps one occasion and one wear list per date, so which of today's are the evening's, and where a meeting is, stays on the device (`fitcheck:ahead:v1`). No schema change. On another device tonight's outfit reads as today's.
+- An independent check before the merge found, and this fixes: cancelling a meeting or a whole-day occasion on one tab deleted the other tab's; the sheet cleared a stored occasion when only "when" was answered; a failed write left the occasion on the wrong tab; "בחמישי בערב", "ביום ה'", "בעוד שבוע", "28.12" and "7pm" were misread; "wear today" on a saved outfit replaced tonight's record. A second check found six smaller ones, also fixed: "try again" that did nothing after an offline answer, an old error line over a newer answer, a read that could bring a replaced occasion back, notes left behind when two answers in a row failed, notes shown to another user of the same device, and "ראשון לציון", "1.5 שעות", "ביום ה-28", "december 28th" and weekends in the text. Known and left: a failed "wear tonight" also shows its error on the "today" tab, and undoing today's wear after logging tonight's does not bring a laundered shirt back.
+- Not offered on a day with candle lighting (it has its own tabs), nor during Shabbat or a holiday.
+- The adjustment line reads "Adjusted:" instead of "Adjusted for today:", since it may be tomorrow's.
+- Look at: `apps/mobile/src/features/today/planAhead.ts`, `readPlan.ts`, `PlanSheet.tsx`, `MEETING_RULES` in `packages/engine/src/config.ts`. DESIGN.md "שלב 4.31", PRD 7.1. Checked in a local web export with a stubbed server; not on a phone.
+
 ## 2026-12-23 (The app as a file: Android APK and iPhone IPA)
 
 - Roy asked for the Android app ready for direct download, and iOS too. `.github/workflows/app.yml` builds both on GitHub's runners and keeps them on one release with fixed links. How to install: `docs/INSTALL.md`.

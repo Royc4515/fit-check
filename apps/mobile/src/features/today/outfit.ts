@@ -5,6 +5,7 @@ import {
   YOM_KIPPUR_RULES,
   fitsWeather,
   generateCandidates,
+  MEETING_RULES,
   NO_ADJUSTMENT,
   passesContextRules,
   scoreOutfit,
@@ -27,11 +28,22 @@ type Weather = { temp_min_c: number; temp_max_c: number; rain_probability: numbe
 /**
  * `occasion`: what is on that day (DESIGN.md "שלב 4.5"); its rule set overrides the calendar's (item 3).
  */
-export type DayInput = { date: string; weather: Weather | null; dayType: DayType; festive?: boolean; yomKippur?: boolean; occasion?: OccasionType };
+export type DayInput = {
+  date: string;
+  weather: Weather | null;
+  dayType: DayType;
+  festive?: boolean;
+  yomKippur?: boolean;
+  occasion?: OccasionType;
+  /** Tonight, beside today on the same date (DESIGN.md "למה אתה מתכונן"). */
+  evening?: boolean;
+  /** A meeting: an ordinary day by MEETING_RULES. An occasion, when there is one, wins. */
+  meeting?: boolean;
+};
 
 /** The context a day is planned and recorded in: its occasion when it has one, else its calendar day type. */
-export function contextTypeOf(day: Pick<DayInput, "dayType" | "occasion">): ContextType {
-  return day.occasion ?? day.dayType;
+export function contextTypeOf(day: Pick<DayInput, "dayType" | "occasion" | "meeting">): ContextType {
+  return day.occasion ?? (day.meeting ? "weekday" : day.dayType);
 }
 
 /**
@@ -51,7 +63,7 @@ function request(
     // Holidays use the Shabbat rules (PRD section 7: shabbat / holiday share one row); Yom Kippur its own set (no
     // leather shoes), which is still of type "holiday". An occasion that reached the day overrides the calendar for
     // its date, Yom Kippur included (PRD 7.1 "קדימות"). The choice is the shared ruleSetOf, as the MCP server's.
-    context: rulesOf(ruleSetOf(day)),
+    context: day.meeting && !day.occasion ? MEETING_RULES : rulesOf(ruleSetOf(day)),
     weather: day.weather ?? FALLBACK_WEATHER,
     recent_wears: [],
     anchor_item_id: null,

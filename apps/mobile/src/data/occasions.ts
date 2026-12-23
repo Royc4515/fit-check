@@ -59,12 +59,14 @@ export async function clearOccasion(date: string): Promise<void> {
 export type OccasionsState = {
   /** date -> occasion; a date not loaded yet is absent (the screen plans by the calendar meanwhile). */
   byDate: Readonly<Record<string, OccasionRow | null>>;
-  /** The date whose last write failed, and how to try it again; null otherwise. */
-  failed: { date: string; retry: () => void } | null;
+  /** Date -> what could not be stored, for the dates whose last write failed. */
+  failed: Readonly<Record<string, OccasionType | null>>;
+  /** Takes a date's failure off the screen: a newer answer that needs no write has replaced it. */
+  dismissFailure: (date: string) => void;
   /** The server's answer for the dates on screen has arrived, or failed (the device copy then stands). */
   settled: boolean;
-  /** Sets (or with null clears) the occasion of a date, at once on screen; rolled back if the write fails. */
-  choose: (date: string, type: OccasionType | null) => void;
+  /** Sets (or with null clears) the occasion of a date, at once on screen; rolled back if the write fails. Resolves to whether it is stored; never rejects. */
+  choose: (date: string, type: OccasionType | null) => Promise<boolean>;
 };
 
 /**
@@ -77,7 +79,7 @@ export function useOccasions(userId: string, dates: readonly string[]): Occasion
   const [byDate, setByDate] = useState<Readonly<Record<string, OccasionRow | null>>>({});
   // Which set of dates has had its read answered (or failed): stored with its key so a new set reads as unsettled.
   const [settledKey, setSettledKey] = useState<string | null>(null);
-  const [failure, setFailure] = useState<{ date: string; type: OccasionType | null } | null>(null);
+  const [failures, setFailures] = useState<Readonly<Record<string, OccasionType | null>>>({});
   const current = useRef(byDate);
   useEffect(() => {
     current.current = byDate;
@@ -86,6 +88,10 @@ export function useOccasions(userId: string, dates: readonly string[]): Occasion
   // How many times the user has changed each date. A read applies to a date only if no change happened since the read
   // started: a slow first read answering "none" must not wipe a choice made while it was on its way.
   const changes = useRef<Record<string, number>>({});
+  // What each date is known to hold, without the choices still on their way: where a failed write goes back to.
+  const confirmed = useRef<Record<string, OccasionRow | null>>({});
+  const pending = useRef<Record<string, Promise<boolean>>>({});
+  const dismissFailure = useCallback((date: string) => setFailures(({ [date]: _gone, ...others }) => others), []);
 
   useEffect(() => {
     let active = true;
@@ -95,14 +101,27 @@ export function useOccasions(userId: string, dates: readonly string[]): Occasion
       const cached = await Promise.all(list.map(async (d) => [d, await cacheGet<OccasionRow | null>(cacheKey(d), CACHE_MS)] as const));
       if (active) {
         const known = Object.fromEntries(cached.filter(([, v]) => v !== null));
+        confirmed.current = { ...known, ...confirmed.current };
         // The device copy only fills dates nothing else has answered yet.
         setByDate((cur) => mergeOccasionRead(cur, Object.fromEntries(Object.entries(known).filter(([d]) => !(d in cur))), startedAt, changes.current));
       }
       try {
+        // don't touch / after the writes already on their way: a read that starts beside one can answer without its row
+        // and take the choice off the screen for a moment (seen in the check of 2026-12-23).
+        // Until none is left: a choice made during the wait is on its way too.
+        for (let seen: Promise<void> | null = null; seen !== queue.current; ) {
+          seen = queue.current;
+          await seen;
+        }
+        const readAt = { ...changes.current };
         const fresh = await fetchOccasions(list);
         if (!active) return;
-        setByDate((cur) => mergeOccasionRead(cur, fresh, startedAt, changes.current));
-        for (const [d, v] of Object.entries(fresh)) if ((changes.current[d] ?? 0) === (startedAt[d] ?? 0)) void cacheSet(cacheKey(d), v);
+        setByDate((cur) => mergeOccasionRead(cur, fresh, readAt, changes.current));
+        for (const [d, v] of Object.entries(fresh)) {
+          if ((changes.current[d] ?? 0) !== (readAt[d] ?? 0)) continue;
+          confirmed.current[d] = v;
+          void cacheSet(cacheKey(d), v);
+        }
       } catch (error) {
         console.warn("Occasions unavailable, using the device copy", error);
       } finally {
@@ -117,27 +136,42 @@ export function useOccasions(userId: string, dates: readonly string[]): Occasion
   const choose = useCallback(
     (date: string, type: OccasionType | null) => {
       const before = current.current[date] ?? null;
-      if ((before?.type ?? null) === type) return;
-      changes.current = { ...changes.current, [date]: (changes.current[date] ?? 0) + 1 };
-      setFailure(null);
+      dismissFailure(date);
+      // A date that was never read is not known to be empty: clearing it must still reach the server.
+      if (date in current.current && (before?.type ?? null) === type) return pending.current[date] ?? Promise.resolve(true);
+      const change = (changes.current[date] ?? 0) + 1;
+      changes.current = { ...changes.current, [date]: change };
       // Optimistic: the chip and the outfit change now (item 4).
       setByDate((cur) => ({ ...cur, [date]: type ? { type, source: "manual", date, payload: {}, createdAt: new Date().toISOString() } : null }));
-      queue.current = queue.current.then(async () => {
+      const written = queue.current.then(async () => {
         try {
           const stored = type ? await storeOccasion(userId, date, type, before) : null;
           if (!type) await clearOccasion(date);
-          setByDate((cur) => ({ ...cur, [date]: stored }));
+          confirmed.current[date] = stored;
+          // A newer choice for the date is already on screen and must stay there.
+          if (changes.current[date] === change) setByDate((cur) => ({ ...cur, [date]: stored }));
           void cacheSet(cacheKey(date), stored);
+          return true;
         } catch (error) {
           console.error("Occasion write failed", error);
-          setByDate((cur) => ({ ...cur, [date]: before }));
-          setFailure({ date, type });
+          if (changes.current[date] === change) {
+            // don't touch / a date that was never read goes back to unknown and not to "none": as "none", trying again to
+            // clear it did nothing (found in the check of 2026-12-23).
+            setByDate(({ [date]: _failed, ...others }) => (date in confirmed.current ? { ...others, [date]: confirmed.current[date] ?? null } : others));
+            setFailures((cur) => ({ ...cur, [date]: type }));
+          }
+          return false;
         }
       });
+      queue.current = written.then(() => undefined);
+      pending.current[date] = written;
+      void written.then(() => {
+        if (pending.current[date] === written) delete pending.current[date];
+      });
+      return written;
     },
-    [userId]
+    [userId, dismissFailure]
   );
 
-  const failed = failure ? { date: failure.date, retry: () => choose(failure.date, failure.type) } : null;
-  return { byDate, failed, settled: settledKey === key, choose };
+  return { byDate, failed: failures, dismissFailure, settled: settledKey === key, choose };
 }

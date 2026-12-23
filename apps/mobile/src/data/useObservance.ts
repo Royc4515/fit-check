@@ -17,9 +17,9 @@ const failureListeners = new Set<(failed: boolean) => void>();
 // The value this session has seen last, so a screen mounted after a change starts from it and not from storage.
 let current: boolean | null = null;
 let failed = false;
-// The profile is asked until one read has answered (a value, or "no row"); a failed read is asked again on the next
-// mount or return to the app, and a read already on its way is not doubled.
-let profileAnswered = false;
+// The user whose profile has answered (a value, or "no row"); until it has, and for another user, it is asked again on
+// the next mount or return to the app. A read already on its way is not doubled.
+let answeredFor: string | null = null;
 let profileReading: Promise<void> | null = null;
 let readFailureLogged = false;
 // User changes this session: a read that started before the latest one must not undo it (profileReadResult).
@@ -46,7 +46,6 @@ function setFailed(next: boolean) {
  * or any error leaves the device value in charge; the error is logged once.
  */
 function syncFromProfile(): Promise<void> {
-  if (profileAnswered) return Promise.resolve();
   if (profileReading) return profileReading;
   const startedAt = changeCount;
   const logFailure = (why: unknown) => {
@@ -56,12 +55,16 @@ function syncFromProfile(): Promise<void> {
   };
   profileReading = (async () => {
     try {
+      // don't touch / signed out, the server answers "no row" with no error. Counted as an answer, it left the user who
+      // then signed in with the device's value for the whole session: reminders on Shabbat for one who keeps it.
+      const asking = isPreview() ? "preview" : await userId();
+      if (asking === null || asking === answeredFor) return;
       const { data, error } = await supabase.from("profile").select("observes_shabbat").maybeSingle();
       if (error) {
         logFailure(error.message);
         return;
       }
-      profileAnswered = true;
+      answeredFor = asking;
       const value = profileReadResult(observanceFromProfile(data, error), startedAt, changeCount);
       if (value !== null && value !== current) apply(value);
     } catch (error) {
