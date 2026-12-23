@@ -39,6 +39,8 @@ adb shell am force-stop $pkg; adb shell rm -rf /data/data/$pkg/cache/image_manag
 adb shell input keyevent HOME; sleep 3; adb reverse tcp:54321 tcp:54321; go 15; alive back-online; count "back to the screen with a connection"; shot back-online; sleep 30
 adb shell input keyevent HOME; sleep 3; : > /tmp/stub.log; go 15; count "to the screen again"
 adb shell "ls /data/data/$pkg/cache | grep -c picture-"
+for i in 1 2 3 4; do adb shell am force-stop $pkg; adb reverse --remove-all; go 26; echo "== cold offline $i: $(ui 40 | grep -oE 'לובש|טוען|ההצעה לא מתחשבת[^|]*|הפעולה לא נשמרה' | sort -u | paste -sd,)"; shot "cold-$i"; adb reverse tcp:54321 tcp:54321; done
+sleep 25; shot cold-back
 adb shell am force-stop $pkg; touch /tmp/nopics; : > /tmp/stub.log
 go 20; alive second; count "second start, the server has no pictures"; shot today-second
 open wardrobe; adb shell input swipe 540 1700 540 500 300; sleep 2; shot wardrobe-scrolled; open outfits; count "after wardrobe and outfits"
