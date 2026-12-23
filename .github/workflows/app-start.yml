@@ -4,13 +4,23 @@ on:
     branches: [claude/android-start-crash]
 permissions:
   contents: read
+concurrency:
+  group: lab
+  cancel-in-progress: true
 env:
   EXPO_PUBLIC_SUPABASE_URL: http://localhost:54321
   EXPO_PUBLIC_SUPABASE_ANON_KEY: anon
   EXPO_PUBLIC_R2_PUBLIC_URL: https://pub-f2da1b7a2eec4ee4b455393488a88bab.r2.dev
   EXPO_NO_TELEMETRY: "1"
 jobs:
-  signed-in:
+  released:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSLo app.apk https://github.com/Royc4515/fit-check/releases/download/app-latest/fit-check.apk
+      - run: scripts/android-smoke.sh app.apk 30 x86_64
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -32,4 +42,14 @@ jobs:
         working-directory: apps/mobile
       - run: ./gradlew :app:assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=x86_64
         working-directory: apps/mobile/android
-      - run: pip install pillow -q && lab/signed-in.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: lab-apk, path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk }
+  signed-in:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: lab-apk }
+      - run: pip install pillow -q && lab/signed-in.sh app-release.apk

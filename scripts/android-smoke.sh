@@ -5,6 +5,7 @@ set -euo pipefail
 apk=$1 api=$2 abi=$3 pkg=com.royc4515.fitcheck
 image="system-images;android-$api;google_apis;$abi"
 bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
 # The runner's user may not open the virtualisation device until this rule is in place.
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
 sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
