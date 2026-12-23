@@ -107,6 +107,15 @@ describe("answerOf", () => {
   it("the same occasion for the other part becomes the whole day's", () => {
     expect(answerOf("evening", "event", notes("day"), "event").occasionFor).toBeNull();
   });
+  it("cancelling a whole-day occasion on one tab leaves it on the other", () => {
+    expect(answerOf("evening", "regular", notes(null), "interview")).toEqual({ occasion: undefined, occasionFor: "day" });
+    expect(answerOf("now", "regular", notes(null), "interview")).toEqual({ occasion: undefined, occasionFor: "evening" });
+  });
+  it("in the morning, with no tonight tab, an answer is the whole day's", () => {
+    expect(answerOf("now", "event", notes(null), null, false)).toEqual({ occasion: "event", occasionFor: null });
+    expect(answerOf("now", "regular", notes(null), "event", false)).toEqual({ occasion: null, occasionFor: null });
+    expect(answerOf("evening", "date", notes(null), null, false)).toEqual({ occasion: "date", occasionFor: "evening" });
+  });
   it("tomorrow's answer leaves today's notes alone", () => {
     expect(answerOf("tomorrow", "interview", notes("evening"), "date")).toEqual({ occasion: "interview", occasionFor: "evening" });
   });

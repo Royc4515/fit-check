@@ -105,9 +105,12 @@ const isOccasion = (what: PlanWhat): what is OccasionType => OCCASION_TYPES.some
  * interview on the day's own tab. Naming another occasion does replace it (one row per date).
  *
  * @param stored the occasion stored for today's date now, or null.
+ * @param eveningTab false in the morning, with no "tonight" tab: "now" is then the whole day, so an occasion chosen in
+ *   the morning is there in the evening too, and clearing it removes the row.
  */
-export function answerOf(when: PlanWhen, what: PlanWhat, notes: AheadNotes, stored: OccasionType | null): PlanAnswer {
+export function answerOf(when: PlanWhen, what: PlanWhat, notes: AheadNotes, stored: OccasionType | null, eveningTab = true): PlanAnswer {
   if (when === "tomorrow") return { occasion: isOccasion(what) ? what : null, occasionFor: notes.occasionFor };
+  if (when === "now" && !eveningTab) return { occasion: isOccasion(what) ? what : null, occasionFor: null };
   const part = when === "evening" ? "evening" : "day";
   const other = part === "evening" ? "day" : "evening";
   // The same occasion already stored for the other part is now the whole day's.

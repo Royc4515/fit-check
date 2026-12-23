@@ -14,10 +14,13 @@ type Props = {
   current: PlanWhen;
   /** False when tomorrow cannot be planned here (it is Shabbat or a holiday). */
   tomorrow: boolean;
-  /** Today's weekday (0 = Sunday) and the local time, for a day or a morning named in the text. */
-  weekday: number;
+  /** What is already set for each answer: shown as the choice until the user says or picks something else. */
+  standing: Readonly<Record<PlanWhen, PlanWhat>>;
+  /** Today's date and the local time, for a day or a morning named in the text. */
+  date: string;
   clock: string;
-  onChoose: (when: PlanWhen, what: PlanWhat) => void;
+  /** `what` is null when the user neither wrote nor picked one: what is stored must then stay as it is. */
+  onChoose: (when: PlanWhen, what: PlanWhat | null) => void;
 };
 
 /**
@@ -35,23 +38,24 @@ export function PlanSheet({ open, onClose, ...rest }: Props) {
 }
 
 /** Mounted with the sheet, so every opening starts empty. */
-function PlanForm({ current, tomorrow, weekday, clock, onChoose }: Omit<Props, "open" | "onClose">) {
+function PlanForm({ current, tomorrow, standing, date, clock, onChoose }: Omit<Props, "open" | "onClose">) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<{ when: PlanWhen | null; what: PlanWhat | null }>({ when: null, what: null });
-  const read = readPlan(text, weekday, clock);
+  const read = readPlan(text, date, clock);
   const readWhen = read.when === "tomorrow" && !tomorrow ? "later" : read.when;
   const tooFar = picked.when === null && readWhen === "later";
   const when = picked.when ?? (readWhen === "later" ? null : (readWhen ?? current));
-  const what = picked.what ?? read.what ?? "regular";
+  const said = picked.what ?? read.what;
+  const what = said ?? standing[when ?? current];
   const whens: readonly PlanWhen[] = tomorrow ? ["now", "evening", "tomorrow"] : ["now", "evening"];
   const change = (next: string) => {
-    const said = readPlan(next, weekday, clock);
+    const now = readPlan(next, date, clock);
     setText(next);
-    setPicked((p) => ({ when: said.when === read.when ? p.when : null, what: said.what === read.what ? p.what : null }));
+    setPicked((p) => ({ when: now.when === read.when ? p.when : null, what: now.what === read.what ? p.what : null }));
   };
   const submit = () => {
-    if (when) onChoose(when, what);
+    if (when) onChoose(when, said);
   };
   return (
     <View style={{ gap: 24 }}>

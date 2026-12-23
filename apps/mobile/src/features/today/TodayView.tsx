@@ -593,29 +593,64 @@ export function TodayView({
     const id = meetingId(s);
     ahead.updateNotes((n) => (on === n.meetings.includes(id) ? n : { ...n, meetings: on ? [...n.meetings, id] : n.meetings.filter((m) => m !== id) }));
   };
-  /** Sets (null: clears) the occasion of the tab on screen, and notes whose part of today it is. */
-  const chooseOccasion = (type: OccasionType | null) => {
-    // With no "tonight" tab an occasion is the whole day's, so one set in the morning is there in the evening too.
-    if (!planned) ahead.updateNotes((n) => ({ ...n, occasionFor: type && eveningTab ? (slot.evening ? "evening" : "day") : null }));
-    noteMeeting(slot, false);
-    occasions.choose(selectedDate, type);
+  const currentWhen: PlanWhen = slot.evening ? "evening" : planned ? "tomorrow" : "now";
+  // The last answer sent, to try again with its notes and not only its row.
+  const lastAnswer = useRef<{ date: string; again: () => void } | null>(null);
+  /** Stores what is on at `when`: the row and the notes beside it (answerOf). A failed write takes both back. */
+  const storeAnswer = (when: PlanWhen, what: PlanWhat) => {
+    const date = when === "tomorrow" ? (planned?.date ?? ahead.tomorrow) : day.date;
+    if (!date) return;
+    const part = { date, evening: when === "evening" };
+    const answer = answerOf(when, what, notes, storedOccasion, eveningTab);
+    const occasionForBefore = notes.occasionFor;
+    const meetingBefore = notes.meetings.includes(meetingId(part));
+    if (when !== "tomorrow") ahead.updateNotes((n) => ({ ...n, occasionFor: answer.occasionFor }));
+    noteMeeting(part, what === "meeting");
+    if (answer.occasion === undefined) return;
+    const sent = { date, again: () => storeAnswer(when, what) };
+    lastAnswer.current = sent;
+    void occasions.choose(date, answer.occasion).then((stored) => {
+      // A newer answer has its own notes by now.
+      if (stored || lastAnswer.current !== sent) return;
+      if (when !== "tomorrow") ahead.updateNotes((n) => ({ ...n, occasionFor: occasionForBefore }));
+      noteMeeting(part, meetingBefore);
+    });
   };
-  /** The answer to "what are you getting ready for?": its tab and what is on. */
-  const planFor = (when: PlanWhen, what: PlanWhat) => {
+  /** Sets (null: clears) what is on the tab on screen. */
+  const chooseOccasion = (type: OccasionType | null) => {
+    // don't touch / a meeting is only a note: clearing it by way of an answer would delete the occasion that today's
+    // other tab may have on the same date.
+    if (type === null && meeting) noteMeeting(slot, false);
+    else storeAnswer(currentWhen, type ?? "regular");
+  };
+  /** The answer to "what are you getting ready for?": its tab and, when the user said it, what is on. */
+  const planFor = (when: PlanWhen, what: PlanWhat | null) => {
     setPlanOpen(false);
     const date = when === "tomorrow" ? ahead.tomorrow : day.date;
     if (!date) return;
     const key = when === "evening" ? EVENING_TAB : date;
-    const answer = answerOf(when, what, notes, storedOccasion);
     if (when !== "now") ahead.start();
-    ahead.updateNotes((n) => ({ ...n, occasionFor: answer.occasionFor }));
-    noteMeeting({ date, evening: when === "evening" }, what === "meeting");
-    if (answer.occasion !== undefined) occasions.choose(date, answer.occasion);
+    if (what) storeAnswer(when, what);
     showLook(null, key);
     // A new answer starts over: no entry is the day's own default (defaultAdjustment).
     setAdjustments(({ [key]: _taps, ...others }) => others);
     onChooseTab(key);
+    // The button that opened the sheet may have moved to the tabs row, and focus must not fall to the page.
+    // don't touch / waits for the sheet itself and not for a fixed time: closing, its Modal gives focus back to that
+    // button, which is gone by then, and on a slow device the sheet outlives any delay picked here.
+    if (Platform.OS === "web") {
+      const rescue = (tries: number) => {
+        const at = document.activeElement;
+        if (at?.closest('[role="dialog"]')) {
+          if (tries > 0) window.setTimeout(() => rescue(tries - 1), 200);
+        } else if (!at || at === document.body) focusTune();
+      };
+      window.setTimeout(() => rescue(20), 200);
+    }
   };
+  /** What is set for each answer now, for the sheet to start from. */
+  const standingOf = (date: string | null, evening: boolean, here: boolean): PlanWhat =>
+    (here && date ? occasions.byDate[date]?.type : undefined) ?? (date && notes.meetings.includes(meetingId({ date, evening })) ? "meeting" : "regular");
   const skip = () => {
     if (plan.kind !== "suggestion") return Promise.resolve();
     // After a skip the next look in browsing order, not the first again (the skipped one leaves the list).
@@ -796,7 +831,7 @@ export function TodayView({
       ? t("today.plan.whatOption.meeting")
       : null;
   const occasionLine = occasionFailed ? (
-    <StatusLine variant="error" message={t("today.occasion.failed")} action={{ label: t("common.retry"), onPress: occasionFailed.retry }} />
+    <StatusLine variant="error" message={t("today.occasion.failed")} action={{ label: t("common.retry"), onPress: () => (lastAnswer.current?.date === selectedDate ? lastAnswer.current.again() : occasionFailed.retry()) }} />
   ) : occasionText ? (
     <StatusLine
       variant="info"
@@ -1314,9 +1349,14 @@ export function TodayView({
       <PlanSheet
         open={planOpen}
         onClose={() => setPlanOpen(false)}
-        current={slot.evening ? "evening" : planned ? "tomorrow" : "now"}
+        current={currentWhen}
         tomorrow={ahead.tomorrow !== null}
-        weekday={day.weekday}
+        standing={{
+          now: standingOf(day.date, false, occasionIsFor(notes, "day")),
+          evening: standingOf(day.date, true, occasionIsFor(notes, "evening")),
+          tomorrow: standingOf(ahead.tomorrow, false, true),
+        }}
+        date={day.date}
         clock={clock}
         onChoose={planFor}
       />

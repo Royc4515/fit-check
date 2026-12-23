@@ -63,8 +63,8 @@ export type OccasionsState = {
   failed: { date: string; retry: () => void } | null;
   /** The server's answer for the dates on screen has arrived, or failed (the device copy then stands). */
   settled: boolean;
-  /** Sets (or with null clears) the occasion of a date, at once on screen; rolled back if the write fails. */
-  choose: (date: string, type: OccasionType | null) => void;
+  /** Sets (or with null clears) the occasion of a date, at once on screen; rolled back if the write fails. Resolves to whether it is stored; never rejects. */
+  choose: (date: string, type: OccasionType | null) => Promise<boolean>;
 };
 
 /**
@@ -99,10 +99,14 @@ export function useOccasions(userId: string, dates: readonly string[]): Occasion
         setByDate((cur) => mergeOccasionRead(cur, Object.fromEntries(Object.entries(known).filter(([d]) => !(d in cur))), startedAt, changes.current));
       }
       try {
+        // don't touch / after the writes already on their way: a read that starts beside one can answer without its row
+        // and take the choice off the screen for a moment (seen in the check of 2026-12-23).
+        await queue.current;
+        const readAt = { ...changes.current };
         const fresh = await fetchOccasions(list);
         if (!active) return;
-        setByDate((cur) => mergeOccasionRead(cur, fresh, startedAt, changes.current));
-        for (const [d, v] of Object.entries(fresh)) if ((changes.current[d] ?? 0) === (startedAt[d] ?? 0)) void cacheSet(cacheKey(d), v);
+        setByDate((cur) => mergeOccasionRead(cur, fresh, readAt, changes.current));
+        for (const [d, v] of Object.entries(fresh)) if ((changes.current[d] ?? 0) === (readAt[d] ?? 0)) void cacheSet(cacheKey(d), v);
       } catch (error) {
         console.warn("Occasions unavailable, using the device copy", error);
       } finally {
@@ -117,27 +121,32 @@ export function useOccasions(userId: string, dates: readonly string[]): Occasion
   const choose = useCallback(
     (date: string, type: OccasionType | null) => {
       const before = current.current[date] ?? null;
-      if ((before?.type ?? null) === type) return;
+      // A date that was never read is not known to be empty: clearing it must still reach the server.
+      if (date in current.current && (before?.type ?? null) === type) return Promise.resolve(true);
       changes.current = { ...changes.current, [date]: (changes.current[date] ?? 0) + 1 };
       setFailure(null);
       // Optimistic: the chip and the outfit change now (item 4).
       setByDate((cur) => ({ ...cur, [date]: type ? { type, source: "manual", date, payload: {}, createdAt: new Date().toISOString() } : null }));
-      queue.current = queue.current.then(async () => {
+      const written = queue.current.then(async () => {
         try {
           const stored = type ? await storeOccasion(userId, date, type, before) : null;
           if (!type) await clearOccasion(date);
           setByDate((cur) => ({ ...cur, [date]: stored }));
           void cacheSet(cacheKey(date), stored);
+          return true;
         } catch (error) {
           console.error("Occasion write failed", error);
           setByDate((cur) => ({ ...cur, [date]: before }));
           setFailure({ date, type });
+          return false;
         }
       });
+      queue.current = written.then(() => undefined);
+      return written;
     },
     [userId]
   );
 
-  const failed = failure ? { date: failure.date, retry: () => choose(failure.date, failure.type) } : null;
+  const failed = failure ? { date: failure.date, retry: () => void choose(failure.date, failure.type) } : null;
   return { byDate, failed, settled: settledKey === key, choose };
 }

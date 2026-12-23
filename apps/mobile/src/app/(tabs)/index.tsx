@@ -123,20 +123,29 @@ function Today(props: { userId: string; wardrobe: Exclude<WardrobeState, { statu
   const [asked, setAsked] = useState(false);
   const available = canPlanAhead(calendarDay, clock);
   const tomorrow = calendarDay.tomorrow?.date ?? null;
+  // What is on each date on screen (DESIGN.md "שלב 4.5"): today, the planned days, and tomorrow even before its tab is
+  // shown, so an answer about it in the morning knows what is already stored there.
+  const dates = useMemo(
+    () => [calendarDay.date, ...calendarDay.chain.map((d) => d.date), ...(available && tomorrow ? [tomorrow] : [])],
+    [calendarDay, available, tomorrow]
+  );
+  const occasions = useOccasions(userId, dates);
+  // Latched for the date: undoing the only thing planned must not take the tabs away from under the thumb.
+  const [shownOn, setShownOn] = useState<string | null>(null);
   const aheadShown =
     available &&
-    (asked ||
+    (shownOn === calendarDay.date ||
+      asked ||
       clock >= PLAN_AHEAD_FROM ||
       kept.notes.records.length > 0 ||
       kept.notes.occasionFor === "evening" ||
       kept.notes.meetings.some((id) => id !== calendarDay.date) ||
+      (tomorrow !== null && occasions.byDate[tomorrow]?.source === "manual") ||
       (feedback.history?.ahead.some((r) => r.date === tomorrow) ?? false));
+  if (aheadShown && shownOn !== calendarDay.date) setShownOn(calendarDay.date);
   const day = useMemo(() => (aheadShown ? withTomorrow(calendarDay) : calendarDay), [aheadShown, calendarDay]);
   // Without the "tonight" tab everything of today's date is today's.
   const notes = useMemo(() => (aheadShown ? kept.notes : { ...kept.notes, records: [], occasionFor: null }), [aheadShown, kept.notes]);
-  // What is on each date on screen (DESIGN.md "שלב 4.5"): today and the planned days.
-  const dates = useMemo(() => [day.date, ...day.chain.map((d) => d.date)], [day]);
-  const occasions = useOccasions(userId, dates);
   // The saved list Index reads (see there).
   const saved = useSavedOutfits(userId);
   // The first suggestion waits for the saved list, at most SAVED_LIST_GRACE_MS after everything else is in
