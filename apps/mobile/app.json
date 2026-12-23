@@ -19,6 +19,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
+      "allowBackup": false,
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -37,18 +39,23 @@
       ],
       "expo-font",
       "expo-image",
-      "expo-localization",
+      ["expo-localization", { "supportsRTL": true, "supportedLocales": ["he", "en"] }],
       [
         "expo-notifications",
         {
-          "color": "#7A1F2B"
+          "color": "#7A1F2B",
+          "enableRemoteNotifications": false
         }
       ],
       "expo-web-browser",
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Fit Check uses your location only to get the weather and Shabbat times where you are."
+          "locationWhenInUsePermission": "Fit Check uses your location only to get the weather and Shabbat times where you are.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "locationFullAccuracyPermission": false,
+          "motionUsagePermission": false
         }
       ],
       [
@@ -64,7 +71,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Fit Check uses the photos you choose only to add those clothes to your wardrobe.",
-          "cameraPermission": "Fit Check uses the camera only to photograph clothes for your wardrobe."
+          "cameraPermission": "Fit Check uses the camera only to photograph clothes for your wardrobe.",
+          "microphonePermission": false
         }
       ]
     ],
