@@ -34,6 +34,12 @@ export function shownUri(urls: CutoutUrls, failedPrimary: string | null): string
 
 /** Long edge, in pixels, of a stored thumbnail (`worker/cloudflare/index.js`, THUMB_EDGE). */
 const THUMB_EDGE = 400;
+/**
+ * A garment smaller than this on screen (its box's longer side, in layout points) stays on the thumbnail whatever the
+ * screen's density. Pixels alone sent the trousers of every outfit tile to the full cutout: a box of 158 points on a
+ * 2.75x phone is 434 pixels (independent check, 2026-12-23), a stretch nobody sees at that size.
+ */
+const SMALL_BOX = 200;
 
 /**
  * Whether a box needs the full cutout, or the thumbnail already fills it.
@@ -43,7 +49,7 @@ const THUMB_EDGE = 400;
  * @param pixelRatio device pixels per layout point
  */
 export function needsFullCutout(longEdge: number | null, pixelRatio: number): boolean {
-  return longEdge !== null && longEdge * pixelRatio > THUMB_EDGE;
+  return longEdge !== null && longEdge >= SMALL_BOX && longEdge * pixelRatio > THUMB_EDGE;
 }
 
 /** What is known of one stored image: not back yet, on screen, or in neither store. */

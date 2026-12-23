@@ -107,13 +107,15 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
     return () => sub.remove();
   }, [close]);
 
+  // No photo, or one that neither store has: the drawing stands in, and the flight must hear of it as it would of a
+  // photo, or the hero stays hidden behind it.
+  const drawing = item !== undefined && !heroSource.uri;
   useEffect(() => {
-    if (item && !item.cutout_path) {
-      onAspect(DRAWING_ASPECT);
-      // A drawing is painted with the first frame, nothing to wait for.
-      onCopyShown();
-    }
-  }, [item, onAspect, onCopyShown]);
+    if (!drawing) return;
+    onAspect(DRAWING_ASPECT);
+    // A drawing is painted with the first frame, nothing to wait for.
+    onCopyShown();
+  }, [drawing, id, onAspect, onCopyShown]);
 
   /** Another item from "goes with": measure the pressed garment first so the next screen flies from it. */
   const openOther = (scope: string, otherId: string) =>
@@ -150,7 +152,9 @@ export function ItemView({ id, items, pairWeights, onAvailability, edits }: Prop
                 if (heroSource.first && width > 0 && height > 0) onAspect(height / width);
                 heroSource.onLoad();
               }}
-              transition={revealNext ? { duration: motion.screenMs, effect: "cross-dissolve" } : undefined}
+              // don't touch / `first`: a fade given to the full cutout still on its way made the web drop the thumbnail
+              // and left the hero empty when a recut was asked for early (independent check, 2026-12-23).
+              transition={revealNext && heroSource.first ? { duration: motion.screenMs, effect: "cross-dissolve" } : undefined}
               // The copy is on screen: the origin's picture can go now (useItemFlight).
               onDisplay={() => {
                 onCopyShown();

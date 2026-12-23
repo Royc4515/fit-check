@@ -540,20 +540,20 @@ function GarmentImage({
   // showed nothing at all, with no number (independent check, 2026-12-06).
   const { gone } = picture;
   useEffect(() => {
-    if (gone) onLost?.(item.id);
-  }, [gone, item.id, onLost]);
+    if (!gone) return;
+    onLost?.(item.id);
+    onSettled?.(item.id);
+  }, [gone, item.id, onLost, onSettled]);
   if (!picture.uri) return <ItemArt tags={item.tags} />;
   return (
     <Image
       // don't touch / the thumbnail first, then the full cutout where the box can show it: the hero is up to 560 wide
       // at 2-3x density, but waiting for four full cutouts kept a phone's table empty for seconds (Roy, 2026-12-23).
       source={{ uri: picture.uri }}
-      onError={() => {
-        picture.onError();
-        // A failure settles too, even when another address is tried next: a broken photo must not hold the
-        // other garments back for the whole cap.
-        onSettled?.(item.id);
-      }}
+      // don't touch / a failure settles only when no address is left (the effect above). Settling on the first one let a
+      // garment whose thumbnail is missing enter with no picture: a swap faded the old shirt into an empty slot for a
+      // second while the cutout loaded (independent check, 2026-12-23). The cap still bounds an address that hangs.
+      onError={picture.onError}
       contentFit="contain"
       contentPosition={contentPosition(place, rtl)}
       cachePolicy="memory-disk"

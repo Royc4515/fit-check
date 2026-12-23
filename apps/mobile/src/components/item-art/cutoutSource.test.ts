@@ -42,8 +42,11 @@ describe("shownUri", () => {
 
 describe("needsFullCutout", () => {
   it("keeps a small tile on the thumbnail and gives the hero the full cutout", () => {
-    // A garment in a two-column outfit tile on a phone (about 90 points), and in the hero across the phone (about 230).
-    expect(needsFullCutout(90, 2.75)).toBe(false);
+    // The tallest garment (trousers) in a two-column outfit tile on phones 390 to 440 points wide, and in the hero
+    // across the phone (about 230).
+    expect(needsFullCutout(158, 2.75)).toBe(false);
+    expect(needsFullCutout(158, 3)).toBe(false);
+    expect(needsFullCutout(180, 3.5)).toBe(false);
     expect(needsFullCutout(230, 2.75)).toBe(true);
   });
 
