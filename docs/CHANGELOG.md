@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 (Small picture first)
+
+- Roy: in the phone app "all the pictures load slowly". Measured: a garment's full picture is about 850 KB (up to 2.2 MB), the 115 readable ones 112 MB together, and Today, every outfit tile and the item screen loaded the full one.
+- `useGarmentPicture` (`components/item-art/ItemArt.tsx`): an outfit and the item screen show the thumbnail first and swap to the full picture in place, only where the box has more pixels than the thumbnail. Small outfit tiles never load the full one. A full picture already loaded since the app started is shown at once.
+- Measured on a local web export at a simulated 10 Mbps and 300 ms: Today complete after 4.7 s instead of 6.8 s, 2.6 MB instead of 5.0; the looks tab after 5.9 s instead of 11.0 s, 9.1 MB instead of 18.7. First of three steps: lighter files and a local copy of the wardrobe follow.
+- Look at: Today, then the looks tab, on a phone on mobile data.
+
 ## 2026-12-23 (Lines on the phone, not boxes)
 
 - On Android and iPhone every row line was drawn as a frame around the row: profile, item details, tabs, the underlined text buttons. Seen in the first run of the app on an emulator.
