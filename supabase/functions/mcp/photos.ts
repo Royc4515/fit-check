@@ -38,7 +38,7 @@ import { garmentsOf, type ToolContent, type ToolContext, type ToolResult } from 
  *
  * Cost rule (Roy: "cut paid AI steps where you can do them yourself"): Claude in the chat looks at the photo and
  * writes the tags and the redraw description itself, so item_create calls no tagger and item_redraw needs one paid
- * call. The cutout runs on the Modal worker (free credit). Every write is checked against ctx.userId.
+ * call. The cutout runs on Cloudflare Images (free). Every write is checked against ctx.userId.
  *
  * One pending photo may hold several garments (2026-11-17 bug: the first item_create moved the photo away and the
  * second failed). So item_create COPIES the photo, optionally crops it to the garment first, and clears it from
@@ -144,9 +144,9 @@ async function download(ctx: ToolContext, path: string): Promise<Uint8Array | nu
  * Removes the background of `bytes` and stores `<stem>-cutout.png` / `<stem>-thumb.png`; null when that failed or
  * the user's monthly allowance of background removals is used up (_shared/quota.ts).
  */
-async function cutAndStore(ctx: ToolContext, bytes: Uint8Array, stem: string, isolate: boolean) {
+async function cutAndStore(ctx: ToolContext, bytes: Uint8Array, stem: string) {
   if (!(await userAllows(ctx.userId, "cutout"))) return null;
-  const cut = await removeBackground(bytes, sniffImageType(bytes, "image/jpeg"), isolate, async (entry) => {
+  const cut = await removeBackground(bytes, sniffImageType(bytes, "image/jpeg"), async (entry) => {
     await ctx.db.from("ai_calls").insert({ user_id: ctx.userId, ...entry });
   });
   if (!cut.ok) return null;
@@ -200,8 +200,7 @@ export async function itemCreate(args: unknown, ctx: ToolContext): Promise<ToolR
   const folder = `${ctx.userId}/intake/${Date.now()}-mcp`;
   const crop = `${folder}/1.jpg`;
   if (!(await garmentsOf(ctx).write(crop, bytes, sniffImageType(bytes, "image/jpeg")))) return fail("Could not store the photo.");
-  // SAM keeps the garment at the centre of the frame: right for a crop or a one-garment photo.
-  const stored = await cutAndStore(ctx, bytes, `${folder}/1`, true);
+  const stored = await cutAndStore(ctx, bytes, `${folder}/1`);
 
   const t = tags.data;
   const { data, error } = await ctx.db
@@ -280,7 +279,7 @@ export async function itemRecrop(args: unknown, ctx: ToolContext): Promise<ToolR
   if (!(await garmentsOf(ctx).write(original, cropped, "image/jpeg"))) return fail("Could not store the crop.");
   let image: string | null = null;
   if (input.recut) {
-    const stored = await cutAndStore(ctx, cropped, original.replace(/\.jpg$/, `-recut-${ts}`), true);
+    const stored = await cutAndStore(ctx, cropped, original.replace(/\.jpg$/, `-recut-${ts}`));
     if (stored) {
       await ctx.db.from("items").update({ cutout_path: stored.image, thumb_path: stored.thumb, updated_at: new Date().toISOString() }).eq("id", input.id).eq("user_id", ctx.userId);
       image = stored.image;
@@ -341,8 +340,7 @@ export async function itemRedraw(args: unknown, ctx: ToolContext): Promise<ToolR
       stored = { image: `${stem}-cutout.png`, thumb };
     }
   }
-  // A redraw shows one garment on white: plain cutout, no SAM.
-  stored ??= await cutAndStore(ctx, drawn.png, stem, false);
+  stored ??= await cutAndStore(ctx, drawn.png, stem);
   const { error } = await ctx.db
     .from("items")
     .update({
@@ -364,13 +362,13 @@ export async function itemRecut(args: unknown, ctx: ToolContext): Promise<ToolRe
   const crop = sourceCrop(item.cutout_path as string | null);
   const bytes = crop ? await download(ctx, crop) : null;
   if (!crop || !bytes) return fail("This garment has no original photo.");
-  const stored = await cutAndStore(ctx, bytes, crop.replace(/\.jpg$/, `-recut-${Date.now()}`), true);
-  if (!stored) return fail("Background removal failed (the Modal worker did not answer).");
+  const stored = await cutAndStore(ctx, bytes, crop.replace(/\.jpg$/, `-recut-${Date.now()}`));
+  if (!stored) return fail("Background removal failed, or this month's allowance is used up. The picture was not changed.");
   const { error } = await ctx.db
     .from("items")
     .update({ cutout_path: stored.image, thumb_path: stored.thumb, updated_at: new Date().toISOString() })
     .eq("id", id)
     .eq("user_id", ctx.userId);
   if (error) return fail(`Cut out, but the item was not updated: ${error.message}`);
-  return text({ recut: item.name, note: "Removes clothes hanging behind only once the SAM worker is deployed on Modal." });
+  return text({ recut: item.name, note: "Clothes hanging behind the garment can stay in the picture; item_redraw gives a single clean garment (paid, ask first)." });
 }

@@ -9,9 +9,6 @@ dist/
 # Supabase local stack state
 supabase/.branches/
 supabase/.temp/
-# Modal / Python
-worker/.venv/
-worker/__pycache__/
 # originals of wardrobe photos never go to git
 scripts/data/photos/
 .DS_Store

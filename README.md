@@ -81,7 +81,7 @@ In November 2026 the garment images used **42.77 GB of cached egress** on Supaba
 | Backend | [Supabase](https://supabase.com/): Postgres 17 with RLS, Auth (Google), Storage, Edge Functions on [Deno](https://deno.com/) |
 | Images | [Cloudflare R2](https://developers.cloudflare.com/r2/) |
 | AI | Gemini (garment detection, try-on), Claude Haiku (tagging), Claude Sonnet (stylist) |
-| Background removal | [Cloudflare Images](https://developers.cloudflare.com/images/) behind a Worker; fallback: Python on [Modal](https://modal.com/) (BiRefNet via rembg, SAM 2.1) |
+| Background removal | [Cloudflare Images](https://developers.cloudflare.com/images/) (BiRefNet) behind a Worker |
 | Tooling | pnpm 10 workspaces, [Turborepo](https://turbo.build/), vitest, Deno test, ESLint, GitHub Actions |
 | Hosting | [Vercel](https://vercel.com/) (web), GitHub Actions (Android APK, iPhone IPA; [how to install](docs/INSTALL.md)) |
 
@@ -104,7 +104,7 @@ flowchart LR
   R2[("Cloudflare R2<br/>garment cutouts")]
   Gemini["Gemini<br/>garment detection"]
   Anthropic["Claude Haiku / Sonnet<br/>tagging, stylist"]
-  Worker["Cloudflare Images (Worker)<br/>fallback: Modal, BiRefNet + SAM 2.1"]
+  Worker["Cloudflare Images (Worker)<br/>background removal"]
 
   App --> Engine
   App --> Schema
@@ -143,7 +143,7 @@ flowchart LR
 ├── supabase/
 │   ├── functions/               Edge Functions (Deno); shared code and AI layer in _shared/
 │   └── migrations/              forward-only SQL, one file per change
-├── worker/                      background removal: Cloudflare Worker (cloudflare/) and the Modal app (Python)
+├── worker/                      background removal: the Cloudflare Worker (cloudflare/)
 ├── scripts/                     wardrobe sheet import, seeding, bundling
 ├── design/screens/              dated screenshots of every screen
 └── docs/                        spec, plans, live task status, changelog
@@ -157,7 +157,7 @@ Key files: [`packages/engine/src/candidates.ts`](packages/engine/src/candidates.
 
 - Node.js 22 and pnpm 10.28 (`corepack enable` picks the version from `package.json`)
 - [Deno 2](https://docs.deno.com/runtime/getting_started/installation/) for the Edge Function tests
-- Optional: the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) for migrations and local functions, the [Modal CLI](https://modal.com/docs/guide) for the worker, and [EAS CLI](https://docs.expo.dev/build/setup/) for Android builds
+- Optional: the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) for migrations and local functions, and [EAS CLI](https://docs.expo.dev/build/setup/) for Android builds
 
 ### Install and configure
 
@@ -230,7 +230,7 @@ Not built yet or open:
 | [docs/verification/](docs/verification) | Independent verification reports per stage |
 | [docs/REPO_AUDIT.md](docs/REPO_AUDIT.md) | Repository audit of 2026-11-25 |
 | [CLAUDE.md](CLAUDE.md) | Working rules for code, design and pull requests |
-| [worker/README.md](worker/README.md) | Deploying the Cloudflare Worker and the Modal worker |
+| [worker/README.md](worker/README.md) | Deploying the Cloudflare Worker |
 
 ## Contributing
 

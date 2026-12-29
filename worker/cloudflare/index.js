@@ -4,7 +4,7 @@
  * Called only by the `intake-cutout` Edge Function, with a bearer token (secret WORKER_TOKEN).
  *
  * POST /         body: a garment crop (jpeg, png or webp). Answers the cutout: transparent PNG, trimmed to the garment,
- *                at most 2048 px on its long edge (what the Modal worker gave).
+ *                at most 2048 px on its long edge.
  * POST /?op=thumb body: a cutout. Answers the light picture the app shows almost everywhere: WebP, scaled to fit
  *                800 x 800, about 35 KB (the cutout: about 850 KB). A plain resize, no model.
  *
@@ -67,7 +67,7 @@ export default {
         : env.IMAGES.input(request.body)
             .transform({ segment: "foreground" })
             // don't touch / trim after segment, not before: the transparent margin only exists once the background is
-            // gone, and the app lays cutouts out by their edges (the Modal worker cropped to the alpha bounding box).
+            // gone, and the app lays cutouts out by their edges.
             .transform({ trim: "border" })
             .transform({ width: MAX_EDGE, height: MAX_EDGE, fit: "scale-down" });
       const res = (await chain.output(thumb ? { format: "image/webp", quality: THUMB_QUALITY } : { format: "image/png" })).response();

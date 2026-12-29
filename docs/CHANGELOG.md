@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-29 (Background removal without the Modal fallback)
+
+- Why: Roy asked to check the fallback. Modal disabled the workspace on 2026-11-18 when its $1 monthly credit ran out, and every call after that failed (the last on 2026-11-22). Nothing shows `MODAL_CUTOUT_URL` and `MODAL_WORKER_TOKEN` were ever set on the Supabase project of 2026-11-24, so there was most likely no fallback at all. Cloudflare Images did 12 cutouts since 2026-11-25 without a failure, far under its cap of 2,400 a month: not worth a second provider.
+- Removed: `_shared/ai/modal.ts`, `worker/app.py`, `worker/requirements.txt`, and the `isolate` argument that only Modal's SAM pass used.
+- `removeBackground` calls Cloudflare Images or says why not. What the user sees when it fails is unchanged: the garment is kept with its background, a line says so, and "try again" is offered (not when the monthly cap is reached). "Re-cut" on the item screen does it later.
+- Given up: SAM, which dropped clothes hanging behind the garment. It has not run since 2026-11-18; the redraw on request gives a single clean garment.
+- The privacy page named Modal as the one that removes backgrounds, which has been wrong since 2026-11-25. It now says Cloudflare stores the photos and removes their background; its date is 2026-12-29.
+- `.env.example` had the Modal variables and not `CLOUDFLARE_CUTOUT_URL` / `CLOUDFLARE_CUTOUT_TOKEN`; now the other way round.
+- `ai_calls` keeps its old `modal` rows, so spending history does not change.
+- After the merge: redeploy `intake-cutout` and `mcp`. The functions deployed today keep working until then.
+- Look at: `_shared/ai/background.ts` and its tests, `/privacy` in Hebrew and English, then add a garment and re-cut one.
+
 ## 2026-12-23 (A failure line for an action nobody took)
 
 - Opened without a connection, Today said "the action was not saved, try again" although nothing had been pressed (Roy). The line came from the failed read of the recent wears. It now appears only after a press that failed; for the unread wears Today says what is true, in an information line: the suggestion does not take into account what was worn lately.

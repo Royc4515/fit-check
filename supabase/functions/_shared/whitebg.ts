@@ -1,6 +1,6 @@
 /**
  * Makes the plain white background of an AI redraw transparent, right after the image is generated (Roy, 2026-11-18:
- * redraws stayed on white whenever the Modal worker was down; it was disabled that morning). No model, no network:
+ * redraws stayed on white whenever the background-removal service was down). No model, no network:
  * the redraw prompt demands a pure #FFFFFF background, so a flood fill from the image border is enough.
  *
  * How: every near-white pixel connected to the border is background (alpha 0); pixels next to it fade by how close

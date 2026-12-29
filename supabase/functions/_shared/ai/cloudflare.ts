@@ -1,5 +1,9 @@
-import type { CutoutResult } from "./modal.ts";
 import type { AiLogEntry } from "./types.ts";
+
+/** One background removal: the pictures and their log entry, or why not. `notConfigured`: no call was made. */
+export type CutoutResult =
+  | { ok: true; cutout: Uint8Array; thumb: Uint8Array; log: AiLogEntry }
+  | { ok: false; notConfigured: boolean; log: AiLogEntry };
 
 /** The model name written to ai_calls, and the key the monthly count below is taken by. */
 export const CLOUDFLARE_CUTOUT_MODEL = "cf-images-segment-foreground";
@@ -29,9 +33,9 @@ export function monthStart(now: Date): Date {
 type Fetch = typeof fetch;
 type Env = (name: string) => string | undefined;
 
-// don't touch / 25 s per call, and no retry after a timeout: a segment answers in 2-4 s, and whatever time
-// Cloudflare spends failing is taken from the Modal fallback, which needs up to 140 s of the Edge Function's 150 s
-// wall clock for a cold start.
+// don't touch / 25 s per call, and no retry after a timeout: a segment answers in 2-4 s, so a longer wait only keeps
+// the user in front of a spinner, and the worst case (a cutout, its one retry, the thumbnail) has to end inside the
+// Edge Function's 150 s wall clock.
 const CALL_TIMEOUT_MS = 25_000;
 
 /**
@@ -39,8 +43,8 @@ const CALL_TIMEOUT_MS = 25_000;
  * which runs Cloudflare Images `segment: "foreground"`. Never throws.
  *
  * Two requests: the crop in, the trimmed transparent PNG out; then that PNG in, its light picture out (WebP, 800 px). Neither
- * isolates the front garment the way the Modal worker's SAM pass did, so clothes hanging behind it can stay in the
- * cutout (`isolated: false`); the redraw on request is the way to a single garment.
+ * isolates the front garment, so clothes hanging behind it can stay in the cutout; the redraw on request is the way
+ * to a single garment.
  *
  * Inputs: the crop's bytes and media type. Needs CLOUDFLARE_CUTOUT_URL and CLOUDFLARE_CUTOUT_TOKEN in the function
  * env; without them it answers `notConfigured`. Failure modes: network error or timeout, 401 (token mismatch),
@@ -96,7 +100,7 @@ export async function cutoutCloudflare(
   if (thumb.length === 0) return fail("empty thumb");
 
   const log: AiLogEntry = { ...base, latency_ms: Date.now() - started, ok: true, cost_usd: 0 };
-  return { ok: true, cutout, thumb, isolated: false, log };
+  return { ok: true, cutout, thumb, log };
 }
 
 /** A light picture (800 px WebP) from the Worker, or why not. `quota` is a 429: the month's free transformations are used up. */
