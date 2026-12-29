@@ -43,7 +43,7 @@ Started 2026-11-19 on Roy's go ("merge and continue with your plan"), after stag
 | Archived view with restore | `restoreItem` exists in the data layer and is unused |
 | Item notes and wear history | `items.notes` and `wears` already exist; read and write only |
 | Intake queue for photos sent to Claude | Lists `cutouts/{uid}/pending/`, with dismiss |
-| Manual re-cut | Needs the Modal workspace, disabled since 2026-11-18 |
+| Manual re-cut | `intake-cutout` on the original crop (Cloudflare Images since 2026-11-25) |
 | Insights: outfit history, AI spend | AI spend from `ai_calls`; clothing spend only once prices are entered (none today) |
 | Profile: language switch, sign-out | |
 
@@ -96,7 +96,7 @@ the two:
 
 | What | What it needs |
 | --- | --- |
-| Background removal and embeddings (the Modal worker, disabled since 2026-11-18) | Roy re-enables the Modal workspace; it has a cost |
+| Embeddings | Planned on `gemini-embedding-2` (`TASKS.md` 5.5): a migration for the vector size and a re-embed |
 | Pre-purchase check (PRD 4.5) | Embeddings or a paid model call per check; a new screen |
 | A server-side daily outfit with remote push (`generate-daily`, pg_cron) | Only if the local notification of 4.4 turns out not to be enough |
 | Onboarding: sizes, editing the context rules, re-importing the sheet | Low value for one user who is already set up |

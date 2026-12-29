@@ -230,8 +230,8 @@ export function enhanceCutout(cutoutPath: string, spec: RedrawSpec): Promise<Int
 }
 
 /**
- * Background removal for one crop (Modal worker). Answers reason "not_configured" until the worker is deployed;
- * the app then simply keeps the crop. Never throws.
+ * Background removal for one crop (intake-cutout, Cloudflare Images). On any failure, "not_configured" included, the
+ * app keeps the crop. Never throws.
  */
 export function removeBackground(cutoutPath: string): Promise<IntakeCutoutResult> {
   return invoke({ cutout_path: cutoutPath }, IntakeCutoutResultSchema, "intake-cutout") as Promise<IntakeCutoutResult>;

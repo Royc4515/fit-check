@@ -12,7 +12,7 @@ export interface SeparateResult {
 }
 
 export interface CutoutResult {
-  /** Transparent PNG of the garment, and its light picture (Cloudflare: WebP up to 800 px; Modal: PNG up to 400 px). */
+  /** Transparent PNG of the garment, and its light picture (WebP up to 800 px). */
   cutout: Uint8Array;
   thumb: Uint8Array;
 }
@@ -23,8 +23,9 @@ export interface EmbedResult {
 }
 
 export interface AiLogEntry {
-  // ai_calls.provider is plain text as well (no check constraint), so a new provider needs no migration either.
-  provider: "anthropic" | "google" | "modal" | "cloudflare";
+  // ai_calls.provider is plain text as well (no check constraint), so a new provider needs no migration either. Rows
+  // from November 2026 also hold "modal", the first background-removal provider; nothing writes it any more.
+  provider: "anthropic" | "google" | "cloudflare";
   model: string;
   // ai_calls.task is plain text (no check constraint), so a new task needs no migration.
   task: "separate" | "cutout" | "embed" | "tag" | "style" | "receipt" | "tryon" | "thumb";

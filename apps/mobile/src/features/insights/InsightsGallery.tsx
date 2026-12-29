@@ -11,7 +11,7 @@ const POPULATED: AiCallRow[] = [
   ...Array.from({ length: 4 }, () => ({ provider: "google", task: "separate", cost_usd: 0.161 })),
   ...Array.from({ length: 22 }, () => ({ provider: "anthropic", task: "tag", cost_usd: 0.0042 })),
   ...Array.from({ length: 9 }, () => ({ provider: "anthropic", task: "style", cost_usd: 0.021 })),
-  ...Array.from({ length: 18 }, () => ({ provider: "modal", task: "cutout", cost_usd: 0.0011 })),
+  ...Array.from({ length: 18 }, () => ({ provider: "cloudflare", task: "cutout", cost_usd: 0 })),
 ];
 // Google at $6.90 of $8: past 80% of the cap, under it.
 const NEAR: AiCallRow[] = [

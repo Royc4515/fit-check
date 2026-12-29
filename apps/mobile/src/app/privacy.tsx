@@ -9,7 +9,7 @@ import { isRtl } from "../i18n";
 const CONTACT_EMAIL = "roy.y.carmelli@gmail.com";
 
 /** The day the policy text last changed. Bump it whenever a `privacy.*` string changes meaning. */
-const UPDATED_ON = "2026-11-24";
+const UPDATED_ON = "2026-12-29";
 
 const SECTIONS = ["collect", "google", "use", "providers", "location", "retention", "security", "children", "changes"] as const;
 

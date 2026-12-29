@@ -24,4 +24,4 @@ Code rules that are easy to miss:
 - No string literals in JSX; use `t('...')`. Logical properties only (`ms-`, `me-`, `ps-`, `pe-`), never `ml-` or `mr-`.
 - All AI output is validated with zod and every AI call writes a row to `ai_calls`. A new paid call or provider needs the owner's approval with its monthly cost.
 - Migrations are forward only; every table has `user_id` and an RLS policy.
-- Secrets go in Supabase function secrets or Modal secrets, never in the app or in git.
+- Secrets go in Supabase function secrets or Cloudflare Worker secrets, never in the app or in git.

@@ -1,6 +1,5 @@
 import { removeBackground, type BackgroundDeps } from "./background.ts";
-import { cloudflareAllows, cutoutCloudflare, monthStart, MONTHLY_CLOUDFLARE_CUTOUTS } from "./cloudflare.ts";
-import type { CutoutResult } from "./modal.ts";
+import { cloudflareAllows, cutoutCloudflare, monthStart, MONTHLY_CLOUDFLARE_CUTOUTS, type CutoutResult } from "./cloudflare.ts";
 import type { AiLogEntry } from "./types.ts";
 
 function assertEquals(actual: unknown, expected: unknown) {
@@ -11,87 +10,66 @@ function assertEquals(actual: unknown, expected: unknown) {
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
-const entry = (provider: AiLogEntry["provider"], ok: boolean, error?: string): AiLogEntry => ({
-  provider,
-  model: provider,
+const entry = (ok: boolean, error?: string): AiLogEntry => ({
+  provider: "cloudflare",
+  model: "cloudflare",
   task: "cutout",
   latency_ms: 1,
   ok,
   ...(error ? { error } : {}),
 });
-const done = (provider: AiLogEntry["provider"], isolated: boolean): CutoutResult => ({
-  ok: true,
-  cutout: bytes(`${provider}-cutout`),
-  thumb: bytes(`${provider}-thumb`),
-  isolated,
-  log: entry(provider, true),
-});
-const failed = (provider: AiLogEntry["provider"], error: string): CutoutResult => ({ ok: false, notConfigured: false, log: entry(provider, false, error) });
-const unset = (provider: AiLogEntry["provider"]): CutoutResult => ({ ok: false, notConfigured: true, log: entry(provider, false, "unset") });
+const done: CutoutResult = { ok: true, cutout: bytes("cutout"), thumb: bytes("thumb"), log: entry(true) };
+const failed = (error: string): CutoutResult => ({ ok: false, notConfigured: false, log: entry(false, error) });
+const unset: CutoutResult = { ok: false, notConfigured: true, log: entry(false, "unset") };
 
-/** Providers answering fixed results, recording who was called. */
-function deps(cf: CutoutResult, modal: CutoutResult, used: number | null = 0) {
-  const called: string[] = [];
+/** A provider answering one fixed result, counting how often it was called. */
+function deps(cf: CutoutResult, used: number | null = 0) {
+  const calls = { cloudflare: 0 };
   const d: BackgroundDeps = {
-    cloudflare: () => (called.push("cloudflare"), Promise.resolve(cf)),
-    modal: (_i, _m, isolate) => (called.push(`modal:${isolate}`), Promise.resolve(modal)),
+    cloudflare: () => (calls.cloudflare++, Promise.resolve(cf)),
     cloudflareUsedThisMonth: () => Promise.resolve(used),
   };
-  return { d, called };
+  return { d, calls };
 }
 function logger() {
   const logged: string[] = [];
   return { logged, log: (e: AiLogEntry) => (logged.push(`${e.provider}:${e.ok}`), Promise.resolve()) };
 }
 
-Deno.test("Cloudflare first: on success Modal is never called and one call is logged", async () => {
-  const { d, called } = deps(done("cloudflare", false), done("modal", true));
+Deno.test("a cutout comes back with its light picture, and the one call is logged", async () => {
+  const { d, calls } = deps(done);
   const { logged, log } = logger();
-  const out = await removeBackground(bytes("img"), "image/jpeg", true, log, d);
-  assertEquals(out.ok && text(out.cutout), "cloudflare-cutout");
-  assertEquals(out.ok && out.isolated, false);
-  assertEquals(called, ["cloudflare"]);
+  const out = await removeBackground(bytes("img"), "image/jpeg", log, d);
+  assertEquals(out.ok && [text(out.cutout), text(out.thumb)], ["cutout", "thumb"]);
+  assertEquals(calls.cloudflare, 1);
   assertEquals(logged, ["cloudflare:true"]);
 });
 
-Deno.test("a Cloudflare failure falls back to Modal, with isolate passed through, and both calls are logged", async () => {
-  const { d, called } = deps(failed("cloudflare", "HTTP 502"), done("modal", true));
+Deno.test("a Cloudflare failure is ai_failed with its error, tried once and logged, so the app keeps the crop and offers a retry", async () => {
+  const { d, calls } = deps(failed("HTTP 502"));
   const { logged, log } = logger();
-  const out = await removeBackground(bytes("img"), "image/jpeg", false, log, d);
-  assertEquals(out.ok && text(out.thumb), "modal-thumb");
-  assertEquals(called, ["cloudflare", "modal:false"]);
-  assertEquals(logged, ["cloudflare:false", "modal:true"]);
+  const out = await removeBackground(bytes("img"), "image/jpeg", log, d);
+  assertEquals(out, { ok: false, reason: "ai_failed", error: "cloudflare: HTTP 502" });
+  assertEquals(calls.cloudflare, 1);
+  assertEquals(logged, ["cloudflare:false"]);
 });
 
-Deno.test("past the monthly cap (or an unreadable count) Cloudflare is not called", async () => {
+Deno.test("past the monthly cap (or an unreadable count) nothing is called or logged: cutout_monthly_limit", async () => {
   for (const used of [MONTHLY_CLOUDFLARE_CUTOUTS, null]) {
-    const { d, called } = deps(done("cloudflare", false), done("modal", true), used);
-    const out = await removeBackground(bytes("img"), "image/jpeg", true, logger().log, d);
-    assertEquals(out.ok && text(out.cutout), "modal-cutout");
-    assertEquals(called, ["modal:true"]);
+    const { d, calls } = deps(done, used);
+    const { logged, log } = logger();
+    const out = await removeBackground(bytes("img"), "image/jpeg", log, d);
+    assertEquals(!out.ok && out.reason, "cutout_monthly_limit");
+    assertEquals(calls.cloudflare, 0);
+    assertEquals(logged, []);
   }
 });
 
-Deno.test("capped with no Modal says so: cutout_monthly_limit, and nothing is logged", async () => {
-  const { d } = deps(done("cloudflare", false), unset("modal"), MONTHLY_CLOUDFLARE_CUTOUTS);
+Deno.test("an unset Worker is not_configured and logs nothing", async () => {
   const { logged, log } = logger();
-  const out = await removeBackground(bytes("img"), "image/jpeg", true, log, d);
-  assertEquals(!out.ok && out.reason, "cutout_monthly_limit");
+  const out = await removeBackground(bytes("img"), "image/jpeg", log, deps(unset).d);
+  assertEquals(!out.ok && out.reason, "not_configured");
   assertEquals(logged, []);
-});
-
-Deno.test("nothing set up is not_configured and logs nothing; a real failure is ai_failed with both errors", async () => {
-  const none = await removeBackground(bytes("img"), "image/jpeg", true, logger().log, deps(unset("cloudflare"), unset("modal")).d);
-  assertEquals(!none.ok && none.reason, "not_configured");
-
-  const { logged, log } = logger();
-  const both = await removeBackground(bytes("img"), "image/jpeg", true, log, deps(failed("cloudflare", "HTTP 502"), failed("modal", "HTTP 429")).d);
-  assertEquals(!both.ok && both.reason, "ai_failed");
-  assertEquals(!both.ok && both.error, "cloudflare: HTTP 502; modal: HTTP 429");
-  assertEquals(logged, ["cloudflare:false", "modal:false"]);
-
-  const cfOnly = await removeBackground(bytes("img"), "image/jpeg", true, logger().log, deps(failed("cloudflare", "HTTP 401"), unset("modal")).d);
-  assertEquals(!cfOnly.ok && cfOnly.reason, "ai_failed");
 });
 
 Deno.test("cloudflareAllows: below the cap only, and never on an unknown count", () => {
@@ -122,7 +100,7 @@ const env = (n: string) => ENV[n];
 Deno.test("cutoutCloudflare: crop in, cutout out, then the cutout in for its thumbnail", async () => {
   const w = fakeWorker([new Response("CUT"), new Response("THUMB")]);
   const out = await cutoutCloudflare(bytes("crop"), "image/jpeg", w.impl, env);
-  assertEquals(out.ok && [text(out.cutout), text(out.thumb), out.isolated], ["CUT", "THUMB", false]);
+  assertEquals(out.ok && [text(out.cutout), text(out.thumb)], ["CUT", "THUMB"]);
   assertEquals(w.sent, [
     { url: "https://cut.example.workers.dev/", auth: "Bearer tok", type: "image/jpeg", body: "crop" },
     { url: "https://cut.example.workers.dev/?op=thumb", auth: "Bearer tok", type: "image/png", body: "CUT" },

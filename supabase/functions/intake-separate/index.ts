@@ -135,9 +135,9 @@ async function enhance(supabase: SupabaseClient, userId: string, cutoutPath: str
     return json(200, { ok: false, reason: result.billingRequired ? "billing_required" : "ai_failed" });
   }
 
-  // Roy, 2026-11-18: the white background is removed right here, so a redraw never depends on the Modal worker
-  // (disabled that morning, which left every redraw on white). Null means the check judged the result unsafe; the
-  // white image is kept and the app still tries the worker.
+  // Roy, 2026-11-18: the white background is removed right here, so a redraw never depends on the
+  // background-removal service (it was down that morning, which left every redraw on white). Null means the check
+  // judged the result unsafe; the white image is kept and the app still tries intake-cutout.
   const clear = await whiteToTransparent(result.png).catch((error) => {
     console.error("whitebg failed", error instanceof Error ? error.message : String(error));
     return null;
